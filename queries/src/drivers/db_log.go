@@ -2,6 +2,7 @@ package drivers
 
 import (
 	"context"
+	"sync"
 
 	"github.com/Nigel2392/go-django/src/core/logger"
 )
@@ -32,21 +33,17 @@ func wasLogged(level logger.LogLevel) bool {
 }
 
 var (
-	localLogger logger.Log
+	_getLogger func() logger.Log = sync.OnceValue(func() logger.Log {
+		return logger.NameSpace(LOG_SQL_NAMESPACE)
+	})
 )
 
 func getLogger() logger.Log {
-	if localLogger != nil {
-		return localLogger
+	if log := _getLogger(); log != nil {
+		return log
 	}
 
-	localLogger = logger.NameSpace(LOG_SQL_NAMESPACE)
-
-	if localLogger == nil {
-		return &logger.Logger{}
-	}
-
-	return localLogger
+	return &logger.Logger{}
 }
 
 func ContextLogIsTx(ctx context.Context) bool {
@@ -68,17 +65,22 @@ func LogSQL(ctx context.Context, from string, err error, query string, args ...a
 		return false
 	}
 
+	log := getLogger()
+	if log == nil {
+		return false
+	}
+
 	var txStr string
 	if ContextLogIsTx(ctx) {
 		txStr = "TX."
 	}
 
 	if err != nil {
-		getLogger().Errorf("[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
+		log.Errorf("[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
 		return wasLogged(logger.ERR)
 	}
 
-	getLogger().Debugf("[%s%s.Query]: %s %v", txStr, from, query, args)
+	log.Debugf("[%s%s.Query]: %s %v", txStr, from, query, args)
 	return wasLogged(logger.DBG)
 }
 
@@ -103,7 +105,9 @@ func LogSQLScope(ctx context.Context, log bool, fn func(context.Context) error) 
 
 	// probably should do this only when query could be logged? right?
 	if err != nil && log && logged {
-		getLogger().Errorf("Error in LogSQLScope: %v", err)
+		if w := getLogger(); w != nil {
+			w.Errorf("Error in LogSQLScope: %v", err)
+		}
 	}
 
 	return newCtx, err, logged

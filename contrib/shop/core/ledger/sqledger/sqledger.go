@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"time"
 	"uuid"
 
@@ -17,10 +18,15 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
 )
 
-const leaseDuration = time.Minute
+const (
+	leaseDuration = time.Minute
+	retryDelay    = time.Minute
+	maxTries      = 3
+)
 
 type Lease struct {
 	id           drivers.UUID
+	queue        string
 	data         string
 	expiry       time.Time
 	tries        int
@@ -67,6 +73,9 @@ func (l *Lease) Failure() (code, message string) {
 func (l *Lease) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make(ctx, l,
 		fattrs.Field(l, "id", &l.id, fattrs.ConfPrimary),
+		fattrs.Field(l, "queue", &l.queue, func() fattrs.PtrFieldConfig[*Lease, string] {
+			return fattrs.PtrFieldConfig[*Lease, string]{Config: attrs.Config{Blank: true, Default: ""}}
+		}),
 		fattrs.Field(l, "data", &l.data, fattrs.ConfNullBlank),
 		fattrs.Field(l, "expiry", &l.expiry, fattrs.ConfZero),
 		fattrs.Field(l, "tries", &l.tries, fattrs.ConfZero),
@@ -80,6 +89,8 @@ func (l *Lease) FieldDefs(ctx context.Context) attrs.Definitions {
 }
 
 type Ledger[TASK any] struct {
+	// Servers running the same worker share a queue. Give unrelated workers distinct names.
+	Queue       string
 	Work        func(context.Context, TASK, ledger.TaskState) (err error)
 	EncoderOpts []jsontext.Options
 	DecoderOpts []jsontext.Options
@@ -95,6 +106,7 @@ func (l *Ledger[T]) Start(ctx context.Context, taskData T) (ledger.Task, error) 
 	id := drivers.UUID(uuid.NewV7())
 	lease := new(Lease{
 		id:     id,
+		queue:  l.Queue,
 		status: ledger.PENDING,
 		data:   string(data),
 	})
@@ -121,9 +133,9 @@ func (l *Ledger[T]) Start(ctx context.Context, taskData T) (ledger.Task, error) 
 	return lease, nil
 }
 
-// DoWork handles one pending task or takes over one expired claim. A successful
+// RunInSchedule handles one pending task or takes over one expired claim. A successful
 // Work call and the completed task state commit in the same transaction.
-func (l *Ledger[T]) DoWork(ctx context.Context) error {
+func (l *Ledger[T]) RunInSchedule(ctx context.Context) error {
 	if l.Work == nil || queries.IsTransactionContext(ctx) || !queries.IsCommitContext(ctx) {
 		return errors.ValueError.Wrap(
 			"ledger worker requires a work function and a writable context outside a transaction",
@@ -132,9 +144,12 @@ func (l *Ledger[T]) DoWork(ctx context.Context) error {
 
 	now := time.Now().UTC()
 	due := expr.Or[expr.Expression](
-		expr.Q("status", ledger.PENDING),
 		expr.And(
-			expr.Q("status", ledger.RUNNING),
+			expr.Q("status", ledger.PENDING),
+			expr.Q("tries", 0),
+		),
+		expr.And(
+			expr.Q("status__in", []ledger.Status{ledger.RUNNING, ledger.PENDING}),
 			expr.Q("expiry__lte", now),
 		),
 	)
@@ -142,6 +157,7 @@ func (l *Ledger[T]) DoWork(ctx context.Context) error {
 	row, err := queries.
 		GetQuerySet(&Lease{}).
 		WithContext(ctx).
+		Filter("queue", l.Queue).
 		Filter(due).
 		OrderBy("id").
 		First()
@@ -203,9 +219,18 @@ func (l *Ledger[T]) DoWork(ctx context.Context) error {
 	)
 
 	workErr := l.workItem(workCtx, task)
+	if workErr == nil {
+		workErr = workCtx.Err()
+	}
+
+	now = time.Now().UTC()
+	finished := now
 	if workErr != nil {
 		if err := tx.Rollback(rollbackCtx); err != nil && !errors.Is(err, sql.ErrTxDone) {
 			return errors.Wrap(err, "roll back failed ledger work")
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 
 		// Record the callback error after its writes have been rolled back.
@@ -213,23 +238,36 @@ func (l *Ledger[T]) DoWork(ctx context.Context) error {
 		code = "work_failed"
 		message = workErr.Error()
 		writeCtx = ctx
+		if task.tries < maxTries {
+			// Release the claim. A worker on any server may retry after expiry.
+			status = ledger.PENDING
+			expiry = now.Add(retryDelay)
+			finished = time.Time{}
+		}
 	}
 
-	now = time.Now().UTC()
-	count, err = queries.
+	claim := queries.
 		GetQuerySet(&Lease{}).
 		WithContext(writeCtx).
-		Filter("id", task.id).
-		Filter("tries", task.tries).
-		Filter("status", ledger.RUNNING).
-		Filter("expiry__gt", now).
-		BulkUpdate(
-			expr.As("status", expr.V(status)),
-			expr.As("updated", expr.V(now)),
-			expr.As("finished", expr.V(now)),
-			expr.As("errorCode", expr.V(code)),
-			expr.As("errorMessage", expr.V(message)),
-		)
+		Filter(expr.And(
+			expr.Q("id", task.id),
+			expr.Q("tries", task.tries),
+			expr.Q("status", ledger.RUNNING),
+		))
+
+	if workErr == nil {
+		claim = claim.Filter("expiry__gt", now)
+	}
+
+	count, err = claim.BulkUpdate(
+		expr.As("status", expr.V(status)),
+		expr.As("updated", expr.V(now)),
+		expr.As("expiry", expr.V(expiry)),
+		expr.As("finished", expr.V(finished)),
+		expr.As("errorCode", expr.V(code)),
+		expr.As("errorMessage", expr.V(message)),
+	)
+
 	if err != nil {
 		return errors.Wrap(err, "record ledger task outcome")
 	}
@@ -240,10 +278,16 @@ func (l *Ledger[T]) DoWork(ctx context.Context) error {
 	return errors.Wrap(tx.Commit(workCtx), "commit ledger work")
 }
 
-func (l *Ledger[T]) workItem(ctx context.Context, task *Lease) error {
+func (l *Ledger[T]) workItem(ctx context.Context, task *Lease) (err error) {
+	// A panicking callback follows the same rollback and retry path as a returned error.
+	defer func() {
+		if cause := recover(); cause != nil {
+			err = fmt.Errorf("task %s panicked: %v", task.id, cause)
+		}
+	}()
 
 	var out T
-	var err = json.Unmarshal([]byte(task.data), &out, l.DecoderOpts...)
+	err = json.Unmarshal([]byte(task.data), &out, l.DecoderOpts...)
 	if err != nil {
 		return errors.Wrapf(err, "failed to decode data into %T", out)
 	}
@@ -261,6 +305,7 @@ func (l *Ledger[T]) Progress(ctx context.Context, taskId uuid.UUID) (ledger.Task
 		GetQuerySet(&Lease{}).
 		WithContext(ctx).
 		Filter("id", drivers.UUID(taskId)).
+		Filter("queue", l.Queue).
 		Get()
 	if err != nil {
 		return nil, errors.Wrapf(err, "failed to retrieve task state for lease %s", taskId)

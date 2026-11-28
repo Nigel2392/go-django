@@ -23,6 +23,8 @@ import (
 	"github.com/Nigel2392/go-django/contrib/settings"
 	"github.com/Nigel2392/go-django/contrib/shop"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
+	"github.com/Nigel2392/go-django/contrib/shop/core/ledger"
+	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
@@ -303,6 +305,7 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 				&payments.ProviderAccount{},
 				&orders.Order{},
 				&orders.OrderItem{},
+				&sqledger.Lease{},
 				&payments.Payment{},
 				&coupons.Coupon{},
 				&coupons.CouponProductThrough{},
@@ -791,6 +794,172 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 					require.Empty(t, audits["shop:orders:accept"])
 					require.Empty(t, audits["shop:orders:process"])
 					require.Empty(t, audits["shop:orders:complete"])
+				},
+			},
+			&djester.BasicTest{
+				Label: "Server processes queued order items and resumes after shutdown",
+				Function: func(d *djester.Tester, t *testing.T) {
+					t.Cleanup(func() { require.NoError(t, d.App.Quit()) })
+					ctx := t.Context()
+					req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/checkout", nil)
+					_, items, err := orders.CreateOrder(req, customer, nil,
+						&carts.CartItem{Product: voucherProd, Amount: 1},
+						&carts.CartItem{Product: giftProd, Amount: 1},
+					)
+					require.NoError(t, err)
+					require.Len(t, items, 2)
+
+					for i, item := range items {
+						if i == 1 {
+							require.NoError(t, d.App.Quit())
+						}
+
+						_, task, err := ledger.Ledgers.Start(ctx, orders.Ledger, &orders.OrderItem{
+							ID:       item.ID,
+							Supplier: item.Supplier,
+						})
+						require.NoError(t, err)
+
+						if i == 1 {
+							// Give the old worker a full poll interval to detect a shutdown leak.
+							require.Never(t, func() bool {
+								state, err := ledger.Ledgers.Progress(ctx, orders.Ledger, task.ID())
+								return err != nil || state.Status() != ledger.PENDING || state.Tries() != 0
+							}, 1500*time.Millisecond, 50*time.Millisecond)
+
+							_, err = d.App.TestServe(false)
+							require.NoError(t, err)
+						}
+
+						require.Eventually(t, func() bool {
+							state, err := ledger.Ledgers.Progress(ctx, orders.Ledger, task.ID())
+							return err == nil && state.Status() == ledger.COMPLETED && state.Tries() == 1
+						}, 5*time.Second, 50*time.Millisecond)
+
+						row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", item.ID).Get()
+						require.NoError(t, err)
+						require.True(t, row.Object.SupplierData.HasData())
+					}
+				},
+			},
+			&djester.BasicTest{
+				Label: "Gift card delivery can retry independently of a delivered voucher",
+				Function: func(d *djester.Tester, t *testing.T) {
+					require.NoError(t, d.App.Quit())
+					ctx := t.Context()
+					req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/checkout", nil)
+					order, items, err := orders.CreateOrder(req, customer, nil,
+						&carts.CartItem{Product: voucherProd, Amount: 1},
+						&carts.CartItem{Product: giftProd, Amount: 1},
+					)
+					require.NoError(t, err)
+					require.Len(t, items, 2)
+					require.EqualValues(t, "e2e_giftcard_supplier", items[1].Supplier)
+
+					giftcardCalls = 0
+					failGiftcard = errors.New("supplier has not issued the gift card")
+					t.Cleanup(func() { failGiftcard = nil })
+
+					var giftTask ledger.Task
+					for _, item := range items {
+						ledg, task, err := ledger.Ledgers.Start(ctx, orders.Ledger, &orders.OrderItem{ID: item.ID, Supplier: item.Supplier})
+						require.NoError(t, err)
+						require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
+						if item.Supplier == "e2e_giftcard_supplier" {
+							giftTask = task
+						}
+					}
+
+					gift, err := ledger.Ledgers.Progress(ctx, orders.Ledger, giftTask.ID())
+					require.NoError(t, err)
+					require.Equal(t, ledger.PENDING, gift.Status())
+					require.Equal(t, 1, gift.Tries())
+					code, message := gift.Failure()
+					require.Equal(t, "work_failed", code)
+					require.Contains(t, message, failGiftcard.Error())
+
+					// A second poll before the retry is due must leave the supplier alone.
+					ledg, _ := ledger.Ledgers.Get[*orders.OrderItem](t.Context(), orders.Ledger)
+					require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
+					require.Equal(t, 1, giftcardCalls)
+
+					confirmation := orders.OrderCompletedSignal{
+						BaseSignal: signals.BaseSignal{Request: req},
+						Order:      order,
+					}
+					requireSignalErrorContains(t, orders.Signals.Completed.Send(ctx, confirmation), failGiftcard)
+					persisted, err := orders.Query().Filter("ID", order.ID).Get()
+					require.NoError(t, err)
+					require.False(t, persisted.Object.Completed)
+					for i, item := range items {
+						row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", item.ID).Get()
+						require.NoError(t, err)
+						require.Equal(t, i == 0, row.Object.SupplierData.HasData(), "supplier %s", item.Supplier)
+					}
+
+					// Bring the stored retry forward once the supplier can issue the card.
+					failGiftcard = nil
+					n, err := queries.GetQuerySet(&sqledger.Lease{}).
+						Filter("id", drivers.UUID(giftTask.ID())).
+						BulkUpdate(expr.As("expiry", expr.V(time.Now().UTC().Add(-time.Second))))
+					require.NoError(t, err)
+					require.EqualValues(t, 1, n)
+					require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
+
+					gift, err = ledg.Progress(ctx, giftTask.ID())
+					require.NoError(t, err)
+					require.Equal(t, ledger.COMPLETED, gift.Status())
+					require.Equal(t, 2, gift.Tries())
+					code, message = gift.Failure()
+					require.Empty(t, code)
+					require.Empty(t, message)
+					row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", items[1].ID).Get()
+					require.NoError(t, err)
+					pin, ok := row.Object.SupplierData.V["pin"].(blocks.BoundBlockValue)
+					require.True(t, ok)
+					require.Equal(t, "PIN-9988", pin.Data())
+
+					persisted, err = orders.Query().Filter("ID", order.ID).Get()
+					require.NoError(t, err)
+					require.False(t, persisted.Object.Completed)
+					require.False(t, persisted.Object.Processed)
+
+					require.NoError(t, orders.Signals.Completed.Send(ctx, confirmation))
+					persisted, err = orders.Query().Filter("ID", order.ID).Get()
+					require.NoError(t, err)
+					require.True(t, persisted.Object.Completed)
+					require.True(t, persisted.Object.Processed)
+				},
+			},
+			&djester.BasicTest{
+				Label: "Missing supplier and missing item produce distinct delivery failures",
+				Function: func(d *djester.Tester, t *testing.T) {
+					require.NoError(t, d.App.Quit())
+					ctx := t.Context()
+					ledg, _ := ledger.Ledgers.Get[*orders.OrderItem](t.Context(), orders.Ledger)
+					for _, tc := range []struct {
+						name     string
+						supplier products.SupplierValue
+						want     string
+					}{
+						{"supplier", "unknown", "supplier \"unknown\" is not found"},
+						{"item", "e2e_voucher_supplier", "failed to query for order item"},
+					} {
+						t.Run(tc.name, func(t *testing.T) {
+							task, err := ledg.Start(ctx, &orders.OrderItem{
+								ID: drivers.NewULID(), Supplier: tc.supplier,
+							})
+							require.NoError(t, err)
+							require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
+							state, err := ledg.Progress(ctx, task.ID())
+							require.NoError(t, err)
+							code, message := state.Failure()
+							require.Equal(t, "work_failed", code)
+							require.Contains(t, message, tc.want)
+							require.Equal(t, ledger.PENDING, state.Status())
+							require.Equal(t, 1, state.Tries())
+						})
+					}
 				},
 			},
 		},

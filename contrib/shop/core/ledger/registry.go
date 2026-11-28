@@ -56,13 +56,14 @@ func (l LedgerRegistry) Get[TASK any](ctx context.Context, ledgerId uuid.UUID) (
 	return ledger, nil
 }
 
-func (l LedgerRegistry) Start[TASK any](ctx context.Context, ledgerId uuid.UUID, taskData TASK) (Task, error) {
+func (l LedgerRegistry) Start[TASK any](ctx context.Context, ledgerId uuid.UUID, taskData TASK) (Ledger[TASK], Task, error) {
 	ledger, err := l.Get[TASK](ctx, ledgerId)
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to start task")
+		return ledger, nil, errors.Wrap(err, "failed to start task")
 	}
 
-	return ledger.Start(ctx, taskData)
+	task, err := ledger.Start(ctx, taskData)
+	return ledger, task, err
 }
 
 var _ (progressor) = (Ledger[any])(nil)

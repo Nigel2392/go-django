@@ -14,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
+	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
@@ -149,6 +150,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		&orders.OrderState{},
 		&orders.OrderItem{},
 		&orders.Order{},
+		&sqledger.Lease{},
 
 		// Payments
 		&payments.ProviderAccount{},

@@ -56,12 +56,10 @@ var Signals = orderSignalManager{
 	Completed: signals.Pool.Get[OrderCompletedSignal]("shop.orders.Order.Completed"),
 }
 
-var Ledger = ledger.Ledgers.Add(func(u uuid.UUID, ctx context.Context) (ledger.Ledger[*OrderItem], error) {
-	l := &sqledger.Ledger[*OrderItem]{
+var Ledger = ledger.Ledgers.Add(func(uuid.UUID, context.Context) (ledger.Ledger[*OrderItem], error) {
+	return &sqledger.Ledger[*OrderItem]{
 		Work: completeOrderItem,
-	}
-
-	return l, nil
+	}, nil
 })
 
 func completeOrderItem(ctx context.Context, item *OrderItem, lease ledger.TaskState) (err error) {
@@ -89,22 +87,27 @@ func completeOrderItem(ctx context.Context, item *OrderItem, lease ledger.TaskSt
 	if err != nil {
 		return errors.Wrapf(err, "failed to accept item %q for supplier %q", item.ID.String(), itemRow.Object.Supplier)
 	}
-	if response == nil {
-		return nil
+
+	var selectFields = []any{"Complete"}
+	if response != nil {
+		if err = response.BindToBlock(block); err != nil {
+			return errors.Wrapf(err,
+				"failed to bind supplier block for item %q and supplier %q",
+				item.ID.String(), itemRow.Object.Supplier,
+			)
+		}
+
+		selectFields = append(selectFields, "SupplierData")
+		itemRow.Object.SupplierData = response
 	}
 
-	err = response.BindToBlock(block)
-	if err != nil {
-		return errors.Wrapf(err, "failed to bind supplier block for item %q and supplier %q", item.ID.String(), itemRow.Object.Supplier)
-	}
-
-	itemRow.Object.SupplierData = response
+	itemRow.Object.Complete = true
 
 	count, err := queries.
 		GetQuerySet(&OrderItem{}).
 		WithContext(ctx).
+		Select(selectFields...).
 		Filter("ID", item.ID).
-		Select("SupplierData").
 		Update(itemRow.Object)
 	if err != nil {
 		return errors.Wrapf(err, "failed to save order item %q with supplier %q",

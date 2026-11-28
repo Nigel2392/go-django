@@ -7,6 +7,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
+	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
@@ -31,7 +32,7 @@ func initializeDemo(_ django.Settings, db drivers.Database) error {
 	for _, model := range []attrs.Definer{
 		&auth.User{}, &auditlogs.Entry{}, &categories.Category{}, &orders.SupplierModel{},
 		&products.Product{}, &Product{}, &customers.Customer{}, &carts.Cart{}, &carts.CartItem{},
-		&orders.OrderState{}, &orders.Order{}, &orders.OrderItem{}, &Delivery{},
+		&orders.OrderState{}, &orders.Order{}, &orders.OrderItem{}, &Delivery{}, &sqledger.Lease{},
 		&coupons.Coupon{}, &coupons.CouponProductThrough{}, &coupons.Redemption{},
 		&payments.ProviderAccount{}, &payments.Payment{},
 	} {

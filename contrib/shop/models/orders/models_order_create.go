@@ -2,7 +2,6 @@ package orders
 
 import (
 	"encoding/json"
-	stderrors "errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -19,8 +18,6 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 )
-
-var ErrCartRedemptionsChanged = stderrors.New("cart coupon redemptions changed during order creation")
 
 func CreateOrder(r *http.Request, customer *customers.Customer, cart *carts.Cart, items ...*carts.CartItem) (*Order, []*OrderItem, error) {
 	return createOrder(r, customer, cart, nil, items)

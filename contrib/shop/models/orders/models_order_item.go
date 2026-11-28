@@ -29,6 +29,7 @@ type OrderItem struct {
 	ItemPrice    decimal.Decimal
 	TaxRate      decimal.Decimal
 	Amount       int
+	Complete     bool
 
 	supplierBlock blocks.Block `json:"-"`
 }
@@ -107,6 +108,12 @@ func (m *OrderItem) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*OrderItem, int]{
 				Null:  false,
 				Blank: false,
+			}
+		}),
+		fattrs.Field(m, "Complete", &m.Complete, func() fattrs.PtrFieldConfig[*OrderItem, bool] {
+			return fattrs.PtrFieldConfig[*OrderItem, bool]{
+				Null:  true,
+				Blank: true,
 			}
 		}),
 		fattrs.Field(m, "Supplier", &m.Supplier, func() fattrs.PtrFieldConfig[*OrderItem, products.SupplierValue] {

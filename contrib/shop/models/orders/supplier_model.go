@@ -33,13 +33,11 @@ func (s *SupplierModel) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make(ctx, s,
 		fattrs.Field(s, "InternalName", &s.InternalName, func() fattrs.PtrFieldConfig[*SupplierModel, string] {
 			return fattrs.PtrFieldConfig[*SupplierModel, string]{
-				Config: attrs.Config{
-					Primary:   true,
-					MinLength: 2,
-					MaxLength: 75,
-					Attributes: map[string]interface{}{
-						attrs.AttrUniqueKey: true,
-					},
+				Primary:   true,
+				MinLength: 2,
+				MaxLength: 75,
+				Attributes: map[string]interface{}{
+					attrs.AttrUniqueKey: true,
 				},
 				IsZero: func(s string) bool {
 					return s == ""
@@ -48,10 +46,8 @@ func (s *SupplierModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		fattrs.Field(s, "Enabled", &s.Enabled, func() fattrs.PtrFieldConfig[*SupplierModel, bool] {
 			return fattrs.PtrFieldConfig[*SupplierModel, bool]{
-				Config: attrs.Config{
-					Blank:   true,
-					Default: true,
-				},
+				Blank:   true,
+				Default: true,
 			}
 		}),
 	)
