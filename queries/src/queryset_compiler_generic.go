@@ -1271,6 +1271,10 @@ func (g *postgresQueryBuilder) BuildUpdateQuery(
 	if len(objects) == 0 {
 		return ErrorQueryObject[int64](resolver.Meta().Model(), g, nil)
 	}
+	// Execute a single update through the active transaction, when present.
+	if len(objects) == 1 {
+		return g.genericQueryBuilder.BuildUpdateQuery(ctx, resolver, internals, objects)
+	}
 
 	var (
 		batch = &pgx.Batch{}
