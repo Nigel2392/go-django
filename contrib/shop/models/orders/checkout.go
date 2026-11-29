@@ -24,14 +24,6 @@ import (
 	"golang.org/x/text/currency"
 )
 
-var (
-	ErrCheckoutEmpty              = errors.New("checkout cart is empty")
-	ErrCustomerRequired           = errors.New("a customer email address is required")
-	ErrCheckoutAccountRequired    = errors.New("payment account is required")
-	ErrCheckoutAccountUnavailable = errors.New("payment account is unavailable")
-	ErrCheckoutConflict           = errors.New("cart changed or already has a checkout")
-)
-
 // CheckoutPricer calculates a custom server-side subtotal before the payment
 // provider account adds its fee.
 type CheckoutPricer func(ctx context.Context, cart *carts.CartRow) (price.Money, error)
