@@ -8,7 +8,7 @@ require (
 	github.com/justinas/nosurf v1.2.0
 	github.com/mattn/go-sqlite3 v1.14.32
 	github.com/shopspring/decimal v1.4.0
-	golang.org/x/text v0.41.0
+	golang.org/x/text v0.44.0
 )
 
 require github.com/alexedwards/scs/v2 v2.9.0 // indirect

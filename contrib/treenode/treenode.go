@@ -74,6 +74,23 @@ func (n *TreeNode[E]) SetupEmbedded(_ context.Context, embedder attrs.Definer) e
 	return nil
 }
 
+func (n *TreeNode[E]) TreeNodeFields(ctx context.Context, obj E, m *attrs.FieldsMap) error {
+	fields, err := n.Fields(ctx, obj)
+	if err != nil {
+		return err
+	}
+
+	for _, field := range fields {
+		name := field.Name()
+		_, ok := m.Get(name)
+		if !ok {
+			m.Set(name, field)
+		}
+	}
+
+	return nil
+}
+
 func (n *TreeNode[E]) Fields(ctx context.Context, obj attrs.Definer) ([]attrs.Field, error) {
 	var owner, ok = obj.(E)
 	if !ok {

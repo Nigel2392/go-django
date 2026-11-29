@@ -2,12 +2,14 @@ package attrs
 
 import (
 	"context"
+	"fmt"
 	"iter"
 	"reflect"
 	"strings"
 
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/versatile/embedders"
 )
 
 type ObjectDefinitions struct {
@@ -73,6 +75,32 @@ func (d *FieldsMap) Iter() iter.Seq2[string, Field] {
 	}
 }
 
+var FieldEmbedders = embedders.Registry[func(context.Context, *FieldsMap) error](
+	embedders.NamesFunc(embedderFieldsFunc),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.ContextArg(true),
+	embedders.EmbedValue(false, embedders.Ascend[any](1)),
+	embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
+)
+
+func embedderFieldsFunc(t reflect.Type) []string {
+	var name = t.Name()
+	if name == "" {
+		return nil
+	}
+
+	if strings.ToUpper(string(name[0])) != string(name[0]) {
+		return nil
+	}
+
+	var parts = strings.SplitN(name, "[", 2)
+	if len(parts) > 1 {
+		name = parts[0]
+	}
+
+	return []string{fmt.Sprintf("%sFields", name)}
+}
+
 // Make creates a new object definitions.
 //
 // This can then be returned by the FieldDefs method of a model
@@ -107,6 +135,13 @@ func Make[T1 Definer, T2 any](ctx context.Context, d T1, fieldDefinitions ...T2)
 		}
 
 		defs.ObjectFields.Set(f.Name(), f)
+	}
+
+	err := FieldEmbedders.Call(
+		d, ctx, defs.ObjectFields,
+	)
+	if err != nil {
+		panic(fmt.Errorf("[attrs.Make/%T]: embedder returned error: %w", d, err))
 	}
 
 	//for mixin, depth := range ModelMixins(d, true) {

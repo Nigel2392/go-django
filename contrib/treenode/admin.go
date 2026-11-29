@@ -37,7 +37,7 @@ func treeNodeMenuItem[T Model](_ T, opts *admin.ModelOptions) {
 
 	var routing = func(m mux.Multiplexer, a *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) {
 		tree := treeModel{app: app, model: model}
-		m.Get("/menu", http.HandlerFunc(tree.treeNodeHandler[T]), "menu")
+		m.Get("/menu", http.HandlerFunc(tree.treeNodeHandler[T]), "treenode_menu")
 	}
 
 	if opts.Routing == nil {
@@ -65,6 +65,8 @@ func treeNodeMenuItem[T Model](_ T, opts *admin.ModelOptions) {
 		}
 
 		return &TreeNodeMenuItem{
+			App:      app,
+			Model:    model,
 			ItemName: fmt.Sprintf("%s_treenode", model.GetName()),
 			Logo:     menuIcon,
 			Label:    menuLabel,

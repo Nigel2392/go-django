@@ -61,6 +61,5 @@ func (c *Category) FieldDefs(ctx context.Context) attrs.Definitions {
 				Blank:     false,
 			}
 		}),
-		c.TreeNode.Fields,
 	)
 }

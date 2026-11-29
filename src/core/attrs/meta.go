@@ -281,6 +281,15 @@ func registerModel(t reflect.Type, model Definer, final bool, sendSignals bool) 
 	embedder.Init.Register(model)
 	embedder.PreSave.Register(model)
 	embedder.PostSave.Register(model)
+	FieldEmbedders.Register(model)
+	//	fmt.Printf("FieldEmbedders.Embedders[any](%T): %v / %v / %v / %v / %v\n",
+	//		model,
+	//		FieldEmbedders.Count(model),
+	//		embedder.Register.Count(model),
+	//		embedder.Init.Count(model),
+	//		embedder.PreSave.Count(model),
+	//		embedder.PostSave.Count(model),
+	//	)
 
 	err := embedder.Register.Bind(registerContext, model)
 	if err != nil {
