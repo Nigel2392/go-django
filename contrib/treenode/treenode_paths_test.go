@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Nigel2392/go-django/nyi/treenode"
+	"github.com/Nigel2392/go-django/contrib/treenode"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 )
 

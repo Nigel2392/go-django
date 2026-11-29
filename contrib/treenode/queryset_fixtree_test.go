@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Nigel2392/go-django/nyi/treenode"
+	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	dbErrors "github.com/Nigel2392/go-django/queries/src/drivers/errors"

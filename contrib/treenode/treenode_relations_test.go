@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/Nigel2392/go-django/nyi/treenode"
+	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/models"
 	"github.com/Nigel2392/go-django/src/core/attrs"

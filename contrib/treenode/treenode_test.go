@@ -6,9 +6,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Nigel2392/go-django/contrib/treenode"
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
-	"github.com/Nigel2392/go-django/nyi/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/queries/src/models"
