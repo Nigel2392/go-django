@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"unsafe"
 )
 
 type ImplementedInterface interface {
@@ -179,17 +178,14 @@ func TestBind(t *testing.T) {
 		&testSetupEmbeddedFieldPtr3{},
 	}
 
-	var key = func(obj any) uintptr {
-		return (*eface)(unsafe.Pointer(&obj)).typ
-	}
-
+	reg := NewRegistry("SetupEmbedded")
 	var embedderCount int
 	for _, obj := range embedders {
-		Init.Register(obj)
-		count := Init.Count(obj)
+		reg.Register(obj)
+		count := reg.Count(obj)
 
 		if count == 0 {
-			t.Fatalf("Object %T has no embedders: %v", obj, Init.(*modelRegistry).typeReg[key(obj)])
+			t.Fatalf("Object %T has no embedders", obj)
 		}
 
 		embedderCount += count
@@ -199,29 +195,24 @@ func TestBind(t *testing.T) {
 		t.Fatalf("expected at least %d embedders, got %d", len(embedders), embedderCount)
 	}
 
-	// reset the registry
-	Init = &modelRegistry{
-		method:  "SetupEmbedded",
-		typeReg: make(map[uintptr][]*initializer, len(Init.(*modelRegistry).typeReg)),
-	}
+	reg = NewRegistry("SetupEmbedded")
 
 	t.Run("Init.Register", func(t *testing.T) {
 		for _, embedder := range embedders {
 
-			i, ok := Init.(*modelRegistry).typeReg[key(embedder)]
-			if ok {
-				t.Fatalf("retrieved %d initialisers", len(i))
+			if count := reg.Count(embedder); count != 0 {
+				t.Fatalf("retrieved %d initialisers before registration", count)
 			}
 
-			Init.Register(embedder)
-
-			i, ok = Init.(*modelRegistry).typeReg[key(embedder)]
-			if !ok {
+			reg.Register(embedder)
+			count := reg.Count(embedder)
+			if count == 0 {
 				t.Fatalf("could not retrieve initialisers for %T", embedder)
 			}
 
-			if len(i) != Init.Count(embedder) {
-				t.Fatalf("expected 1 initialiser per type, got %d (%T)", len(i), embedder)
+			reg.Register(embedder)
+			if got := reg.Count(embedder); got != count {
+				t.Fatalf("repeat registration changed count for %T from %d to %d", embedder, count, got)
 			}
 		}
 	})
@@ -229,7 +220,7 @@ func TestBind(t *testing.T) {
 	t.Run("Init.Walk", func(t *testing.T) {
 		for _, embedder := range embedders {
 			t.Logf("walking embedder tree for %T:", embedder)
-			Init.Walk(embedder, func(depth int, field reflect.StructField) (stop bool) {
+			reg.Walk(embedder, func(depth int, field reflect.StructField) (stop bool) {
 				t.Logf("%sStructField %s (%v)", strings.Repeat("  ", depth), field.Name, field.Index)
 				return false
 			})
@@ -242,16 +233,18 @@ func TestBind(t *testing.T) {
 		for _, embedder := range embedders {
 			currCallCnt := callCount
 
-			Init.Bind(t.Context(), embedder)
+			if err := reg.Bind(t.Context(), embedder); err != nil {
+				t.Fatal(err)
+			}
 
-			count := Init.Count(embedder)
+			count := reg.Count(embedder)
 
 			if count == 0 {
 				t.Fatalf("expected at least 1 embedded object to be initialized")
 			}
 
-			if currCallCnt+Init.Count(embedder) != callCount {
-				t.Fatalf("expected bind func to be called %d times, got %d", Init.Count(embedder), callCount-currCallCnt)
+			if currCallCnt+count != callCount {
+				t.Fatalf("expected bind func to be called %d times, got %d", count, callCount-currCallCnt)
 			}
 		}
 
@@ -266,10 +259,12 @@ func TestBind(t *testing.T) {
 		for _, embedder := range embedders {
 			currCallCnt := callCount
 
-			Init.Bind(t.Context(), reflect.ValueOf(embedder))
+			if err := reg.Bind(t.Context(), reflect.ValueOf(embedder)); err != nil {
+				t.Fatal(err)
+			}
 
-			if currCallCnt+Init.Count(embedder) != callCount {
-				t.Fatalf("expected bind func to be called %d times, got %d", Init.Count(embedder), callCount-currCallCnt)
+			if count := reg.Count(embedder); currCallCnt+count != callCount {
+				t.Fatalf("expected bind func to be called %d times, got %d", count, callCount-currCallCnt)
 			}
 		}
 

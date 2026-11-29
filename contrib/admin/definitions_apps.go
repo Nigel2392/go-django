@@ -74,6 +74,10 @@ type AppDefinition struct {
 	modelsByName map[string]*ModelDefinition
 }
 
+// func (o *AppDefinition) BuildRouting(m mux.Multiplexer, admin *AdminApplication) {
+
+// }
+
 func (a *AppDefinition) Register(opts ModelOptions) *ModelDefinition {
 
 	if opts.Model == nil {
@@ -197,6 +201,7 @@ func (a *AppDefinition) OnReady(adminSite *AdminApplication) {
 		)
 	}
 
+	// register models menu items
 	for front := a.Models.Front(); front != nil; front = front.Next() {
 		var model = front.Value
 
@@ -221,6 +226,10 @@ func (a *AppDefinition) OnReady(adminSite *AdminApplication) {
 		goldcrest.Register(
 			registerToAdminMenuHook, 0,
 			RegisterAppMenuItemHookFunc(func(r *http.Request, adminSite *AdminApplication, app *AppDefinition) []menu.MenuItem {
+				if model.ModelOptions.MenuItem != nil {
+					return []menu.MenuItem{model.ModelOptions.MenuItem(r, adminSite, app, model)}
+				}
+
 				var menuIcon templ.Component
 				if model.ModelOptions.MenuIcon != nil {
 					menuIcon = templ.Raw(
@@ -239,12 +248,13 @@ func (a *AppDefinition) OnReady(adminSite *AdminApplication) {
 						return django.Reverse("admin:apps:model", a.Name, model.GetName())
 					},
 				}
+
 				return []menu.MenuItem{item}
 			}),
 		)
-
 	}
 
+	// register app menu item
 	var hookFunc = RegisterMenuItemHookFunc(func(r *http.Request, site *AdminApplication, items components.Items[menu.MenuItem]) {
 		var menuItem = &menu.SubmenuItem{
 			ItemName: a.Name,

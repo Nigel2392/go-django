@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/internal/sets"
@@ -20,7 +21,17 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
+	"github.com/Nigel2392/mux/v2"
 )
+
+// var _ Model = (*ModelDefinition)(nil)
+
+// type Model interface {
+// 	GetName()
+// 	Model() attrs.Definer
+// 	MenuItem(*http.Request, *AdminApplication, *AppDefinition) menu.MenuItem
+// 	BuildRouting(mux.Multiplexer, *AdminApplication, *AppDefinition)
+// }
 
 type Prefetch = searches.Prefetch
 
@@ -234,6 +245,9 @@ type ModelOptions struct {
 	// This is used for the model's label in the admin.
 	MenuLabel func(ctx context.Context) string
 
+	// MenuItem is a function to retrieve a menu item for model options
+	MenuItem func(r *http.Request, adminSite *AdminApplication, app *AppDefinition, model *ModelDefinition) menu.MenuItem
+
 	// DisallowList is a flag that determines if the model should be disallowed from being listed.
 	//
 	// This is used to prevent the model from being listed in the admin.
@@ -276,6 +290,8 @@ type ModelOptions struct {
 
 	// RegisterToAdminMenu is a flag that determines if the model should be automatically registered to the admin menu.
 	RegisterToAdminMenu any
+
+	Routing func(mux.Multiplexer, *AdminApplication, *AppDefinition, *ModelDefinition)
 
 	// Labels for the fields in the model.
 	//

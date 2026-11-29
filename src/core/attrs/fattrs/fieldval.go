@@ -10,6 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/attrs/attrutils"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/versatile/bitcheck"
@@ -161,7 +162,7 @@ func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL
 			opts.flags = bitcheck.Set(opts.flags, flagHasColumn, false)
 		}
 	} else {
-		var rel, fwd, ok = attrs.GetRelationMeta(*new(MODEL), fld.fieldName)
+		var rel, fwd, ok = attrs.GetRelationMeta(fld.obj, fld.fieldName)
 		if ok && !fwd {
 			switch rel.Type() {
 			case attrs.RelManyToMany:
@@ -290,7 +291,7 @@ func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL
 	}
 
 	opts.FieldDef = attrs.NewField(
-		attrs.NewObject[MODEL](context.Background(), reflect.TypeFor[MODEL]()),
+		attrs.NewObject[MODEL](context.Background(), reflect.TypeOf(fld.obj)),
 		fld.fieldName, &conf.Config,
 	)
 
@@ -408,12 +409,8 @@ func (r *ptrField[M, V]) StructField() *reflect.StructField {
 		rv = rv.Elem()
 	}
 
-	var fld, ok = rv.FieldByName(r.fieldName)
-	if !ok {
-		return nil
-	}
-
-	return &fld
+	var fld, _ = attrutils.GetStructField(rv, r.fieldName)
+	return fld
 }
 
 func (r *ptrField[M, V]) Name() string                                    { return r.fieldName }
