@@ -11,6 +11,14 @@ const (
 	ALPHABET = "0123456789"
 )
 
+func (c pathConfig) BuildPathPart(numPreviousAncestors int64) string {
+	return c.buildPathPart(numPreviousAncestors)
+}
+func (c pathConfig) AncestorPath(path string, numAncestors int64) (string, error) {
+	return c.ancestorPath(path, numAncestors)
+}
+func (c pathConfig) LastPathNumber(path string) (int64, error) { return c.lastPathNumber(path) }
+
 func (c pathConfig) buildPathPart(numPreviousAncestors int64) string {
 	if numPreviousAncestors < 0 {
 		panic(ErrTooLittleAncestors)
@@ -86,7 +94,7 @@ type pathConfig struct {
 	maxPathNumber int64
 }
 
-func treePathConfig(model Model) pathConfig {
+func TreePathConfig(model Model) pathConfig {
 	var config PathConfig
 	if model, ok := model.(interface{ TreePathConfig() PathConfig }); ok {
 		config = model.TreePathConfig()

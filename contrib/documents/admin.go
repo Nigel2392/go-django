@@ -196,7 +196,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 			BulkActions: []admin.BulkAction{
 				admin.BulkActionDelete,
 			},
-			GetQuerySet: func(adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
+			GetQuerySet: func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
 				return queries.GetQuerySet[attrs.Definer](&Document{}).OrderBy("-CreatedAt")
 			},
 			Columns: map[string]list.ListColumn[attrs.Definer]{

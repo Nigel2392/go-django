@@ -238,6 +238,7 @@ func (p WidgetPanelComponent) Render(ctx context.Context, w io.Writer) error {
         _, err = w.Write([]byte(`</div></div>`))
         return err
     })
+
     return panelComponent.Render(ctx, w)
 }
 

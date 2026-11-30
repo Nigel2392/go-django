@@ -133,7 +133,7 @@ var ModelListHandler = func(w http.ResponseWriter, r *http.Request, adminSite *A
 
 	var qs *queries.QuerySet[attrs.Definer]
 	if model.ListView.GetQuerySet != nil {
-		qs = model.ListView.GetQuerySet(adminSite, app, model)
+		qs = model.ListView.GetQuerySet(r, adminSite, app, model)
 	} else {
 		qs = queries.GetQuerySet(model.NewInstance())
 	}
@@ -832,6 +832,11 @@ func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, a
 					initial[n] = v
 				}
 			}
+
+			if opts.Defaults != nil {
+				opts.Defaults(r, instance, opts, initial)
+			}
+
 			return initial
 		},
 		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {

@@ -134,6 +134,10 @@ type FormPanel interface {
 	Forms(r *http.Request, ctx context.Context, instance attrs.Definer) (FormSetObject, []formsets.BaseFormSetForm, error)
 }
 
+type FormSetupPanel interface {
+	FormSetup(r *http.Request, form forms.Form)
+}
+
 type MultiPanel interface {
 	Panel
 	Children() []Panel
@@ -238,6 +242,15 @@ type hiddenFieldPanel struct {
 	fieldPanel
 }
 
+func (f *hiddenFieldPanel) FormSetup(r *http.Request, form forms.Form) {
+	fld, ok := form.Field(f.fieldname)
+	if !ok {
+		panic(fmt.Sprintf("Field %s not found in fields: %v", f.fieldname, form.FieldMap().Keys()))
+	}
+
+	fld.Hide(true)
+}
+
 func (f *hiddenFieldPanel) Bind(r *http.Request, _ map[string]int, form forms.Form, ctx context.Context, instance attrs.Definer, boundFields map[string]forms.BoundField, _ FormSetObject) BoundPanel {
 	var bf, ok = boundFields[f.fieldname]
 	if !ok {
@@ -258,7 +271,7 @@ func HiddenFieldPanel(fieldname string, className ...string) Panel {
 	if len(className) > 0 {
 		c = className[0]
 	}
-	return &fieldPanel{
+	return &hiddenFieldPanel{
 		fieldname: fieldname,
 		classname: c,
 	}

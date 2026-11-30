@@ -20,7 +20,7 @@ type TreeQuerySet[E Model] struct {
 }
 
 func NewTreeQuerySet[E Model](model E) *TreeQuerySet[E] {
-	var qs = &TreeQuerySet[E]{pathConfig: treePathConfig(model)}
+	var qs = &TreeQuerySet[E]{pathConfig: TreePathConfig(model)}
 	qs.WrappedQuerySet = queries.WrapQuerySet[E](queries.GetQuerySet(model), qs)
 	return qs
 }

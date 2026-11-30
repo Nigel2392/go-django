@@ -40,7 +40,7 @@ func (c *Category) String() string {
 }
 
 func (c *Category) FieldDefs(ctx context.Context) attrs.Definitions {
-	return attrs.Make[*Category, any](ctx, c,
+	return attrs.Make(ctx, c,
 		fattrs.Field(c, "ID", &c.ID, func() fattrs.PtrFieldConfig[*Category, uint64] {
 			return fattrs.PtrFieldConfig[*Category, uint64]{
 				Primary:  true,

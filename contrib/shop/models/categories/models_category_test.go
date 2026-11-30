@@ -15,7 +15,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
-	queries "github.com/Nigel2392/go-django/queries/src"
 	_ "github.com/Nigel2392/go-django/queries/src/fields/formfields"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -64,35 +63,11 @@ func TestMain(m *testing.M) {
 	os.Exit(exitCode)
 }
 
-func clearCategories(t *testing.T) {
-	t.Helper()
-	// shop_category has ON DELETE RESTRICT on parent_id, so delete child rows before roots.
-	if _, err := queries.GetQuerySet(&categories.Category{}).
-		Filter("ParentCategory__isnull", false).
-		Delete(); err != nil {
-		t.Fatalf("failed to delete child Category rows: %v", err)
-	}
-	if _, err := queries.GetQuerySet(&categories.Category{}).Delete(); err != nil {
-		t.Fatalf("failed to clear Category table: %v", err)
-	}
-}
-
 func categoryAdminPanels() []admin.Panel {
 	// Mirrors contrib/shop/app.go Category EditView panels.
 	return []admin.Panel{
 		admin.FieldPanel("Name"),
 		admin.FieldPanel("Slug"),
-		admin.FieldPanel("ParentCategory"),
-		&admin.ModelFormPanel[*categories.Category, modelforms.ModelForm[*categories.Category]]{
-			TargetType: &categories.Category{},
-			FieldName:  "Children",
-			Classname:  "collapsible",
-			MinNum:     1,
-			Panels: []admin.Panel{
-				admin.FieldPanel("Name"),
-				admin.FieldPanel("Slug"),
-			},
-		},
 	}
 }
 

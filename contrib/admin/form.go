@@ -474,6 +474,31 @@ func (a *AdminForm[T1, T2]) SetOnLoad(fn func(model T2, initialData map[string]i
 	a.Form.SetOnLoad(fn)
 }
 
+func walkPanels(panels []Panel, walk func(Panel) (stop bool)) {
+	var _walk func(list []Panel)
+	_walk = func(list []Panel) {
+		for _, p := range list {
+			if p == nil {
+				continue
+			}
+
+			if walk(p) {
+				break
+			}
+
+			if multi, ok := p.(MultiPanel); ok {
+				_walk(multi.Children())
+				continue
+			}
+			if _, isFormPanel := p.(FormPanel); isFormPanel {
+				continue
+			}
+		}
+	}
+
+	_walk(panels)
+}
+
 func collectParentFormFields(panels []Panel) map[string]struct{} {
 	var fields = make(map[string]struct{})
 	var walk func(list []Panel)
@@ -521,12 +546,20 @@ func (a *AdminForm[T1, T2]) Load() {
 		}
 	}
 
+	walkPanels(a.Panels, func(panel Panel) bool {
+		if v, ok := panel.(FormSetupPanel); ok {
+			v.FormSetup(a.Request, a)
+		}
+		return false
+	})
+
 	var validatorPanels = make([]ValidatorPanel, 0, len(a.Panels))
-	for _, panel := range a.Panels {
+	walkPanels(a.Panels, func(panel Panel) bool {
 		if v, ok := panel.(ValidatorPanel); ok {
 			validatorPanels = append(validatorPanels, v)
 		}
-	}
+		return false
+	})
 
 	if len(validatorPanels) > 0 {
 		a.SetValidators(func(f forms.Form, m map[string]interface{}) []error {

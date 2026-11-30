@@ -149,7 +149,7 @@ func NewAppConfig() django.AppConfig {
 							)
 						},
 					},
-					GetQuerySet: func(adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
+					GetQuerySet: func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
 						return queries.GetQuerySet[attrs.Definer](&pages.Site{}).
 							WithContext(context.Background()).
 							Select("*", "Root.PK", "Root.Title")

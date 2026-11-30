@@ -602,7 +602,7 @@ func setupSearchWithModel(r *http.Request, s *searches.SearchOptions, model *Mod
 	}
 	if s.QuerySet == nil && model.ListView.GetQuerySet != nil {
 		s.QuerySet = func(req *http.Request) *queries.QuerySet[attrs.Definer] {
-			return model.ListView.GetQuerySet(AdminSite, app, model)
+			return model.ListView.GetQuerySet(r, AdminSite, app, model)
 		}
 	}
 	if s.GetList == nil && model.ListView.GetList != nil {

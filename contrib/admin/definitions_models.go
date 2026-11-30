@@ -80,6 +80,9 @@ type FormViewOptions struct {
 	// This function will be called when the form is saved and allows for custom logic to be executed when saving the instance.
 	SaveInstance func(context.Context, attrs.Definer) error
 
+	// A function to provide default values to the admin form
+	Defaults func(req *http.Request, instance attrs.Definer, opts FormViewOptions, initial map[string]any)
+
 	// Panels are used to group fields in the form.
 	//
 	// This allows for a more simple, maintainable and organized form layout.
@@ -132,7 +135,7 @@ type ListViewOptions struct {
 	GetHandler func(adminSite *AdminApplication, app *AppDefinition, model *ModelDefinition) views.View
 
 	// GetQuerySet is a function that returns a queries.QuerySet to use for the list view.
-	GetQuerySet func(adminSite *AdminApplication, app *AppDefinition, model *ModelDefinition) *queries.QuerySet[attrs.Definer]
+	GetQuerySet func(r *http.Request, adminSite *AdminApplication, app *AppDefinition, model *ModelDefinition) *queries.QuerySet[attrs.Definer]
 
 	// Prefetch is used to define the prefetching options for the list view.
 	Prefetch Prefetch
