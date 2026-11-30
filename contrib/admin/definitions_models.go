@@ -12,26 +12,38 @@ import (
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/internal/sets"
 	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
+	"github.com/a-h/templ"
 )
 
-// var _ Model = (*ModelDefinition)(nil)
+var _ Model = (*ModelDefinition)(nil)
 
-// type Model interface {
-// 	GetName()
-// 	Model() attrs.Definer
-// 	MenuItem(*http.Request, *AdminApplication, *AppDefinition) menu.MenuItem
-// 	BuildRouting(mux.Multiplexer, *AdminApplication, *AppDefinition)
-// }
+type Model interface {
+	Bind(*AdminApplication, *AppDefinition) (Model, error)
+	GetName() string
+	GetObject() attrs.Definer
+	GetMenuItem(*http.Request, *AdminApplication, *AppDefinition) menu.MenuItem
+	BuildRouting(mux.Multiplexer, *AdminApplication, *AppDefinition)
+
+	// HandleListView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
+	// HandleAddView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
+	// HandleEditView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View
+	// HandleDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View
+	// HandleBulkDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
+}
 
 type Prefetch = searches.Prefetch
 
@@ -307,6 +319,55 @@ type ModelOptions struct {
 	Model attrs.Definer
 }
 
+func (m ModelOptions) Bind(ad *AdminApplication, app *AppDefinition) (Model, error) {
+	if m.Model == nil {
+		logger.Warnf(
+			"Model is nil, cannot register model %q",
+			m.Name,
+		)
+		return nil, nil
+	}
+
+	var rTyp = reflect.TypeOf(m.Model)
+	if rTyp.Kind() == reflect.Ptr {
+		rTyp = rTyp.Elem()
+	}
+
+	if rTyp.Kind() != reflect.Struct || rTyp.NumField() == 0 {
+		return nil, errors.TypeMismatch.Wrap("Model must be a valid struct type with fields defined")
+	}
+
+	var cType = contenttypes.DefinitionForObject(
+		m.Model,
+	)
+
+	if cType == nil {
+		return nil, errors.InvalidContentType.Wrapf(
+			"Model %T must have a registered content type definition",
+			m.Model,
+		)
+	}
+
+	var model = &ModelDefinition{
+		ModelOptions: m,
+		_app:         app,
+		_rModel:      rTyp,
+		_cType:       cType,
+	}
+
+	assert.True(
+		model.GetName() != "",
+		"Model must have a name")
+
+	assert.True(
+		nameRegex.MatchString(model.GetName()),
+		"Model name must match regex %v",
+		nameRegex,
+	)
+
+	return model, nil
+}
+
 // A struct which is mainly used internally (but can be used by third parties)
 // to easily work with models in admin views.
 type ModelDefinition struct {
@@ -347,6 +408,61 @@ func (o *ModelDefinition) GetName() string {
 		return attrs.ColumnName(o._cType.Name())
 	}
 	return o.ModelOptions.Name
+}
+
+func (m *ModelDefinition) GetObject() attrs.Definer {
+	return m.Model
+}
+
+func (m *ModelDefinition) GetMenuItem(r *http.Request, ad *AdminApplication, app *AppDefinition) menu.MenuItem {
+	if m.ModelOptions.MenuItem != nil {
+		return m.ModelOptions.MenuItem(r, ad, app, m)
+	}
+
+	var menuIcon templ.Component
+	if m.ModelOptions.MenuIcon != nil {
+		menuIcon = templ.Raw(
+			m.ModelOptions.MenuIcon(r.Context()),
+		)
+	}
+
+	return &menu.Item{
+		Label:    m.getMenuLabel(r.Context()),
+		Ordering: m.MenuOrder,
+		Logo:     menuIcon,
+		Hidden: !permissions.HasObjectPermission(
+			r, m.NewInstance(), "admin:view_list",
+		),
+		Link: func() string {
+			return django.Reverse("admin:apps:model", app.Name, m.GetName())
+		},
+	}
+}
+
+//	func (m *ModelDefinition) HandleListView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
+//
+//	}
+//
+//	func (m *ModelDefinition) HandleAddView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
+//
+//	}
+//
+//	func (m *ModelDefinition) HandleEditView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View {
+//
+//	}
+//
+//	func (m *ModelDefinition) HandleDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View {
+//
+//	}
+//
+//	func (m *ModelDefinition) HandleBulkDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
+//
+//	}
+
+func (m *ModelDefinition) BuildRouting(rt mux.Multiplexer, ad *AdminApplication, app *AppDefinition) {
+	if m.Routing != nil {
+		m.Routing(rt, ad, app, m)
+	}
 }
 
 func (o *ModelDefinition) Label(ctx context.Context) string {
