@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/permissions"
 )
@@ -16,10 +17,16 @@ type MenuHeader struct {
 	URL  string `json:"url"`
 }
 
-type treeMenuResponse[T Model] struct {
-	Header     MenuHeader `json:"header,omitempty"`
-	ParentItem T          `json:"parent_item,omitempty"`
-	Items      []T        `json:"items"`
+type treeMenuItem struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Numchild int64  `json:"numchild"`
+}
+
+type treeMenuResponse struct {
+	Header     MenuHeader     `json:"header,omitempty"`
+	ParentItem *treeMenuItem  `json:"parent_item,omitempty"`
+	Items      []treeMenuItem `json:"items"`
 }
 
 type treeModel struct {
@@ -27,25 +34,32 @@ type treeModel struct {
 	model *admin.ModelDefinition
 }
 
-func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Request) {
+func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Request, model T) {
 	var (
 		mainItemID = r.URL.Query().Get(TreeNodeIDVariableName)
 		getParent  = r.URL.Query().Get("get_parent")
-		response   = &treeMenuResponse[T]{}
+		response   = &treeMenuResponse{}
+		parentItem treeMenuItem
+		ctx        = r.Context()
 		items      []T
 		mainItem   T
 		treeNode   *TreeNode[Model]
-		idInt      int
 		prntBool   bool
 		err        error
-		qs         = NewTreeQuerySet(mainItem).WithContext(
-			r.Context(),
-		)
 	)
 
 	if !permissions.HasPermission(r, fmt.Sprintf("%s:list", rt.model.GetName())) {
 		except.Fail(http.StatusForbidden, nil)
 		return
+	}
+
+	qs := NewTreeQuerySet(model).WithContext(ctx)
+	menuItem := func(node T) treeMenuItem {
+		return treeMenuItem{
+			ID:       attrs.ToString(attrs.PrimaryKey(ctx, node)),
+			Title:    attrs.ToString(node),
+			Numchild: node.TreeNodeObject().Numchild,
+		}
 	}
 
 	if mainItemID == "" {
@@ -58,12 +72,6 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 		goto renderJSON
 	}
 
-	idInt, err = strconv.Atoi(mainItemID)
-	if err != nil {
-		except.Fail(http.StatusBadRequest, err)
-		return
-	}
-
 	if getParent != "" {
 		prntBool, err = strconv.ParseBool(getParent)
 		if err != nil {
@@ -72,7 +80,7 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	mainItem, err = qs.GetNodeByID(int64(idInt))
+	mainItem, err = qs.GetNodeByID(mainItemID)
 	if err != nil {
 		except.Fail(http.StatusNotFound, err)
 		return
@@ -116,10 +124,14 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	response.ParentItem = mainItem
+	parentItem = menuItem(mainItem)
+	response.ParentItem = &parentItem
 
 renderJSON:
-	response.Items = items
+	response.Items = make([]treeMenuItem, 0, len(items))
+	for _, item := range items {
+		response.Items = append(response.Items, menuItem(item))
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)
 }

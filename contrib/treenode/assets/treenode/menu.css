@@ -1,0 +1,18 @@
+.treenodes-menu-item:not(.open) .close-icon,
+.treenodes-menu-item.open .open-icon,
+.treenodes-submenu-wrapper:has(.level-up) .treenodes-root-menu-item {
+    display: none;
+}
+
+.treenodes-submenu-menu .menu-item {
+    display: flex;
+    align-items: center;
+}
+
+.treenodes-submenu-menu .menu-item-link {
+    flex: 1;
+}
+
+.treenodes-submenu-menu .menu-item-logo {
+    padding: 0.5em;
+}

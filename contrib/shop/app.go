@@ -201,7 +201,7 @@ func NewAppConfig() (django.AppConfig, error) {
 	)
 
 	SHOP.ADMIN_MENU = func(r *http.Request) []menu.MenuItem {
-		return []menu.MenuItem{
+		items := []menu.MenuItem{
 			&menu.Item{
 				ItemName: "index",
 				Label:    trans.T(r.Context(), "Home"),
@@ -271,6 +271,8 @@ func NewAppConfig() (django.AppConfig, error) {
 				},
 			},
 		}
+
+		return items
 	}
 
 	SHOP.Routing = func(m mux.Multiplexer) {
@@ -317,7 +319,7 @@ func NewAppConfig() (django.AppConfig, error) {
 					return queries.GetQuerySet[attrs.Definer](&products.Product{})
 				},
 				URL: func(r *http.Request) string {
-					return django.Reverse("admin:apps:model", "documents", "document")
+					return django.Reverse("admin:apps:model", "shop", "products")
 				},
 			}}
 		}))

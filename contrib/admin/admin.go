@@ -64,7 +64,6 @@ func init() {
 	if err != nil {
 		panic(err)
 	}
-
 }
 
 const BASE_KEY = "admin"
@@ -299,7 +298,7 @@ func NewAppConfig() django.AppConfig {
 			hook(AdminSite, AdminSite.Route)
 		}
 
-		// Initialize authenticated routes
+		// Keep the dynamic route names, default fallbacks, and model extension hooks.
 		var baseApps = AdminSite.Route.Handle(
 			mux.ANY, "apps/<<app_name>>/",
 			newAppHandler(AppHandler),
@@ -341,18 +340,9 @@ func NewAppConfig() django.AppConfig {
 			hook(AdminSite, baseModelsRoute)
 		}
 
-		// External / Extension URLs root
-		var routeExtensions = AdminSite.Route.Handle(
-			mux.ANY, "ext/", nil,
-			"ext", // admin:ext
-		)
-
 		// Register all custom app URLs to the extension route
 		for front := AdminSite.Apps.Front(); front != nil; front = front.Next() {
-			var app = front.Value
-			if app.Routing != nil {
-				app.Routing(routeExtensions)
-			}
+			front.Value.BuildRouting(AdminSite.Route, AdminSite)
 		}
 
 		for front := AdminSite.Apps.Front(); front != nil; front = front.Next() {

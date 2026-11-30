@@ -37,12 +37,6 @@ type Model interface {
 	GetObject() attrs.Definer
 	GetMenuItem(*http.Request, *AdminApplication, *AppDefinition) menu.MenuItem
 	BuildRouting(mux.Multiplexer, *AdminApplication, *AppDefinition)
-
-	// HandleListView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
-	// HandleAddView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
-	// HandleEditView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View
-	// HandleDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View
-	// HandleBulkDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View
 }
 
 type Prefetch = searches.Prefetch
@@ -439,27 +433,28 @@ func (m *ModelDefinition) GetMenuItem(r *http.Request, ad *AdminApplication, app
 	}
 }
 
-//	func (m *ModelDefinition) HandleListView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
-//
-//	}
-//
-//	func (m *ModelDefinition) HandleAddView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
-//
-//	}
-//
-//	func (m *ModelDefinition) HandleEditView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View {
-//
-//	}
-//
-//	func (m *ModelDefinition) HandleDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition, instance attrs.Definer) views.View {
-//
-//	}
-//
-//	func (m *ModelDefinition) HandleBulkDeleteView(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) views.View {
-//
-//	}
-
+// BuildRouting registers the built-in views and any custom routes beneath the
+// model's route.
 func (m *ModelDefinition) BuildRouting(rt mux.Multiplexer, ad *AdminApplication, app *AppDefinition) {
+	modelView := AdminModelView{AdminSite: ad, App: app, Model: m}
+
+	rt = rt.Handle(
+		mux.ANY,
+		fmt.Sprintf("/%s", m.GetName()),
+		views.Serve(&AdminListView{AdminModelView: modelView}),
+		m.GetName(),
+	)
+
+	rt.Get("add/", views.Serve(&AdminAddView{AdminModelView: modelView}), "add")
+	rt.Get("edit/<<model_id>>/", views.Serve(&AdminEditView{AdminModelView: modelView}), "edit")
+	rt.Get("delete/<<model_id>>/", views.Serve(&AdminModelDeleteView{AdminModelView: modelView}), "delete")
+	rt.Get("delete/", views.Serve(&AdminBulkDeleteView{AdminModelView: modelView}), "bulk_delete")
+
+	rt.Post("add/", views.Serve(&AdminAddView{AdminModelView: modelView}))
+	rt.Post("edit/<<model_id>>/", views.Serve(&AdminEditView{AdminModelView: modelView}))
+	rt.Post("delete/<<model_id>>/", views.Serve(&AdminModelDeleteView{AdminModelView: modelView}))
+	rt.Post("delete/", views.Serve(&AdminBulkDeleteView{AdminModelView: modelView}))
+
 	if m.Routing != nil {
 		m.Routing(rt, ad, app, m)
 	}

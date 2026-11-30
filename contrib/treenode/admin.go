@@ -2,17 +2,40 @@ package treenode
 
 import (
 	"context"
+	"embed"
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	django "github.com/Nigel2392/go-django/src"
+	"github.com/Nigel2392/go-django/src/core/filesystem"
+	"github.com/Nigel2392/go-django/src/core/filesystem/static"
+	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 )
 
 const TreeNodeIDVariableName = "treenode_id"
+
+const (
+	treeNodeMenuPath = "menu/"
+	treeNodeMenuName = "treenode_menu"
+)
+
+//go:embed assets
+var treeMenuAssets embed.FS
+
+var registerTreeMenuMedia sync.Once
+
+func init() {
+	admin.RegisterModelsRouteHook(func(_ *admin.AdminApplication, models mux.Multiplexer) {
+		// Keep the names used by the tree menu templates on the legacy branch.
+		models.Any("", nil, "ext").Get(treeNodeMenuPath, nil, treeNodeMenuName)
+	})
+}
 
 func TreeNodeModelAdmin[T Model](model T, opts ...admin.ModelOptions) admin.ModelOptions {
 	var treeNodeOpts admin.ModelOptions
@@ -20,6 +43,9 @@ func TreeNodeModelAdmin[T Model](model T, opts ...admin.ModelOptions) admin.Mode
 		treeNodeOpts = opts[0]
 	}
 
+	if treeNodeOpts.Model == nil {
+		treeNodeOpts.Model = model
+	}
 	if treeNodeOpts.DisallowList {
 		return treeNodeOpts
 	}
@@ -30,14 +56,25 @@ func TreeNodeModelAdmin[T Model](model T, opts ...admin.ModelOptions) admin.Mode
 	return treeNodeOpts
 }
 
-func treeNodeMenuItem[T Model](_ T, opts *admin.ModelOptions) {
+func treeNodeMenuItem[T Model](object T, opts *admin.ModelOptions) {
 	if opts.MenuItem != nil {
 		panic("cannot define custom menu item for tree model admin")
 	}
 
 	var routing = func(m mux.Multiplexer, a *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) {
+		registerTreeMenuMedia.Do(func() {
+			static.AddFS(filesystem.Sub(treeMenuAssets, "assets"), filesystem.MatchPrefix("treenode/"))
+			admin.RegisterGlobalMedia(func(*admin.AdminApplication) media.Media {
+				assets := media.NewMedia()
+				assets.AddJS(media.JS(django.Static("treenode/menu.js")))
+				assets.AddCSS(media.CSS(django.Static("treenode/menu.css")))
+				return assets
+			})
+		})
 		tree := treeModel{app: app, model: model}
-		m.Get("/menu", http.HandlerFunc(tree.treeNodeHandler[T]), "treenode_menu")
+		m.Get(treeNodeMenuPath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			tree.treeNodeHandler(w, r, object)
+		}), treeNodeMenuName)
 	}
 
 	if opts.Routing == nil {

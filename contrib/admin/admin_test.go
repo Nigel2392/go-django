@@ -6,6 +6,7 @@ package admin_test
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -22,6 +23,8 @@ import (
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/forms"
+	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/PuerkitoBio/goquery"
 )
@@ -91,7 +94,21 @@ func initAdminApp() django.AppConfig {
 		admin.AppOptions{
 			EnableIndexView: true,
 		},
-		admin.ModelOptions{Name: "TestModel", Model: &TestModel{}},
+		admin.ModelOptions{
+			Name:  "TestModel",
+			Model: &TestModel{},
+			Routing: func(route mux.Multiplexer, _ *admin.AdminApplication, _ *admin.AppDefinition, _ *admin.ModelDefinition) {
+				route.Get("routing-context/<<model_id>>/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					app, ok := djangoapps.AppFromContext(r.Context())
+					if !ok {
+						http.Error(w, "missing app context", http.StatusInternalServerError)
+						return
+					}
+					vars := mux.Vars(r)
+					fmt.Fprintf(w, "%s/%s/%s/%s", app.Name(), vars.Get("app_name"), vars.Get("model_name"), vars.Get("model_id"))
+				}), "routing_context")
+			},
+		},
 		admin.ModelOptions{Name: "User", Model: &User{}},
 	)
 
@@ -121,6 +138,10 @@ func TestAdmin(t *testing.T) {
 			initAdminApp,
 			&apps.AppConfig{
 				AppName: "admin_test",
+				Ready: func() error {
+					admin.AdminSite.Route.Get("startup-legacy/", http.NotFoundHandler(), "admin_test")
+					return nil
+				},
 				ModelObjects: []attrs.Definer{
 					&TestModel{},
 					&User{},
@@ -137,6 +158,57 @@ func TestAdmin(t *testing.T) {
 			},
 		},
 		Tests: []djester.Test{
+			&djester.BasicTest{
+				Label: "Concrete and legacy admin routes",
+				Function: func(d *djester.Tester, t *testing.T) {
+					if got := django.Reverse("admin:admin_test"); got != "/admin/startup-legacy/" {
+						t.Fatalf("the existing app name resolved to %q", got)
+					}
+					if got := django.Reverse("admin:apps", "admin_test"); got != "/admin/apps/admin_test/" {
+						t.Fatalf("the legacy app index resolved to %q", got)
+					}
+
+					const concreteName = "admin:admin_test:TestModel:edit"
+					const legacyName = "admin:apps:model:edit"
+					const editPath = "/admin/apps/admin_test/TestModel/edit/1/"
+					if got := django.Reverse(concreteName, 1); got != editPath {
+						t.Fatalf("the concrete edit name resolved to %q", got)
+					}
+					if got := django.Reverse(legacyName, "admin_test", "TestModel", 1); got != editPath {
+						t.Fatalf("the legacy edit name resolved to %q", got)
+					}
+
+					router := django.App().Mux
+					concrete := router.Find(concreteName)
+					for _, method := range []string{http.MethodGet, http.MethodPost} {
+						matched, _ := router.Match(method, editPath)
+						if matched == nil || matched.Parent != concrete.Parent {
+							t.Fatalf("%s %s did not select the concrete model route", method, editPath)
+						}
+					}
+					if matched, _ := router.Match(http.MethodHead, editPath); matched != router.Find(legacyName) {
+						t.Fatal("HEAD did not select the legacy edit handler")
+					}
+
+					if _, err := d.Login("admin_user"); err != nil {
+						t.Fatal(err)
+					}
+					defer d.Logout()
+					path := django.Reverse("admin:admin_test:TestModel:routing_context", 42)
+					response, err := d.Get(path, nil, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer response.Body.Close()
+					body, err := io.ReadAll(response.Body)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if response.StatusCode != http.StatusOK || string(body) != "admin_test/admin_test/TestModel/42" {
+						t.Fatalf("model route context returned %d and %q", response.StatusCode, body)
+					}
+				},
+			},
 			&djester.BasicTest{
 				Label: "Unauthenticated redirects",
 				Function: func(d *djester.Tester, t *testing.T) {

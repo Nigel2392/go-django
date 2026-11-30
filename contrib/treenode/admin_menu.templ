@@ -18,12 +18,11 @@ type TreeNodeMenuItem struct {
 }
 
 templ (p *TreeNodeMenuItem) Component() {
-	// {{ var editURL = templ.SafeURL(django.Reverse(
-		// "admin:apps:model:ext:treenode_menu",
-		// "__NODE_ID__",
-	// )) }}
+	{{ var editURL = templ.SafeURL(django.Reverse(
+		"admin:apps:model:edit", p.App.Name, p.Model.GetName(), "__NODE_ID__",
+	)) }}
 
-	<div data-controller="treemenu" data-treemenu-url-value={ django.Reverse("admin:apps:model:ext:treenode_menu", p.App.Name, p.Model.GetName()) } data-treemenu-urlquery-value={ TreeNodeIDVariableName } class={ strings.Join(p.Classes, " "), "treenodes-menu-wrapper treenodes-menu-item submenu-menu-item menu-item" }>
+	<div data-controller="treemenu" data-treemenu-url-value={ django.Reverse("admin:apps:model:ext:treenode_menu", p.App.Name, p.Model.GetName()) } data-treemenu-urlquery-value={ TreeNodeIDVariableName } aria-expanded="false" class={ strings.Join(p.Classes, " "), "treenodes-menu-wrapper treenodes-menu-item submenu-menu-item menu-item" }>
 
 		<div class="menu-item-content" data-action="click->treemenu#toggle" data-depth={ strconv.FormatInt(menu.GetMenuDepthValue(ctx), 10) }>
 			<div class="submenu-item-text">
@@ -48,7 +47,7 @@ templ (p *TreeNodeMenuItem) Component() {
 				})
 			</button>
 		</div>
-        <div class="treenodes-submenu-wrapper">
+        <div class="treenodes-submenu-wrapper menu-item-menu-wrapper menu">
 			<div class="menu-item treenodes-root-menu-item header-menu-item">
 				<a class="menu-item-content menu-item-link" href={ templ.SafeURL(django.Reverse("admin:apps:model", p.App.Name, p.Model.GetName())) }>
 					<div class="menu-item-label">
@@ -68,7 +67,7 @@ templ (p *TreeNodeMenuItem) Component() {
 					  	<path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/>
 					</svg>
 				</button>
-				<a class="menu-item-content menu-item-link">//</a> href={ editURL }>
+				<a class="menu-item-content menu-item-link" href={ editURL }>
 					<div class="menu-item-label">
 						__LABEL__
 					</div>

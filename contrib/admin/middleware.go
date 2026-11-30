@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"maps"
 	"net/http"
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
@@ -12,6 +13,32 @@ import (
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 )
+
+// The literal routes still expose the captures that admin middleware and views use.
+func restoreAdminRouteVars(route *mux.Route, appName, modelName string) {
+	route.Preprocess(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			vars := maps.Clone(mux.Vars(r))
+			if vars == nil {
+				vars = make(mux.Variables, 2)
+			}
+			vars["app_name"] = append([]string{appName}, vars["app_name"]...)
+			if modelName != "" {
+				vars["model_name"] = append([]string{modelName}, vars["model_name"]...)
+			}
+			next.ServeHTTP(w, mux.SetContextVars(r, vars))
+		})
+	})
+
+	// Mux preprocessing runs on the matched route.
+	for _, child := range route.Children {
+		childModelName := modelName
+		if childModelName == "" {
+			childModelName = child.Name
+		}
+		restoreAdminRouteVars(child, appName, childModelName)
+	}
+}
 
 func AppMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
