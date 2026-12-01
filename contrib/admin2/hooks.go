@@ -25,15 +25,15 @@ type (
 )
 
 const (
-	HOOK_ADMIN_INIT             hook[HookAdminInitialized]     = "core:initialized"      // [HookAdminInitialized]
-	HOOK_ADMIN_CHECK            hook[HookAdminCheck]           = "core:checks"           // [HookAdminCheck]
-	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]           = "core:route"            // [HookAdminRoute]
-	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]    = "core:route_context"    // [HookAdminRouteContext]
-	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]   = "core:app_registered"   // [HookAdminAppRegistered]
-	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered] = "core:model_registered" // [HookAdminModelRegistered]
-	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]     = "tpl:main_menu"         // [HookTemplateMainMenu]
-	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]   = "tpl:footer_menu"       // [HookTemplateFooterMenu]
-	HOOK_TPL_MEDIA              hook[HookTemplateMedia]        = "tpl:media"             // [HookTemplateMedia]
+	HOOK_ADMIN_INIT             hook[HookAdminInitialized]     = "core:initialized"      // `admin2:hooks:core:initialized`
+	HOOK_ADMIN_CHECK            hook[HookAdminCheck]           = "core:checks"           // `admin2:hooks:core:checks`
+	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]           = "core:route"            // `admin2:hooks:core:route`
+	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]    = "core:route_context"    // `admin2:hooks:core:route_context`
+	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]   = "core:app_registered"   // `admin2:hooks:core:app_registered`
+	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered] = "core:model_registered" // `admin2:hooks:core:model_registered
+	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]     = "tpl:main_menu"         // `admin2:hooks:tpl:main_menu`
+	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]   = "tpl:footer_menu"       // `admin2:hooks:tpl:footer_menu`
+	HOOK_TPL_MEDIA              hook[HookTemplateMedia]        = "tpl:media"             // `admin2:hooks:tpl:media`
 )
 
 var admin2Hooks = make(goldcrest.HookRegistry)
