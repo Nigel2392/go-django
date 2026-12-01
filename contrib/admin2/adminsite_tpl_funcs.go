@@ -59,7 +59,7 @@ func (a *Admin) templateFuncs() template.FuncMap {
 			}
 			var menuItems = components.NewItems[menu.MenuItem]()
 			for hook := range HOOK_TPL_MAIN_MENU.Iter {
-				hook(r, a, menuItems)
+				hook(a, r, menuItems)
 			}
 			m.Items = menuItems.All()
 			var buf = new(bytes.Buffer)
@@ -72,7 +72,7 @@ func (a *Admin) templateFuncs() template.FuncMap {
 			}
 			var menuItems = components.NewItems[menu.MenuItem]()
 			for hook := range HOOK_TPL_FOOTER_MENU.Iter {
-				hook(r, a, menuItems)
+				hook(a, r, menuItems)
 			}
 			m.Items = menuItems.All()
 			var buf = new(bytes.Buffer)

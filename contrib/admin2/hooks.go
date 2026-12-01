@@ -19,8 +19,8 @@ type (
 	HookAdminRouteContext    = func(*Admin, http.ResponseWriter, *http.Request, http.Handler) (w http.ResponseWriter, r *http.Request, next http.Handler)
 	HookAdminAppRegistered   = func(*Admin, App) error
 	HookAdminModelRegistered = func(*Admin, App, Model) error
-	HookTemplateMainMenu     = func(*http.Request, *Admin, components.Items[menu.MenuItem])
-	HookTemplateFooterMenu   = func(*http.Request, *Admin, components.Items[menu.MenuItem])
+	HookTemplateMainMenu     = func(*Admin, *http.Request, components.Items[menu.MenuItem])
+	HookTemplateFooterMenu   = func(*Admin, *http.Request, components.Items[menu.MenuItem])
 	HookTemplateMedia        = func(*Admin) media.Media
 )
 
