@@ -36,17 +36,19 @@ const (
 	HOOK_TPL_MEDIA              hook[HookTemplateMedia]        = "tpl:media"             // [HookTemplateMedia]
 )
 
+var admin2Hooks = make(goldcrest.HookRegistry)
+
+type hook[T any] string
+
 func hookName[T ~string](name T) string {
 	return fmt.Sprintf("admin2:hooks:%s", name)
 }
 
-type hook[T any] string
-
 func (h hook[T]) Iter(yield func(T) bool) {
-	_, i := goldcrest.GetIter[T](hookName(h))
+	_, i := admin2Hooks.GetIter[T](hookName(h))
 	i(yield)
 }
 
 func (h hook[T]) RegisterHook(ordering int, fn T) {
-	goldcrest.Register(hookName(h), ordering, fn)
+	admin2Hooks.Register(hookName(h), ordering, fn)
 }
