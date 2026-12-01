@@ -70,7 +70,7 @@ func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
 
 	admin.route.Use(admin.contextMiddleware)
 
-	for hook := range HooksOf[HookAdminInitialized](ADMIN_INIT) {
+	for hook := range HOOK_ADMIN_INIT.Iter {
 		hook(admin)
 	}
 
@@ -112,7 +112,7 @@ func (a *Admin) Register(app App, configs ...ModelConfig) error {
 		return errors.Wrapf(err, "failed to call OnRegister for app %q", appName)
 	}
 
-	for hook := range HooksOf[HookAdminAppRegistered](ADMIN_APP_REGISTERED) {
+	for hook := range HOOK_ADMIN_APP_REGISTERED.Iter {
 		if err := hook(a, app); err != nil {
 			return errors.Wrapf(err, "failed to call APP_REGISTERED hook for app %q", appName)
 		}
@@ -124,7 +124,7 @@ func (a *Admin) Register(app App, configs ...ModelConfig) error {
 			return errors.Wrapf(err, "error during onregister: %T", cfg)
 		}
 
-		for hook := range HooksOf[HookAdminModelRegistered](ADMIN_MODEL_REGISTERED) {
+		for hook := range HOOK_ADMIN_MODEL_REGISTERED.Iter {
 			err := hook(a, app, model)
 			if err != nil {
 				return errors.Wrapf(err,
@@ -158,7 +158,7 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 
 	root.AddRoute(a.route)
 
-	for hook := range HooksOf[HookAdminRoute](ADMIN_ROUTE) {
+	for hook := range HOOK_ADMIN_ROUTE.Iter {
 		hook(a, a.route)
 	}
 
@@ -223,7 +223,7 @@ func (a *Admin) checkNotReady() {
 
 func (a *Admin) contextMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for hook := range HooksOf[HookAdminRouteContext](ADMIN_ROUTE_CONTEXT) {
+		for hook := range HOOK_ADMIN_ROUTE_CONTEXT.Iter {
 			w, r, next = hook(a, w, r, next)
 			if w == nil || r == nil || next == nil {
 				// assume hook hijacked the route

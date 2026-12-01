@@ -14,7 +14,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/media"
-	"github.com/Nigel2392/goldcrest"
 )
 
 func (a *Admin) templateFuncs() template.FuncMap {
@@ -59,7 +58,7 @@ func (a *Admin) templateFuncs() template.FuncMap {
 				ItemClasses: []string{"sidebar-menu-item"},
 			}
 			var menuItems = components.NewItems[menu.MenuItem]()
-			for hook := range HooksOf[HookTemplateMainMenu](ADMIN_TPL_MAIN_MENU) {
+			for hook := range HOOK_TPL_MAIN_MENU.Iter {
 				hook(r, a, menuItems)
 			}
 			m.Items = menuItems.All()
@@ -72,7 +71,7 @@ func (a *Admin) templateFuncs() template.FuncMap {
 				ItemClasses: []string{"sidebar-menu-item"},
 			}
 			var menuItems = components.NewItems[menu.MenuItem]()
-			for hook := range HooksOf[HookTemplateFooterMenu](ADMIN_TPL_FOOTER_MENU) {
+			for hook := range HOOK_TPL_FOOTER_MENU.Iter {
 				hook(r, a, menuItems)
 			}
 			m.Items = menuItems.All()
@@ -81,9 +80,8 @@ func (a *Admin) templateFuncs() template.FuncMap {
 			return template.HTML(buf.String())
 		},
 		"script_hook_output": func() media.Media {
-			var hooks = goldcrest.Get[HookTemplateMedia](string(ADMIN_TPL_MEDIA))
 			var m media.Media = media.NewMedia()
-			for _, hook := range hooks {
+			for hook := range HOOK_TPL_MEDIA.Iter {
 				var hook_m = hook(a)
 				if hook_m != nil {
 					m = m.Merge(hook_m)

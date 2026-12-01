@@ -2,7 +2,6 @@ package admin2
 
 import (
 	"fmt"
-	"iter"
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components"
@@ -14,7 +13,7 @@ import (
 )
 
 type (
-	hookString               string
+	hookString[T any]        string
 	HookAdminInitialized     = func(*Admin)
 	HookAdminCheck           = func(*Admin) []checks.Message
 	HookAdminRoute           = func(*Admin, mux.Multiplexer)
@@ -27,22 +26,26 @@ type (
 )
 
 const (
-	ADMIN_INIT             hookString = "initialized"      // [HookAdminInitialized]
-	ADMIN_CHECK            hookString = "checks"           // [HookAdminCheck]
-	ADMIN_ROUTE            hookString = "route"            // [HookAdminRoute]
-	ADMIN_ROUTE_CONTEXT    hookString = "route_context"    // [HookAdminRouteContext]
-	ADMIN_APP_REGISTERED   hookString = "app_registered"   // [HookAdminAppRegistered]
-	ADMIN_MODEL_REGISTERED hookString = "model_registered" // [HookAdminModelRegistered]
-	ADMIN_TPL_MAIN_MENU    hookString = "tpl:main_menu"    // [HookTemplateMainMenu]
-	ADMIN_TPL_FOOTER_MENU  hookString = "tpl:footer_menu"  // [HookTemplateFooterMenu]
-	ADMIN_TPL_MEDIA        hookString = "tpl:media"        // [HookTemplateMedia]
+	HOOK_ADMIN_INIT             hookString[HookAdminInitialized]     = "core:initialized"      // [HookAdminInitialized]
+	HOOK_ADMIN_CHECK            hookString[HookAdminCheck]           = "core:checks"           // [HookAdminCheck]
+	HOOK_ADMIN_ROUTE            hookString[HookAdminRoute]           = "core:route"            // [HookAdminRoute]
+	HOOK_ADMIN_ROUTE_CONTEXT    hookString[HookAdminRouteContext]    = "core:route_context"    // [HookAdminRouteContext]
+	HOOK_ADMIN_APP_REGISTERED   hookString[HookAdminAppRegistered]   = "core:app_registered"   // [HookAdminAppRegistered]
+	HOOK_ADMIN_MODEL_REGISTERED hookString[HookAdminModelRegistered] = "core:model_registered" // [HookAdminModelRegistered]
+	HOOK_TPL_MAIN_MENU          hookString[HookTemplateMainMenu]     = "tpl:main_menu"         // [HookTemplateMainMenu]
+	HOOK_TPL_FOOTER_MENU        hookString[HookTemplateFooterMenu]   = "tpl:footer_menu"       // [HookTemplateFooterMenu]
+	HOOK_TPL_MEDIA              hookString[HookTemplateMedia]        = "tpl:media"             // [HookTemplateMedia]
 )
 
-func hookName(name hookString) string {
+func hookName[T ~string](name T) string {
 	return fmt.Sprintf("admin2:hooks:%s", name)
 }
 
-func HooksOf[T any](name hookString) iter.Seq[T] {
-	_, i := goldcrest.GetIter[T](hookName(name))
-	return i
+func (h hookString[T]) Iter(yield func(T) bool) {
+	_, i := goldcrest.GetIter[T](hookName(h))
+	i(yield)
+}
+
+func (h hookString[T]) RegisterHook(ordering int, fn T) {
+	goldcrest.Register(hookName(h), ordering, fn)
 }
