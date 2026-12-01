@@ -124,6 +124,10 @@ func (a *Admin) Register(app App, configs ...ModelConfig) error {
 			return errors.Wrapf(err, "error during onregister: %T", cfg)
 		}
 
+		if reg, ok := model.(OnRegisterModel); ok {
+			reg.OnRegister(app)
+		}
+
 		for hook := range HOOK_ADMIN_MODEL_REGISTERED.Iter {
 			err := hook(a, app, model)
 			if err != nil {
