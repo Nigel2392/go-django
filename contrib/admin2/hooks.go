@@ -13,7 +13,6 @@ import (
 )
 
 type (
-	hookString[T any]        string
 	HookAdminInitialized     = func(*Admin)
 	HookAdminCheck           = func(*Admin) []checks.Message
 	HookAdminRoute           = func(*Admin, mux.Multiplexer)
@@ -26,26 +25,28 @@ type (
 )
 
 const (
-	HOOK_ADMIN_INIT             hookString[HookAdminInitialized]     = "core:initialized"      // [HookAdminInitialized]
-	HOOK_ADMIN_CHECK            hookString[HookAdminCheck]           = "core:checks"           // [HookAdminCheck]
-	HOOK_ADMIN_ROUTE            hookString[HookAdminRoute]           = "core:route"            // [HookAdminRoute]
-	HOOK_ADMIN_ROUTE_CONTEXT    hookString[HookAdminRouteContext]    = "core:route_context"    // [HookAdminRouteContext]
-	HOOK_ADMIN_APP_REGISTERED   hookString[HookAdminAppRegistered]   = "core:app_registered"   // [HookAdminAppRegistered]
-	HOOK_ADMIN_MODEL_REGISTERED hookString[HookAdminModelRegistered] = "core:model_registered" // [HookAdminModelRegistered]
-	HOOK_TPL_MAIN_MENU          hookString[HookTemplateMainMenu]     = "tpl:main_menu"         // [HookTemplateMainMenu]
-	HOOK_TPL_FOOTER_MENU        hookString[HookTemplateFooterMenu]   = "tpl:footer_menu"       // [HookTemplateFooterMenu]
-	HOOK_TPL_MEDIA              hookString[HookTemplateMedia]        = "tpl:media"             // [HookTemplateMedia]
+	HOOK_ADMIN_INIT             hook[HookAdminInitialized]     = "core:initialized"      // [HookAdminInitialized]
+	HOOK_ADMIN_CHECK            hook[HookAdminCheck]           = "core:checks"           // [HookAdminCheck]
+	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]           = "core:route"            // [HookAdminRoute]
+	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]    = "core:route_context"    // [HookAdminRouteContext]
+	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]   = "core:app_registered"   // [HookAdminAppRegistered]
+	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered] = "core:model_registered" // [HookAdminModelRegistered]
+	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]     = "tpl:main_menu"         // [HookTemplateMainMenu]
+	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]   = "tpl:footer_menu"       // [HookTemplateFooterMenu]
+	HOOK_TPL_MEDIA              hook[HookTemplateMedia]        = "tpl:media"             // [HookTemplateMedia]
 )
 
 func hookName[T ~string](name T) string {
 	return fmt.Sprintf("admin2:hooks:%s", name)
 }
 
-func (h hookString[T]) Iter(yield func(T) bool) {
+type hook[T any] string
+
+func (h hook[T]) Iter(yield func(T) bool) {
 	_, i := goldcrest.GetIter[T](hookName(h))
 	i(yield)
 }
 
-func (h hookString[T]) RegisterHook(ordering int, fn T) {
+func (h hook[T]) RegisterHook(ordering int, fn T) {
 	goldcrest.Register(hookName(h), ordering, fn)
 }
