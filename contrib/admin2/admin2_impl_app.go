@@ -25,8 +25,9 @@ type Application struct {
 	MenuIcon        func(context.Context, io.Writer) error
 	FullAdminMenu   bool
 	EnableIndexView bool
-	models          *orderedmap.OrderedMap[string, Model]
-	admin           *Admin
+
+	models *orderedmap.OrderedMap[string, Model]
+	admin  *Admin
 }
 
 func (a *Application) GetName() string {

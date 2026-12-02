@@ -1,6 +1,7 @@
 package admin2
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
@@ -17,7 +18,7 @@ func SearchView(a *Admin) *searches.SearchView {
 		BaseTemplateKey: a.name,
 		TemplateName:    "admin/views/search.tmpl",
 		FailURL: func(r *http.Request) string {
-			return django.Reverse("admin:home")
+			return django.Reverse(fmt.Sprintf("%s:home", a.name))
 		},
 		GetSearchOption: func(r *http.Request, cTypeName string) *searches.SearchOptions {
 			cType := contenttypes.DefinitionForType(cTypeName)

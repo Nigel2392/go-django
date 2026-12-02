@@ -40,16 +40,14 @@ type Config struct {
 }
 
 type Admin struct {
-	cfg   Config
-	name  string
-	ready atomic.Bool
-	apps  *orderedmap.OrderedMap[string, *appNode]
-	route *mux.Route
-	auth  *auth
-
-	home   views.View
-	search *searches.SearchView
-
+	cfg       Config
+	name      string
+	ready     atomic.Bool
+	home      views.View
+	search    *searches.SearchView
+	apps      *orderedmap.OrderedMap[string, *appNode]
+	route     *mux.Route
+	auth      *auth
 	Redirects redirects
 }
 
@@ -250,12 +248,16 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 
 	serveHook := func(app *appNode) func(r *http.Request) *http.Request {
 		return func(r *http.Request) *http.Request {
-			return r.WithContext(
-				djangoapps.ContextWithApp(
-					r.Context(),
-					app.djangoApp,
-				),
+			ctx := djangoapps.ContextWithApp(
+				r.Context(),
+				app.djangoApp,
 			)
+
+			ctx = context.WithValue(
+				ctx, contextKey{}, a,
+			)
+
+			return r.WithContext(ctx)
 		}
 	}
 

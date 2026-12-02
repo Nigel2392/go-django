@@ -13,6 +13,22 @@ import (
 	"github.com/justinas/nosurf"
 )
 
+type contextKey struct{}
+
+func AdminFromContext(ctx context.Context) *Admin {
+	v := ctx.Value(contextKey{})
+	if v == nil {
+		return nil
+	}
+
+	a, ok := v.(*Admin)
+	if !ok {
+		return nil
+	}
+
+	return a
+}
+
 var _ ctx.Context = (*adminContext)(nil)
 var _ ctx.ContextWithRequest = (*adminContext)(nil)
 
