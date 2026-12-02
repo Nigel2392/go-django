@@ -26,6 +26,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
+	"github.com/a-h/templ"
 )
 
 var (
@@ -390,9 +391,9 @@ continueView:
 				return nil, err
 			}
 
-			var buttons = []components.ShowableComponent{
+			var buttons = []templ.Component{
 				components.NewShowableComponent(
-					req, func(r *http.Request) bool {
+					func(r *http.Request) bool {
 						return count > 0 && baseCtx.Get("view_list_form") != nil && !model.DisallowEdit && permissions.HasObjectPermission(r, model.NewInstance(), "admin:edit")
 					},
 					BulkActionButton(
@@ -411,7 +412,6 @@ continueView:
 					}
 
 					buttons = append(buttons, components.NewShowableComponent(
-						r,
 						func(r *http.Request) bool { return action.HasPermission(r, model) },
 						action.Button(),
 					))
@@ -441,9 +441,9 @@ continueView:
 					count,
 				),
 				HeaderActions: append(
-					[]components.ShowableComponent{
+					[]templ.Component{
 						components.NewShowableComponent(
-							req, func(r *http.Request) bool {
+							func(r *http.Request) bool {
 								return !model.DisallowCreate && permissions.HasObjectPermission(r, model.NewInstance(), "admin:add")
 							},
 							components.Link(components.ButtonConfig{

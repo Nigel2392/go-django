@@ -28,6 +28,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
+	"github.com/a-h/templ"
 )
 
 func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition) {
@@ -82,9 +83,9 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 			context.Set("model", m)
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Root Pages (%d)", count),
-				HeaderActions: []components.ShowableComponent{
+				HeaderActions: []templ.Component{
 					components.NewShowableComponent(
-						req, func(r *http.Request) bool {
+						func(r *http.Request) bool {
 							return permissions.HasObjectPermission(r, m.NewInstance(), "pages:add")
 						},
 						components.Link(components.ButtonConfig{

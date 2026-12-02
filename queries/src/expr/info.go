@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/queries/src/alias"
-	"github.com/Nigel2392/go-django/queries/src/expr/builder"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 )
 
 type ExpressionLookupInfo struct {

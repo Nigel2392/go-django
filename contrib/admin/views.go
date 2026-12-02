@@ -29,6 +29,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/goldcrest"
+	"github.com/a-h/templ"
 )
 
 var AppHandler = func(w http.ResponseWriter, r *http.Request, adminSite *AdminApplication, app *AppDefinition) {
@@ -290,18 +291,19 @@ continueView:
 				return nil, err
 			}
 
-			var buttons = []components.ShowableComponent{
-				components.NewShowableComponent(
-					req, func(r *http.Request) bool {
-						return count > 0 && baseCtx.Get("view_list_form") != nil && !model.DisallowEdit && permissions.HasObjectPermission(r, model.NewInstance(), "admin:edit")
-					},
-					BulkActionButton(
-						trans.S("Change"),
-						components.ClassTypeWarning|components.ClassTypeHollow,
-						"",
-						len(actions) > 0,
-					),
-				),
+			var buttons = []templ.Component{}
+
+			if count > 0 &&
+				baseCtx.Get("view_list_form") != nil &&
+				!model.DisallowEdit &&
+				permissions.HasObjectPermission(r, model.NewInstance(), "admin:edit") {
+
+				buttons = append(buttons, BulkActionButton(
+					trans.S("Change"),
+					components.ClassTypeWarning|components.ClassTypeHollow,
+					"",
+					len(actions) > 0,
+				))
 			}
 
 			if count > 0 && len(model.ListView.BulkActions) > 0 && hasBulkActionsPerm {
@@ -311,7 +313,6 @@ continueView:
 					}
 
 					buttons = append(buttons, components.NewShowableComponent(
-						r,
 						func(r *http.Request) bool { return action.HasPermission(r, model) },
 						action.Button(),
 					))
@@ -341,9 +342,9 @@ continueView:
 					count,
 				),
 				HeaderActions: append(
-					[]components.ShowableComponent{
+					[]templ.Component{
 						components.NewShowableComponent(
-							req, func(r *http.Request) bool {
+							func(r *http.Request) bool {
 								return !model.DisallowCreate && permissions.HasObjectPermission(r, model.NewInstance(), "admin:add")
 							},
 							components.Link(components.ButtonConfig{

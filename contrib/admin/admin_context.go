@@ -30,14 +30,6 @@ type Action struct {
 	URL    string
 }
 
-type boundSidePanel struct {
-	request *http.Request
-	icon    func(ctx context.Context) string
-	title   func(ctx context.Context) string
-	content templ.Component
-	media   func() media.Media
-}
-
 type PageOptions struct {
 	Request       *http.Request
 	TitleFn       func(ctx context.Context) string
@@ -45,7 +37,7 @@ type PageOptions struct {
 	MediaFn       func() media.Media
 	BreadCrumbs   []BreadCrumb
 	Actions       []Action
-	HeaderActions []components.ShowableComponent
+	HeaderActions []templ.Component
 	SidePanels    *menu.SidePanels
 }
 
@@ -117,7 +109,8 @@ func (p *PageOptions) GetSidePanels() *menu.SidePanels {
 func (p *PageOptions) GetHeaderComponents() []templ.Component {
 	var comps = make([]templ.Component, 0, len(p.HeaderActions))
 	for _, btn := range p.HeaderActions {
-		if btn.IsShown() {
+		sh, ok := btn.(components.ShowableComponent)
+		if !ok || ok && sh.IsShown(p.Request) {
 			comps = append(comps, btn)
 		}
 	}

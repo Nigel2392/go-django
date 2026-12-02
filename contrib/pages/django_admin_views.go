@@ -10,7 +10,6 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/chooser"
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -40,6 +39,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
+	"github.com/a-h/templ"
 )
 
 func getListActions(next string) []*columns.ListAction[attrs.Definer] {
@@ -539,7 +539,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 					contentType.Label(r.Context()),
 					p.Title, count,
 				),
-				HeaderActions: []components.ShowableComponent{
+				HeaderActions: []templ.Component{
 					&menu.Actions{
 						Request:   req,
 						ClassName: "page-actions lg",

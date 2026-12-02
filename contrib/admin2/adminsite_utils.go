@@ -2,11 +2,65 @@ package admin2
 
 import (
 	"fmt"
+	"strings"
 
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/mux/v2"
 )
+
+func (a *Admin) CanModelURL(model any, viewName string) bool {
+	modelObj := a.FindDefinition(model)
+	appObj := modelObj.App()
+	return appObj.CanBuildURL() && modelObj.CanBuildModelURL(model, viewName)
+}
+
+func (a *Admin) ModelURL(model any, viewName string, args ...any) (url string, implemented bool, err error) {
+	builder := &builder.BaseBuilder{}
+
+	a.BuildModelURL(builder, model, viewName, args...)
+
+	err = builder.GetError()
+	if err != nil {
+		if errors.Is(err, errors.NotImplemented) {
+			return "", false, nil
+		}
+		return "", false, err
+	}
+
+	names := strings.Split(builder.String(), mux.NAME_SEPARATOR)
+	route, ok := a.route.Find(names)
+	if !ok {
+		return "", false, mux.ErrRouteNotFound
+	}
+
+	url, err = route.Path.Reverse(builder.Vars...)
+	return url, true, err
+}
+
+func (a *Admin) BuildModelURL(builder builder.Builder, model any, viewName string, args ...any) {
+	modelObj := a.FindDefinition(model)
+	appObj := modelObj.App()
+
+	// write base admin route part
+	builder.WriteString(a.name)
+	builder.WriteString(mux.NAME_SEPARATOR)
+
+	// check if app actually writes a URL part
+	builderLen := builder.Len()
+	appObj.BuildURL(builder)
+
+	// if app has written a URL part, a separator is required.
+	if builder.Len() > builderLen {
+		builder.WriteString(mux.NAME_SEPARATOR)
+	}
+
+	// write the models URL part to the builder
+	modelObj.BuildModelURL(builder, model, viewName, args...)
+}
 
 func (a *Admin) FindDefinition(model any, appName ...string) Model {
 	var app = ""

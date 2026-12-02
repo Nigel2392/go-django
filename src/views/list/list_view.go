@@ -73,12 +73,14 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		}
 	}
 
-	for mixin, depth := range mixins.Mixins[views.View, views.View](view, false) {
+	mixins := mixins.BuildMixinTreeFunc(view, mixins.EmbeddedMixins)
+
+	for mixin, depth := range mixins.Iter(false) {
 		if depth == 0 {
 			continue
 		}
 
-		if filterer, ok := mixin.(listView__QuerySetFilterer[T]); ok {
+		if filterer, ok := mixin.Root.(listView__QuerySetFilterer[T]); ok {
 			qs, err = filterer.FilterQuerySet(r, qs)
 			if err != nil {
 				v.onError(w, r, err)
@@ -106,6 +108,32 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		}
 		if len(validOrders) > 0 {
 			qs = qs.OrderBy(validOrders...)
+		}
+	}
+
+	for mixin, depth := range mixins.Iter(false) {
+		if depth == 0 {
+			continue
+		}
+
+		for {
+			if setup, ok := mixin.Root.(listView__MixinSetup[T]); ok {
+				w, r = setup.Setup(w, r, qs)
+			}
+
+			if w == nil || r == nil {
+				return
+			}
+
+			if binder, ok := mixin.Root.(listView__MixinBinder); ok {
+				w, r, mixin.Root = binder.Bind(w, r, mixin.Root)
+			} else {
+				break
+			}
+
+			if w == nil || r == nil {
+				return
+			}
 		}
 	}
 
@@ -143,7 +171,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 	viewCtx.Set("view_amount_param", v.AmountParam)
 	viewCtx.Set("view_page_param", v.PageParam)
 
-	for mixin, depth := range mixins.Mixins[views.View, views.View](view, false) {
+	for mixin, depth := range mixins.Iter(false) {
 		// only call the GetContext method for mixins.
 		// do not include the view itself, the GetContext method
 		// of the view will be called later.
@@ -151,7 +179,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			continue
 		}
 
-		if getter, ok := mixin.(listView__ContextGetter[T]); ok {
+		if getter, ok := mixin.Root.(listView__ContextGetter[T]); ok {
 			viewCtx, err = getter.GetContext(r, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)
@@ -159,7 +187,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			}
 		}
 
-		if getter, ok := mixin.(listView__MixinContextGetter[T]); ok {
+		if getter, ok := mixin.Root.(listView__MixinContextGetter[T]); ok {
 			viewCtx, err = getter.GetContext(r, view, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)
@@ -176,14 +204,14 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		}
 	}
 
-	for mixin, depth := range mixins.Mixins[views.View, views.View](view, false) {
+	for mixin, depth := range mixins.Iter(false) {
 		// The view itself cannot hijack like this.
 		// The view has to override the Render method.
 		if depth == 0 {
 			continue
 		}
 
-		if getter, ok := mixin.(listView__MixinHijacker[T]); ok {
+		if getter, ok := mixin.Root.(listView__MixinHijacker[T]); ok {
 			wr, req, err := getter.Hijack(w, r, view, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)

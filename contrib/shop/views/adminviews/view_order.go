@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/forms"
@@ -31,6 +30,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
+	"github.com/a-h/templ"
 )
 
 var ViewOrderList = generic.ListViewConfig[*orders.Order]{
@@ -67,14 +67,14 @@ var ViewOrderList = generic.ListViewConfig[*orders.Order]{
 			},
 		},
 	},
-	GetHeaderActions: func(r *http.Request) []components.ShowableComponent {
+	GetHeaderActions: func(r *http.Request) []templ.Component {
 
 		var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
 		if amount < 1 {
 			amount = 25
 		}
 
-		var actions = make([]components.ShowableComponent, 0)
+		var actions = make([]templ.Component, 0)
 		actions = append(actions, generic.AmountHeaderAction(
 			r, amount, "admin:apps:model", nil, "shop", "orders",
 		))

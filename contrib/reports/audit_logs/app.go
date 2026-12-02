@@ -598,8 +598,8 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 				URL:   downloadURL,
 			},
 		},
-		HeaderActions: []components.ShowableComponent{
-			components.NewShowableComponent(r, nil, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		HeaderActions: []templ.Component{
+			components.NewShowableComponent(nil, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 				var q = maps.Clone(r.URL.Query())
 				q.Del("page")
 				q.Del("amount")

@@ -12,10 +12,10 @@ import (
 	"unicode"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
-	"github.com/Nigel2392/go-django/queries/src/expr/builder"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 )
 
 func init() {

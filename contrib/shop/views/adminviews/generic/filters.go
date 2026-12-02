@@ -140,7 +140,7 @@ func AmountHeaderAction(r *http.Request, currentAmount int, reverseURL string, a
 	if len(amounts) == 0 {
 		amounts = AMOUNT_OPTIONS
 	}
-	return components.NewShowableComponent(r, nil, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+	return components.NewShowableComponent(nil, templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
 		var q = maps.Clone(r.URL.Query())
 		q.Del("page")
 		q.Del("amount")

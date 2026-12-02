@@ -21,6 +21,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/versatile"
+	"github.com/a-h/templ"
 )
 
 func viewSettings(w http.ResponseWriter, r *http.Request) {
@@ -113,8 +114,8 @@ func viewSettings(w http.ResponseWriter, r *http.Request) {
 	context.SetPage(admin.PageOptions{
 		Request: r,
 		TitleFn: trans.S("Site Settings"),
-		HeaderActions: []components.ShowableComponent{
-			components.NewShowableComponent(r, func(r *http.Request) bool { return permissions.HasPermission(r, "settings:edit") }, components.Link(
+		HeaderActions: []templ.Component{
+			components.NewShowableComponent(func(r *http.Request) bool { return permissions.HasPermission(r, "settings:edit") }, components.Link(
 				components.ButtonConfig{
 					Text: trans.S("Change"),
 					Type: components.ClassTypeSecondary,

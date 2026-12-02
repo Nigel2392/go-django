@@ -77,27 +77,25 @@ func (i *ComponentList[T]) Delete(name string) (ok bool) {
 }
 
 type ShowableComponent interface {
-	IsShown() bool
+	IsShown(r *http.Request) bool
 	templ.Component
 }
 
 type showableComponent struct {
-	req     *http.Request
 	isShown func(r *http.Request) bool
 	templ.Component
 }
 
-func NewShowableComponent(req *http.Request, isShown func(r *http.Request) bool, component templ.Component) *showableComponent {
+func NewShowableComponent(isShown func(r *http.Request) bool, component templ.Component) *showableComponent {
 	return &showableComponent{
-		req:       req,
 		isShown:   isShown,
 		Component: component,
 	}
 }
 
-func (p *showableComponent) IsShown() bool {
+func (p *showableComponent) IsShown(r *http.Request) bool {
 	if p.isShown == nil {
 		return true
 	}
-	return p.isShown(p.req)
+	return p.isShown(r)
 }

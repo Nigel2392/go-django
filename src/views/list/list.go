@@ -109,6 +109,14 @@ type listView__MixinHijacker[T attrs.Definer] interface {
 	Hijack(w http.ResponseWriter, r *http.Request, view views.View, qs *queries.QuerySet[T], context ctx.Context) (http.ResponseWriter, *http.Request, error)
 }
 
+type listView__MixinSetup[T attrs.Definer] interface {
+	Setup(w http.ResponseWriter, req *http.Request, qs *queries.QuerySet[T]) (http.ResponseWriter, *http.Request)
+}
+
+type listView__MixinBinder interface {
+	Bind(w http.ResponseWriter, req *http.Request, view views.View) (http.ResponseWriter, *http.Request, views.View)
+}
+
 type StringRenderer interface {
 	Render() string
 }

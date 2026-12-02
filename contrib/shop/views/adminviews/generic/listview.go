@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/filters"
@@ -16,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
+	"github.com/a-h/templ"
 )
 
 type ListViewConfig[T attrs.Definer] struct {
@@ -31,7 +31,7 @@ type ListViewConfig[T attrs.Definer] struct {
 	GetQuerySet        func(r *http.Request) *queries.QuerySet[T]
 	GetPageBreadCrumbs func(r *http.Request) []admin.BreadCrumb
 	GetPageActions     func(r *http.Request) []admin.Action
-	GetHeaderActions   func(r *http.Request) []components.ShowableComponent
+	GetHeaderActions   func(r *http.Request) []templ.Component
 	GetPageSidePanels  func(r *http.Request) *menu.SidePanels
 }
 
@@ -49,11 +49,11 @@ func (l ListViewConfig[T]) getPageActions(r *http.Request) []admin.Action {
 	return []admin.Action{}
 }
 
-func (l ListViewConfig[T]) getHeaderActions(r *http.Request) []components.ShowableComponent {
+func (l ListViewConfig[T]) getHeaderActions(r *http.Request) []templ.Component {
 	if l.GetHeaderActions != nil {
 		return l.GetHeaderActions(r)
 	}
-	return []components.ShowableComponent{}
+	return []templ.Component{}
 }
 
 func (l ListViewConfig[T]) getPageSidePanels(r *http.Request) *menu.SidePanels {

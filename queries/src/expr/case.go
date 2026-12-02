@@ -5,8 +5,8 @@ import (
 	"encoding/json/v2"
 	"fmt"
 
-	"github.com/Nigel2392/go-django/queries/src/expr/builder"
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 )
 
 func init() {

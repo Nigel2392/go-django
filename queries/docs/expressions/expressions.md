@@ -1,6 +1,6 @@
 # Expressions
 
-Expressions allow you to build SQL clauses, arithmetic operations, type casts, database function calls, subqueries, and raw parameterized fragments directly inside queries. They live in `github.com/Nigel2392/go-django/queries/src/expr` and write SQL and bound parameters into a `builder.Builder` from `github.com/Nigel2392/go-django/queries/src/expr/builder`.
+Expressions allow you to build SQL clauses, arithmetic operations, type casts, database function calls, subqueries, and raw parameterized fragments directly inside queries. They live in `github.com/Nigel2392/go-django/queries/src/expr` and write SQL and bound parameters into a `builder.Builder` from `github.com/Nigel2392/go-django/src/utils/builder`.
 
 See the companion expression guides for specific expression families:
 

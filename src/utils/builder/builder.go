@@ -8,8 +8,12 @@ import (
 
 var _ Builder = (*BaseBuilder)(nil)
 
+// An advanced string builder type that can receive / store arguments and errors.
+//
+// Its main use cases are in SQL queries, but they are also used for building URL routes in the admin site.
 type Builder interface {
 	io.Writer
+	Len() int
 	WriteString(string) error
 	WriteRune(rune) error
 	AddVar(...interface{})
@@ -60,6 +64,10 @@ func (b *BaseBuilder) GetError() error {
 
 func (b *BaseBuilder) String() string {
 	return b.Builder.String()
+}
+
+func (b *BaseBuilder) Len() int {
+	return b.Builder.Len()
 }
 
 func (b *BaseBuilder) Write(v []byte) (n int, err error) {

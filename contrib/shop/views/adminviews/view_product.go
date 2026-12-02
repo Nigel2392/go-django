@@ -36,6 +36,7 @@ import (
 	gosigs "github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/versatile/clone"
+	"github.com/a-h/templ"
 )
 
 var ViewProductList = generic.ListViewConfig[*products.Product]{
@@ -73,14 +74,14 @@ var ViewProductList = generic.ListViewConfig[*products.Product]{
 		//		generic.OptFilterSpecApplyAmount(false),
 		//	),
 	},
-	GetHeaderActions: func(r *http.Request) []components.ShowableComponent {
+	GetHeaderActions: func(r *http.Request) []templ.Component {
 
 		var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
 		if amount < 1 {
 			amount = 25
 		}
 
-		var actions = make([]components.ShowableComponent, 0)
+		var actions = make([]templ.Component, 0)
 		actions = append(actions, generic.AmountHeaderAction(
 			r, amount, "admin:apps:model", nil, "shop", "products",
 		))

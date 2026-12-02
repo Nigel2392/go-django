@@ -11,22 +11,22 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
-	"github.com/Nigel2392/go-django/queries/src/expr/builder"
 	"github.com/Nigel2392/go-django/queries/src/expr/constraints"
 	"github.com/Nigel2392/go-django/queries/src/models"
 	"github.com/Nigel2392/go-django/queries/src/resolver"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 )
 
 type constraintStubDB struct {
 	drv driver.Driver
 }
 
-func (m *constraintStubDB) Unwrap() any             { return m }
-func (m *constraintStubDB) Driver() driver.Driver   { return m.drv }
+func (m *constraintStubDB) Unwrap() any                { return m }
+func (m *constraintStubDB) Driver() driver.Driver      { return m.drv }
 func (m *constraintStubDB) Ping(context.Context) error { return nil }
-func (m *constraintStubDB) Close() error            { return nil }
+func (m *constraintStubDB) Close() error               { return nil }
 func (m *constraintStubDB) Begin(context.Context) (drivers.Transaction, error) {
 	return nil, nil
 }
@@ -148,9 +148,9 @@ func TestConstraints_ResolveAcrossDialects(t *testing.T) {
 	ctx := context.Background()
 
 	dialects := []struct {
-		name     string
-		dbKey    string
-		q        string
+		name  string
+		dbKey string
+		q     string
 	}{
 		{"SQLite", "test_c_sqlite", "`"},
 		{"Postgres", "test_c_pg", `"`},

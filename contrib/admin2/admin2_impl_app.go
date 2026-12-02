@@ -11,6 +11,7 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 	"github.com/elliotchance/orderedmap/v2"
@@ -98,6 +99,14 @@ func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 	}
 }
 
+func (a *Application) CanBuildURL() bool {
+	return true
+}
+
+func (a *Application) BuildURL(sb builder.Builder) {
+	sb.WriteString(a.Name)
+}
+
 func (a *Application) BuildRouting(rt mux.Multiplexer) {
 	appRoute := rt.Handle(
 		mux.ANY,                         // method
@@ -111,14 +120,26 @@ func (a *Application) BuildRouting(rt mux.Multiplexer) {
 	}
 }
 
-func (a *Application) Register(opts ModelConfig) (Model, error) {
+func (a *Application) Register(opts ModelConfigOrModel) (model Model, err error) {
 	if a.models == nil {
 		a.models = orderedmap.NewOrderedMap[string, Model]()
 	}
 
-	model, err := opts.Bind(a)
+	switch opts := opts.(type) {
+	case ModelConfig:
+		model, err = opts.Bind(a)
+	case Model:
+		model = opts
+	default:
+		err = errors.TypeMismatch.Wrapf(
+			"model %T must be of type Model or ModelConfig", opts)
+	}
+
 	if err != nil {
-		return nil, errors.Wrapf(err, "error during onregister: %T", opts)
+		return nil, errors.Wrapf(err,
+			"error during onregister in app %q: %T",
+			a.GetName(), opts,
+		)
 	}
 
 	a.models.Set(model.GetName(), model)

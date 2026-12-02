@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sync/atomic"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
@@ -16,7 +17,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/ctx"
-	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -48,6 +48,7 @@ type Admin struct {
 	apps      *orderedmap.OrderedMap[string, *appNode]
 	route     *mux.Route
 	auth      *auth
+	nameRegex *regexp.Regexp
 	Redirects redirects
 }
 
@@ -68,10 +69,11 @@ func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
 	}
 
 	var admin = new(Admin{
-		cfg:   _cfg,
-		name:  appName,
-		apps:  orderedmap.NewOrderedMap[string, *appNode](),
-		route: mux.NewRoute(mux.ANY, baseUrl, nil, appName),
+		cfg:       _cfg,
+		name:      appName,
+		apps:      orderedmap.NewOrderedMap[string, *appNode](),
+		route:     mux.NewRoute(mux.ANY, baseUrl, nil, appName),
+		nameRegex: regexp.MustCompile(`^[a-z][a-z0-9_]+$`),
 	})
 
 	if _cfg.Authenticate != nil {
@@ -255,9 +257,7 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 				app.djangoApp,
 			)
 
-			ctx = context.WithValue(
-				ctx, contextKey{}, a,
-			)
+			ctx = contextWith(ctx, contextKeyAdmin, a)
 
 			return r.WithContext(ctx)
 		}
@@ -274,25 +274,16 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 
 func (a *Admin) Templates() *tpl.Config {
 	if a.cfg.Templates != nil {
-		return a.cfg.Templates
+		return tpl.MergeConfig(
+			a.cfg.Templates,
+			admin.AdminSite.TemplateConfig,
+		)
 	}
 
-	return &tpl.Config{
-		AppName: a.name,
-		FS:      tplFS,
-		Bases: []string{
-			"admin/skeleton.tmpl",
-			"admin/messages.tmpl",
-			"admin/base.tmpl",
-		},
-		Matches: filesystem.MatchAnd(
-			filesystem.MatchPrefix("admin/"),
-			filesystem.MatchOr(
-				filesystem.MatchExt(".tmpl"),
-			),
-		),
-		Funcs: a.templateFuncs(),
-	}
+	return tpl.MergeConfig(
+		&tpl.Config{AppName: a.name},
+		admin.AdminSite.TemplateConfig,
+	)
 }
 
 func (a *Admin) SearchableModels(r *http.Request) []*searches.SearchOptions {
@@ -352,16 +343,15 @@ func (a *Admin) contextMiddleware(next http.Handler) http.Handler {
 
 func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Message {
 	var messages = make([]checks.Message, 0)
-	var nameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]+$`)
 	for head := a.apps.Front(); head != nil; head = head.Next() {
 
 		var appName = head.Value.app.GetName()
-		if !nameRegex.MatchString(appName) {
+		if !a.nameRegex.MatchString(appName) {
 			messages = append(messages, checks.Criticalf(
 				fmt.Sprintf("%s.app_name_invalid", a.name),
 				"App name does not match regex %v", appName,
 				"",
-				nameRegex,
+				a.nameRegex,
 			))
 		}
 
@@ -384,6 +374,17 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 		}
 
 		for front := head.Value.modelsByType.Front(); front != nil; front = front.Next() {
+
+			var modelName = front.Value.GetName()
+			if !a.nameRegex.MatchString(modelName) {
+				messages = append(messages, checks.Criticalf(
+					fmt.Sprintf("%s.app_name_invalid", a.name),
+					"Model name does not match regex %v", modelName,
+					"",
+					a.nameRegex,
+				))
+			}
+
 			var implementsSave, implementsDelete = models.ImplementsMethods(front.Value.GetObject())
 			if !implementsSave || !implementsDelete {
 				messages = append(messages, checks.Warningf(

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/http"
 
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/a-h/templ"
@@ -29,7 +30,7 @@ type ButtonConfig struct {
 	Hidden bool
 }
 
-func (b ButtonConfig) IsShown() bool {
+func (b ButtonConfig) IsShown(r *http.Request) bool {
 	return !b.Hidden
 }
 
@@ -46,7 +47,7 @@ type LinkConfig struct {
 	Hidden bool
 }
 
-func (b LinkConfig) IsShown() bool {
+func (b LinkConfig) IsShown(r *http.Request) bool {
 	return !b.Hidden
 }
 

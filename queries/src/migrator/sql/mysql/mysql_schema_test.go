@@ -10,12 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Nigel2392/go-django/queries/src"
+	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	derrors "github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
-	"github.com/Nigel2392/go-django/queries/src/expr/builder"
 	"github.com/Nigel2392/go-django/queries/src/expr/constraints"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/queries/src/migrator/sql/mysql"
@@ -23,6 +22,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/resolver"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/utils/builder"
 )
 
 type recordedSQL struct {
@@ -32,12 +32,12 @@ type recordedSQL struct {
 
 type mockSQLRows struct{}
 
-func (r *mockSQLRows) Close() error             { return nil }
+func (r *mockSQLRows) Close() error               { return nil }
 func (r *mockSQLRows) Columns() ([]string, error) { return nil, nil }
-func (r *mockSQLRows) Err() error               { return nil }
-func (r *mockSQLRows) Next() bool               { return false }
-func (r *mockSQLRows) NextResultSet() bool      { return false }
-func (r *mockSQLRows) Scan(...any) error        { return nil }
+func (r *mockSQLRows) Err() error                 { return nil }
+func (r *mockSQLRows) Next() bool                 { return false }
+func (r *mockSQLRows) NextResultSet() bool        { return false }
+func (r *mockSQLRows) Scan(...any) error          { return nil }
 
 type mockSQLRow struct {
 	countVal int64
@@ -70,11 +70,11 @@ func (m *mockMySQLDB) record(q string, args ...any) {
 	m.queries = append(m.queries, recordedSQL{query: q, args: args})
 }
 
-func (m *mockMySQLDB) Unwrap() any             { return m }
-func (m *mockMySQLDB) Driver() driver.Driver   { return m.drv }
+func (m *mockMySQLDB) Unwrap() any                { return m }
+func (m *mockMySQLDB) Driver() driver.Driver      { return m.drv }
 func (m *mockMySQLDB) Ping(context.Context) error { return nil }
-func (m *mockMySQLDB) Close() error            { return nil }
-func (m *mockMySQLDB) Finished() bool          { return m.txFinished }
+func (m *mockMySQLDB) Close() error               { return nil }
+func (m *mockMySQLDB) Finished() bool             { return m.txFinished }
 func (m *mockMySQLDB) Commit(context.Context) error {
 	m.txFinished = true
 	return nil
@@ -524,10 +524,10 @@ type mockPKConstraint struct {
 	constraints.Base
 }
 
-func (p *mockPKConstraint) Type() constraints.ConstraintType         { return constraints.C_PRIMARY_KEY }
-func (p *mockPKConstraint) Clone() expr.Expression                   { return p }
+func (p *mockPKConstraint) Type() constraints.ConstraintType             { return constraints.C_PRIMARY_KEY }
+func (p *mockPKConstraint) Clone() expr.Expression                       { return p }
 func (p *mockPKConstraint) Resolve(*expr.ExpressionInfo) expr.Expression { return p }
-func (p *mockPKConstraint) SQL(builder.Builder)                      {}
+func (p *mockPKConstraint) SQL(builder.Builder)                          {}
 
 func TestMySQLSchemaEditor_Constraints_DDL(t *testing.T) {
 	ctx := context.Background()

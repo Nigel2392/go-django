@@ -2,7 +2,12 @@ package mixins
 
 import (
 	"errors"
+	"fmt"
 	"iter"
+	"reflect"
+	"strings"
+
+	"github.com/Nigel2392/versatile/embedders"
 )
 
 type Definer[T any] interface {
@@ -11,7 +16,7 @@ type Definer[T any] interface {
 
 func NillSeq[K any](yield func(K) bool) {}
 
-func defaultMixinsFn[IN, OUT any](obj IN, depth int) iter.Seq[OUT] {
+func DefaultMixins[IN, OUT any](obj IN, depth int) iter.Seq[OUT] {
 	if mixin, ok := any(obj).(Definer[OUT]); ok {
 		return func(yield func(OUT) bool) {
 			for _, m := range mixin.Mixins() {
@@ -24,9 +29,52 @@ func defaultMixinsFn[IN, OUT any](obj IN, depth int) iter.Seq[OUT] {
 	return NillSeq
 }
 
+type MixinList[T any] []T
+
+func (m *MixinList[T]) Add(mixin T) {
+	*m = append(*m, mixin)
+}
+
+var EmbedderRegistry = embedders.Registry[func(*MixinList[any])](
+	embedders.NamesFunc(func(t reflect.Type) []string {
+		name := strings.SplitN(t.Name(), "[", 2)[0]
+		return []string{fmt.Sprintf("Bind%sAsMixin", name)}
+	}),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.Arg(false, reflect.TypeFor[*MixinList[any]]()),
+	embedders.EmbedValue(true, embedders.Ascend[any](1)),
+)
+
+func EmbeddedMixins[IN, OUT any](obj IN, depth int) iter.Seq[OUT] {
+
+	mixin, ok := any(obj).(Definer[OUT])
+	if !ok && EmbedderRegistry.Count(obj) == 0 {
+		return NillSeq
+	}
+
+	var l = make(MixinList[OUT], 0)
+	var err = EmbedderRegistry.Call(obj, &l)
+	if err != nil {
+		panic(fmt.Errorf("error during mixins registry all: %w", err))
+	}
+
+	if ok {
+		l = append(l, mixin.Mixins()...)
+	}
+
+	return func(yield func(OUT) bool) {
+		for _, m := range l {
+			if !yield(m) {
+				return
+			}
+		}
+	}
+
+}
+
 func Mixins[IN, OUT any](obj IN, topDown bool) iter.Seq2[OUT, int] {
 	return func(yield func(OUT, int) bool) {
-		iterMixins(yield, obj, topDown, 0, defaultMixinsFn)
+		iterMixins(yield, obj, topDown, 0, DefaultMixins)
 	}
 }
 
@@ -70,7 +118,7 @@ type MixinTree[T any] struct {
 var ErrStopTreeIter = errors.New("stop tree iteration")
 
 func BuildMixinTree[T any](obj T) *MixinTree[T] {
-	return BuildMixinTreeFunc(obj, defaultMixinsFn)
+	return BuildMixinTreeFunc(obj, DefaultMixins)
 }
 
 func BuildMixinTreeFunc[T any](obj T, fn func(obj T, depth int) iter.Seq[T]) *MixinTree[T] {
@@ -89,6 +137,17 @@ func buildMixinTreeFunc[T any](obj T, depth int, fn func(obj T, depth int) iter.
 		}
 	}
 	return tree
+}
+
+func (t *MixinTree[T]) Iter(topDown bool) iter.Seq2[*MixinTree[T], int] {
+	return func(yield func(*MixinTree[T], int) bool) {
+		t.ForEach(topDown, func(node *MixinTree[T], depth int) error {
+			if !yield(node, depth) {
+				return ErrStopTreeIter
+			}
+			return nil
+		})
+	}
 }
 
 func (t *MixinTree[T]) ForEach(topDown bool, fn func(node *MixinTree[T], depth int) error) error {
