@@ -96,7 +96,7 @@ var firstInit = sync.OnceFunc(func() {
 			}
 		)
 
-		if user.IsAdmin() && permissions.HasObjectPermission(r, user, "admin:edit") {
+		if user.IsAdmin() && permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name)) {
 			menuItem.Items = append(menuItem.Items, &menu.Item{
 				ItemName: "user_change",
 				Label:    trans.T(r.Context(), "Edit Account"),
