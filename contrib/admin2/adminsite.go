@@ -201,6 +201,7 @@ func (a *Admin) OnReady() error {
 		"login", // admin:login
 	)
 
+	// logout views
 	a.route.Get(
 		"logout/", http.HandlerFunc(a.auth.LogoutHandler),
 		"logout", // admin:logout
@@ -210,6 +211,7 @@ func (a *Admin) OnReady() error {
 		"logout", // admin:logout
 	)
 
+	// re-login (permission error)
 	a.route.Get(
 		"relogin/", http.HandlerFunc(a.auth.ReLogInHandler),
 		"relogin", // admin:relogin

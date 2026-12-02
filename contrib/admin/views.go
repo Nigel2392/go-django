@@ -68,6 +68,7 @@ var AppHandler = func(w http.ResponseWriter, r *http.Request, adminSite *AdminAp
 			components = append(components, component)
 		}
 	}
+
 	sortComponents(components)
 
 	var context = NewContext(
