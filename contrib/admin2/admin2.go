@@ -57,3 +57,10 @@ type CheckableApp interface {
 	App
 	checks.Checker
 }
+
+//	var AdminSite = NewAdmin(
+//		"admin", "/admin", Config{
+//			HomeView:   HomeView,
+//			SearchView: SearchView,
+//		},
+//	)
