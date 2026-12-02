@@ -88,6 +88,10 @@ var firstInit = sync.OnceFunc(func() {
 
 	HOOK_TPL_FOOTER_MENU.RegisterHook(0, func(adminSite *Admin, r *http.Request, items components.Items[menu.MenuItem]) {
 
+		if adminSite == nil || adminSite.auth == nil {
+			return
+		}
+
 		var (
 			user     = authentication.Retrieve(r)
 			model    = adminSite.FindDefinition(user)
