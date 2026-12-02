@@ -9,8 +9,20 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
+	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 )
+
+type App interface {
+	GetName() string
+	GetLabel(ctx context.Context) string
+	GetDescription(ctx context.Context) string
+	GetMenuItem(*http.Request) menu.MenuItem
+	BuildRouting(mux.Multiplexer)
+	Register(opts ModelConfig) (Model, error)
+	OnRegister(*Admin) error
+	OnReady(*Admin) error
+}
 
 type ModelConfig interface {
 	Bind(App) (Model, error)
@@ -27,15 +39,14 @@ type Model interface {
 	BuildRouting(mux.Multiplexer)
 }
 
-type App interface {
-	GetName() string
-	GetLabel(ctx context.Context) string
-	GetDescription(ctx context.Context) string
-	GetMenuItem(*http.Request) menu.MenuItem
-	BuildRouting(mux.Multiplexer)
-	Register(opts ModelConfig) (Model, error)
-	OnRegister(*Admin) error
-	OnReady(*Admin) error
+type CheckableApp interface {
+	App
+	checks.Checker
+}
+
+type CheckableModel interface {
+	Model
+	checks.Checker
 }
 
 type OnRegisterModel interface {
@@ -48,14 +59,57 @@ type SearchableModel interface {
 	SearchOptions(r *http.Request) *searches.SearchOptions
 }
 
-type CheckableModel interface {
+type ListableModel interface {
 	Model
-	checks.Checker
+	ListView(*Admin, Model) ListView
 }
 
-type CheckableApp interface {
-	App
-	checks.Checker
+type CreateableModel interface {
+	Model
+	CreateView(*Admin, Model) CreateView
+}
+
+type EditableModel interface {
+	Model
+	EditView(*Admin, Model) EditView
+}
+
+type DeleteableModel interface {
+	Model
+	DeleteView(*Admin, Model) DeleteView
+}
+
+type BulkDeleteableModel interface {
+	Model
+	BulkDeleteView(*Admin, Model) BulkDeleteView
+}
+
+type CRUDModel interface {
+	ListableModel
+	CreateableModel
+	EditableModel
+	DeleteableModel
+	BulkDeleteableModel
+}
+
+type ListView interface {
+	views.View
+}
+
+type CreateView interface {
+	views.View
+}
+
+type EditView interface {
+	views.View
+}
+
+type DeleteView interface {
+	views.View
+}
+
+type BulkDeleteView interface {
+	views.View
 }
 
 //	var AdminSite = NewAdmin(
