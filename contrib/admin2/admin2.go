@@ -92,24 +92,35 @@ type CRUDModel interface {
 	BulkDeleteableModel
 }
 
-type ListView interface {
+type AdminView interface {
 	views.View
+	//	GetPageTitle() string
+	//	GetPageSubtitle() string
+	//	GetPageMedia() media.Media
+	//	GetPageBreadCrumbs() []BreadCrumb
+	//	GetPageActions() []Action
+	//	GetPageSidePanels() *menu.SidePanels
+	//	GetPageHeaderComponents() []templ.Component
+}
+
+type ListView interface {
+	AdminView
 }
 
 type CreateView interface {
-	views.View
+	AdminView
 }
 
 type EditView interface {
-	views.View
+	AdminView
 }
 
 type DeleteView interface {
-	views.View
+	AdminView
 }
 
 type BulkDeleteView interface {
-	views.View
+	AdminView
 }
 
 //	var AdminSite = NewAdmin(
