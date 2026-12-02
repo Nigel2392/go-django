@@ -98,12 +98,10 @@ type AdminAppIndexView struct {
 
 func (v *AdminAppIndexView) Bind(http.ResponseWriter, *http.Request) (views.View, error) {
 	return &adminAppIndexView{
-		BaseView: views.BaseView{
-			BaseTemplateKey: BASE_KEY,
-			TemplateName:    "admin/views/apps/index.tmpl",
-		},
-		adminSite: v.AdminSite,
-		app:       v.App,
+		BaseTemplateKey: BASE_KEY,
+		TemplateName:    "admin/views/apps/index.tmpl",
+		adminSite:       v.AdminSite,
+		app:             v.App,
 	}, nil
 }
 

@@ -30,8 +30,9 @@ var SearchView = &searches.SearchView{
 	GetSearchOptions: func(r *http.Request) []*searches.SearchOptions {
 		return AdminSite.SearchableModels(r)
 	},
-	SetupOptions: func(r *http.Request, opts *searches.SearchOptions) {
+	SetupOptions: func(r *http.Request, opts *searches.SearchOptions) error {
 		setupSearchWithModel(r, opts, FindDefinition(opts.ContentType()))
+		return nil
 	},
 	GetContext: func(r *http.Request, v *searches.BoundSearchView) ctx.ContextWithRequest {
 		var context = NewContext(r, AdminSite, nil)

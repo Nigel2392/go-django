@@ -128,11 +128,13 @@ func (c *BaseContentType[T]) AppLabel() string {
 	if c == nil {
 		return ""
 	}
+
 	var lastSlash = strings.LastIndex(c.pkgPath, "/")
 	if lastSlash == -1 {
 		// panic(fmt.Sprintf("invalid package path: %s", c.pkgPath))
 		return c.pkgPath
 	}
+
 	return c.pkgPath[lastSlash+1:]
 }
 

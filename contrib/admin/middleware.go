@@ -71,7 +71,11 @@ func RequiredMiddleware(next http.Handler) http.Handler {
 		var user = authentication.Retrieve(req)
 
 		if user == nil || !user.IsAuthenticated() {
-			autherrors.Fail(http.StatusUnauthorized, trans.T(req.Context(), "You need to login"), req.URL.Path)
+			autherrors.Fail(
+				http.StatusUnauthorized,
+				trans.T(req.Context(), "You need to login"),
+				req.URL.Path,
+			)
 		}
 
 		if user.IsAdmin() {

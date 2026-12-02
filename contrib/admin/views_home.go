@@ -42,24 +42,6 @@ func (c *componentWrapper) HTML() template.HTML {
 	return c.AdminPageComponent.HTML()
 }
 
-func getFuncTyped[T any](text any, request *http.Request, fallBack func(ctx context.Context) T) func(ctx context.Context) T {
-	switch t := text.(type) {
-	case T:
-		return func(ctx context.Context) T {
-			return t
-		}
-
-	case func(ctx context.Context) T:
-		return t
-
-	case func(*http.Request) T:
-		return func(ctx context.Context) T {
-			return t(request)
-		}
-	}
-	return fallBack
-}
-
 func init() {
 	goldcrest.Register(RegisterHomePageComponentHook, 0, RegisterHomePageComponentHookFunc(func(r *http.Request, a *AdminApplication) AdminPageComponent {
 		var panelFuncs = goldcrest.Get[RegisterHomePageDisplayPanelHookFunc](RegisterHomePageDisplayPanelHook)
@@ -91,6 +73,24 @@ func init() {
 
 		return &homePageDisplayPanels{panels: boundPanels, r: r}
 	}))
+}
+
+func getTextFunc(text any, request *http.Request) func(ctx context.Context) string {
+	switch t := text.(type) {
+	case string:
+		return func(ctx context.Context) string {
+			return t
+		}
+
+	case func(ctx context.Context) string:
+		return t
+
+	case func(*http.Request) string:
+		return func(ctx context.Context) string {
+			return t(request)
+		}
+	}
+	return nil
 }
 
 var HomeHandler = &views.BaseView{
@@ -163,8 +163,8 @@ var HomeHandler = &views.BaseView{
 		components = sortComponents(components)
 
 		context.SetPage(PageOptions{
-			TitleFn:     getFuncTyped[string](pageTitle, req, nil),
-			SubtitleFn:  getFuncTyped[string](pageSubtitle, req, nil),
+			TitleFn:     getTextFunc(pageTitle, req),
+			SubtitleFn:  getTextFunc(pageSubtitle, req),
 			BreadCrumbs: breadCrumbs,
 			Actions:     actions,
 			MediaFn: func() media.Media {

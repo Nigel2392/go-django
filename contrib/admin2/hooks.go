@@ -15,31 +15,41 @@ import (
 )
 
 type (
-	HookAdminInitialized     = func(*Admin)
-	HookAdminCheck           = func(*Admin) []checks.Message
-	HookAdminRoute           = func(*Admin, mux.Multiplexer)
-	HookAdminRouteContext    = func(*Admin, http.ResponseWriter, *http.Request, http.Handler) (w http.ResponseWriter, r *http.Request, next http.Handler)
-	HookAdminAppRegistered   = func(*Admin, App) error
-	HookAdminModelRegistered = func(*Admin, App, Model) error
-
-	HookTemplateAppMenu = func(*Admin, *http.Request, App) []menu.MenuItem
-
-	HookTemplateMainMenu   = func(*Admin, *http.Request, components.Items[menu.MenuItem])
-	HookTemplateFooterMenu = func(*Admin, *http.Request, components.Items[menu.MenuItem])
-	HookTemplateMedia      = func(*Admin) media.Media
+	HookAdminInitialized      = func(*Admin)
+	HookAdminCheck            = func(*Admin) []checks.Message
+	HookAdminRoute            = func(*Admin, mux.Multiplexer)
+	HookAdminRouteContext     = func(*Admin, http.ResponseWriter, *http.Request, http.Handler) (w http.ResponseWriter, r *http.Request, next http.Handler)
+	HookAdminAppRegistered    = func(*Admin, App) error
+	HookAdminModelRegistered  = func(*Admin, App, Model) error
+	HookHomeBreadcrumbs       = func(*http.Request, *Admin, []BreadCrumb) []BreadCrumb
+	HookHomeActions           = func(*http.Request, *Admin, []Action) []Action
+	HookHomeComponents        = func(*http.Request, *Admin) AdminPageComponent
+	HookPageBreadCrumbs       = func(*Admin, *http.Request) []BreadCrumb
+	HookPageActions           = func(*Admin, *http.Request) []Action
+	HookTemplateAppMenu       = func(*Admin, *http.Request, App) []menu.MenuItem
+	HookTemplateAppComponents = func(*Admin, *http.Request, App) AdminPageComponent
+	HookTemplateMainMenu      = func(*Admin, *http.Request, components.Items[menu.MenuItem])
+	HookTemplateFooterMenu    = func(*Admin, *http.Request, components.Items[menu.MenuItem])
+	HookTemplateMedia         = func(*Admin) media.Media
 )
 
 const (
-	HOOK_ADMIN_INIT             hook[HookAdminInitialized]     = "core:initialized"      // `admin2:hooks:core:initialized`
-	HOOK_ADMIN_CHECK            hook[HookAdminCheck]           = "core:checks"           // `admin2:hooks:core:checks`
-	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]           = "core:route"            // `admin2:hooks:core:route`
-	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]    = "core:route_context"    // `admin2:hooks:core:route_context`
-	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]   = "core:app_registered"   // `admin2:hooks:core:app_registered`
-	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered] = "core:model_registered" // `admin2:hooks:core:model_registered`
-	HOOK_TPL_APP_MENU           hook[HookTemplateAppMenu]      = "tpl:app:menu"          // `admin2:hooks:tpl:app:menu:...` [VARIABLE]
-	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]     = "tpl:main_menu"         // `admin2:hooks:tpl:main_menu`
-	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]   = "tpl:footer_menu"       // `admin2:hooks:tpl:footer_menu`
-	HOOK_TPL_MEDIA              hook[HookTemplateMedia]        = "tpl:media"             // `admin2:hooks:tpl:media`
+	HOOK_ADMIN_INIT             hook[HookAdminInitialized]      = "core:initialized"         // `admin2:hooks:core:initialized`
+	HOOK_ADMIN_CHECK            hook[HookAdminCheck]            = "core:checks"              // `admin2:hooks:core:checks`
+	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]            = "core:route"               // `admin2:hooks:core:route`
+	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]     = "core:route_context"       // `admin2:hooks:core:route_context`
+	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]    = "core:app_registered"      // `admin2:hooks:core:app_registered`
+	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered]  = "core:model_registered"    // `admin2:hooks:core:model_registered`
+	HOOK_PAGE_BREADCRUMBS       hook[HookPageBreadCrumbs]       = "context:page:breadcrumbs" // `admin2:hooks:context:page:breadcrumbs`
+	HOOK_PAGE_ACTIONS           hook[HookPageActions]           = "context:page:actions"     // `admin2:hooks:context:page:actions`
+	HOOK_HOME_BREADCRUMBS       hook[HookHomeBreadcrumbs]       = "home:page:breadcrumbs"    // `admin2:hooks:home:page:breadcrumbs`
+	HOOK_HOME_ACTIONS           hook[HookHomeActions]           = "home:page:actions"        // `admin2:hooks:home:page:actions`
+	HOOK_HOME_COMPONENTS        hook[HookHomeComponents]        = "home:page:components"     // `admin2:hooks:home:page:components`
+	HOOK_TPL_APP_MENU           hook[HookTemplateAppMenu]       = "tpl:app:menu"             // `admin2:hooks:tpl:app:menu:...` [VARIABLE]
+	HOOK_TPL_APP_COMPONENTS     hook[HookTemplateAppComponents] = "tpl:app:components"       // `admin2:hooks:tpl:app:components:...` [VARIABLE]
+	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]      = "tpl:main_menu"            // `admin2:hooks:tpl:main_menu`
+	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]    = "tpl:footer_menu"          // `admin2:hooks:tpl:footer_menu`
+	HOOK_TPL_MEDIA              hook[HookTemplateMedia]         = "tpl:media"                // `admin2:hooks:tpl:media`
 )
 
 var admin2Hooks = make(goldcrest.HookRegistry)

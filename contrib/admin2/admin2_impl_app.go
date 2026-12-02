@@ -13,6 +13,7 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
+	"github.com/elliotchance/orderedmap/v2"
 )
 
 type Application struct {
@@ -24,7 +25,7 @@ type Application struct {
 	MenuIcon        func(context.Context, io.Writer) error
 	FullAdminMenu   bool
 	EnableIndexView bool
-	modelsByName    map[string]Model
+	models          *orderedmap.OrderedMap[string, Model]
 	admin           *Admin
 }
 
@@ -97,12 +98,21 @@ func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 }
 
 func (a *Application) BuildRouting(rt mux.Multiplexer) {
+	appRoute := rt.Handle(
+		mux.ANY,                         // method
+		fmt.Sprintf("/apps/%s", a.Name), // route
+		nil,                             // handler
+		a.Name,                          // name
+	)
 
+	for entry := a.models.Front(); entry != nil; entry = entry.Next() {
+		entry.Value.BuildRouting(appRoute)
+	}
 }
 
 func (a *Application) Register(opts ModelConfig) (Model, error) {
-	if a.modelsByName == nil {
-		a.modelsByName = make(map[string]Model)
+	if a.models == nil {
+		a.models = orderedmap.NewOrderedMap[string, Model]()
 	}
 
 	model, err := opts.Bind(a)
@@ -110,7 +120,7 @@ func (a *Application) Register(opts ModelConfig) (Model, error) {
 		return nil, errors.Wrapf(err, "error during onregister: %T", opts)
 	}
 
-	a.modelsByName[model.GetName()] = model
+	a.models.Set(model.GetName(), model)
 
 	return model, nil
 }

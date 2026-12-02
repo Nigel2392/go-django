@@ -8,8 +8,10 @@ import (
 	"runtime"
 	"sync/atomic"
 
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
+	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
@@ -18,6 +20,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware"
 	"github.com/elliotchance/orderedmap/v2"
@@ -25,19 +28,15 @@ import (
 
 var _ django.AppConfig = (*Admin)(nil)
 
-type appNode struct {
-	djangoApp    djangoapps.BaseAppConfig
-	app          App
-	modelsByType *orderedmap.OrderedMap[string, Model]
-	modelsByName map[string]Model
-}
-
 type Config struct {
 	Templates         *tpl.Config
 	Middleware        []middleware.Middleware
 	Dependencies      []string
 	Commands          []command.Command
 	ContextProcessors []func(ctx.ContextWithRequest)
+	HomeView          func(*Admin) views.View
+	SearchView        func(*Admin) *searches.SearchView
+	Authenticate      Authentication
 }
 
 type Admin struct {
@@ -46,6 +45,19 @@ type Admin struct {
 	ready atomic.Bool
 	apps  *orderedmap.OrderedMap[string, *appNode]
 	route *mux.Route
+	auth  *auth
+
+	home   views.View
+	search *searches.SearchView
+
+	Redirects redirects
+}
+
+type appNode struct {
+	djangoApp    djangoapps.BaseAppConfig
+	app          App
+	modelsByType *orderedmap.OrderedMap[string, Model]
+	modelsByName map[string]Model
 }
 
 func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
@@ -64,6 +76,20 @@ func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
 		route: mux.NewRoute(mux.ANY, baseUrl, nil, appName),
 	})
 
+	if _cfg.Authenticate != nil {
+		admin.ConfigureAuthentication(_cfg.Authenticate)
+	}
+
+	if _cfg.HomeView != nil {
+		admin.home = _cfg.HomeView(admin)
+	}
+
+	if _cfg.SearchView != nil {
+		admin.search = _cfg.SearchView(admin)
+	}
+
+	admin.Redirects = redirects{admin: admin}
+
 	if len(_cfg.Middleware) > 0 {
 		admin.route.Use(_cfg.Middleware...)
 	}
@@ -79,6 +105,10 @@ func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
 
 func (a *Admin) Name() string {
 	return a.name
+}
+
+func (a *Admin) ConfigureAuthentication(auth Authentication) {
+	a.auth = newAuth(a, auth)
 }
 
 func (a *Admin) Dependencies() []string                     { return a.cfg.Dependencies }
@@ -154,6 +184,58 @@ func (a *Admin) Initialize(settings django.Settings) error {
 
 func (a *Admin) OnReady() error {
 	a.checkNotReady()
+
+	firstInit()
+
+	if a.auth == nil {
+		return assert.Fail(
+			"Admin.OnReady: auth was not set with myAdmin.ConfigureAuthentication(...)",
+		)
+	}
+
+	// First initialize routes which do not require authentication
+	a.route.Get(
+		"login/", http.HandlerFunc(a.auth.LogInHandler),
+		"login", // admin:login
+	)
+	a.route.Post(
+		"login/", http.HandlerFunc(a.auth.LogInHandler),
+		"login", // admin:login
+	)
+
+	a.route.Get(
+		"logout/", http.HandlerFunc(a.auth.LogoutHandler),
+		"logout", // admin:logout
+	)
+	a.route.Post(
+		"logout/", http.HandlerFunc(a.auth.LogoutHandler),
+		"logout", // admin:logout
+	)
+
+	a.route.Get(
+		"relogin/", http.HandlerFunc(a.auth.ReLogInHandler),
+		"relogin", // admin:relogin
+	)
+
+	// Add authentication/administrator middleware to all subsequent routes added
+	a.route.Use(
+		a.auth.authenticatedMiddleware,
+	)
+
+	if a.home != nil {
+		a.route.Get(
+			"", views.Serve(a.home), "home",
+		)
+	}
+
+	if a.search != nil {
+		a.route.Get(
+			"search/", views.Serve(a.search),
+			"search", // admin:search
+		)
+	}
+
+	a.ready.Store(true)
 	return nil
 }
 
@@ -209,6 +291,31 @@ func (a *Admin) Templates() *tpl.Config {
 	}
 }
 
+func (a *Admin) SearchableModels(r *http.Request) []*searches.SearchOptions {
+	var search = make([]*searches.SearchOptions, 0)
+	for front := a.apps.Front(); front != nil; front = front.Next() {
+		for head := front.Value.modelsByType.Front(); head != nil; head = head.Next() {
+			searchable, ok := head.Value.(SearchableModel)
+			if !ok {
+				continue
+			}
+
+			opts := searchable.SearchOptions(r)
+			if opts == nil {
+				continue
+			}
+
+			if !opts.CanSearch(r) {
+				continue
+			}
+
+			search = append(search, opts)
+		}
+	}
+
+	return search
+}
+
 func (a *Admin) checkNotReady() {
 	if a.ready.Load() {
 		pc, _, _, ok := runtime.Caller(1)
@@ -247,7 +354,7 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 		var appName = head.Value.app.GetName()
 		if !nameRegex.MatchString(appName) {
 			messages = append(messages, checks.Criticalf(
-				"admin.app_name_invalid",
+				fmt.Sprintf("%s.app_name_invalid", a.name),
 				"App name does not match regex %v", appName,
 				"",
 				nameRegex,
@@ -257,7 +364,7 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 		_, ok := djangoapps.GetAppForName(appName)
 		if !ok {
 			messages = append(messages, checks.Criticalf(
-				"admin.app_not_registered",
+				fmt.Sprintf("%s.app_not_registered", a.name),
 				"App %q is not registered in djangoapps",
 				nil, "",
 				appName,
@@ -276,7 +383,7 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 			var implementsSave, implementsDelete = models.ImplementsMethods(front.Value.GetObject())
 			if !implementsSave || !implementsDelete {
 				messages = append(messages, checks.Warningf(
-					"admin.model_not_fully_implemented",
+					fmt.Sprintf("%s.model_not_fully_implemented", a.name),
 					"Model %q is not fully implemented, canSave: %t, canDelete: %t",
 					front.Value.GetObject(),
 					"Implement both models.ContextSaver and models.ContextDeleter interfaces to"+

@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -31,17 +32,19 @@ var (
 
 type SearchView struct {
 	views.BaseView
-	FailURL          func(r *http.Request) string
-	GetSearchOption  func(r *http.Request, cTypeName string) *SearchOptions
-	GetSearchOptions func(r *http.Request) []*SearchOptions
-	GetContext       func(r *http.Request, v *BoundSearchView) ctx.ContextWithRequest
-	SetupOptions     func(r *http.Request, opts *SearchOptions)
+	HasPermission       func(r *http.Request, v *BoundSearchView) bool
+	HasSearchPermission func(r *http.Request, v *BoundSearchView, opts *SearchOptions) bool
+	FailURL             func(r *http.Request) string
+	GetSearchOption     func(r *http.Request, cTypeName string) *SearchOptions
+	GetSearchOptions    func(r *http.Request) []*SearchOptions
+	GetContext          func(r *http.Request, v *BoundSearchView) ctx.ContextWithRequest
+	SetupOptions        func(r *http.Request, opts *SearchOptions) error
 }
 
-func (s *SearchView) setupOptions(r *http.Request, opts *SearchOptions) {
+func (s *SearchView) setupOptions(r *http.Request, opts *SearchOptions) error {
 
 	if opts.ctype != nil {
-		return
+		return nil
 	}
 
 	opts.ctype = contenttypes.NewContentType(opts.Model)
@@ -53,16 +56,22 @@ func (s *SearchView) setupOptions(r *http.Request, opts *SearchOptions) {
 	}
 
 	if s.SetupOptions != nil {
-		s.SetupOptions(r, opts)
+		if err := s.SetupOptions(r, opts); err != nil {
+			return err
+		}
 	}
+
+	return nil
 }
 
-func (s *SearchView) getSearchOptions(r *http.Request) []*SearchOptions {
+func (s *SearchView) getSearchOptions(r *http.Request) ([]*SearchOptions, error) {
 	var opts = s.GetSearchOptions(r)
 	for _, opt := range opts {
-		s.setupOptions(r, opt)
+		if err := s.setupOptions(r, opt); err != nil {
+			return opts, err
+		}
 	}
-	return opts
+	return opts, nil
 }
 
 func (s *SearchView) ServeXXX(w http.ResponseWriter, req *http.Request) {
@@ -101,7 +110,25 @@ type BoundSearchView struct {
 func (b *BoundSearchView) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
 	b.W = w
 	b.R = req
-	b.Searches = b.SearchView.getSearchOptions(req)
+
+	// this permission check allows for any setup that NEEDS to occur before [SearchView.getSearchOptions] runs
+	if b.SearchView.HasPermission != nil && !b.SearchView.HasPermission(req, b) {
+		autherrors.Fail(
+			http.StatusUnauthorized,
+			trans.T(req.Context(), "Permission denied"),
+			req.URL.Path,
+		)
+	}
+
+	var err error
+	b.Searches, err = b.SearchView.getSearchOptions(req)
+	if err != nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"error during options setup: %v", err,
+		)
+		return nil, nil
+	}
 
 	var cTypeName = req.URL.Query().Get("content_type")
 	if cTypeName != "" {
@@ -118,7 +145,6 @@ func (b *BoundSearchView) Setup(w http.ResponseWriter, req *http.Request) (http.
 			except.Fail(
 				http.StatusNotFound,
 				"no searchable models found in registry",
-				nil,
 			)
 			return nil, nil
 		}
@@ -137,6 +163,14 @@ func (b *BoundSearchView) Setup(w http.ResponseWriter, req *http.Request) (http.
 			http.StatusFound,
 		)
 		return nil, nil
+	}
+
+	if b.SearchView.HasSearchPermission != nil && !b.SearchView.HasSearchPermission(req, b, b.Search) {
+		autherrors.Fail(
+			http.StatusUnauthorized,
+			trans.T(req.Context(), "You do not have permission to search for this model"),
+			req.URL.Path,
+		)
 	}
 
 	if b.Search.Model == nil {
