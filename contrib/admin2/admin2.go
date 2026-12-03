@@ -150,9 +150,9 @@ type BulkDeleteView interface {
 	AdminView
 }
 
-//	var AdminSite = NewAdmin(
-//		"admin", "/admin", Config{
-//			HomeView:   HomeView,
-//			SearchView: SearchView,
-//		},
-//	)
+var AdminSite = NewAdmin(
+	"admin", "/admin", Config{
+		HomeView:   HomeView,
+		SearchView: SearchView,
+	},
+)

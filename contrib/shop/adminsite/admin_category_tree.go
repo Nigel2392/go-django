@@ -1,0 +1,315 @@
+package adminsite
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"net/http"
+	"slices"
+	"strconv"
+
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/messages"
+	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
+	"github.com/Nigel2392/go-django/contrib/treenode"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/ctx"
+	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/mux/v2"
+)
+
+var (
+	_ admin2.Model                                 = (*CategoryTreeModel)(nil)
+	_ admin2.ListableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
+	_ admin2.CreateableModel                       = (*CategoryTreeModel)(nil)
+	_ treenode.AddChildModel                       = (*CategoryTreeModel)(nil)
+	_ admin2.DeleteableModel[*categories.Category] = (*CategoryTreeModel)(nil)
+	_ admin2.BulkDeleteableModel                   = (*CategoryTreeModel)(nil)
+
+	_ admin2.CreateView  = categoryAddChildView{}
+	_ views.SetupView    = categoryAddChildView{}
+	_ views.BindableView = categoryAddChildView{}
+	_ views.MethodsView  = categoryAddChildView{}
+	_ views.ErrorHandler = categoryAddChildView{}
+)
+
+var categoryFormPanels = []panels.Panel{
+	panels.FieldPanel("Name"),
+	panels.FieldPanel("Slug"),
+}
+
+// CategoryTreeAdmin configures the admin2 tree model admin for shop categories.
+var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
+	Model:       &categories.Category{},
+	Label:       trans.S("Category"),
+	PluralLabel: trans.S("Categories"),
+	Menu: admin2.ModelMenuOptions{
+		Label: trans.S("Categories"),
+		Order: 100,
+	},
+	List: treenode.TreeNodeListOptions[*categories.Category]{
+		FieldsView: admin2.FieldsView{
+			Fields: []string{"Name", "Slug", "Children"},
+		},
+	},
+	BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*categories.Category]) (admin2.Model, error) {
+		return &CategoryTreeModel{TreeNodeModel: base}, nil
+	},
+}
+
+// CategoryTreeModel wraps treenode.TreeNodeModel for shop categories with
+// root creation, child creation, single deletion, and bulk deletion views.
+type CategoryTreeModel struct {
+	*treenode.TreeNodeModel[*categories.Category]
+}
+
+func (m *CategoryTreeModel) CreateView(adminSite *admin2.Admin, model admin2.Model) admin2.CreateView {
+	return admin2.AdminCreateView[*categories.Category]{
+		Admin:  adminSite,
+		Model:  model.(admin2.CreateableModel),
+		Fields: []string{"Name", "Slug"},
+		Panels: categoryFormPanels,
+		SaveInstance: func(ctx context.Context, instance *categories.Category) error {
+			return treenode.NewTreeQuerySet(&categories.Category{}).
+				WithContext(ctx).
+				AddRoot(instance)
+		},
+		ChangeContext: func(r *http.Request, _ *categories.Category, c ctx.Context) (ctx.Context, error) {
+			if ps, ok := c.(interface{ SetPage(admin2.PageOptions) }); ok {
+				ps.SetPage(admin2.PageOptions{
+					TitleFn: trans.S("Add Root %s", model.GetLabel(r.Context())),
+				})
+			}
+			return c, nil
+		},
+	}
+}
+
+func (m *CategoryTreeModel) AddChildView(adminSite *admin2.Admin, model admin2.Model) admin2.CreateView {
+	return categoryAddChildView{
+		Admin: adminSite,
+		Model: model.(admin2.CreateableModel),
+	}
+}
+
+func (m *CategoryTreeModel) DeleteView(adminSite *admin2.Admin, model admin2.Model) admin2.DeleteView {
+	return admin2.AdminDeleteView[*categories.Category]{
+		Admin:           adminSite,
+		Model:           model.(admin2.DeleteableModel[*categories.Category]),
+		DeleteInstances: deleteCategories,
+	}
+}
+
+func (m *CategoryTreeModel) BulkDeleteView(adminSite *admin2.Admin, model admin2.Model) admin2.BulkDeleteView {
+	return admin2.AdminBulkDeleteView[*categories.Category]{
+		Admin:           adminSite,
+		Model:           model.(admin2.BulkDeleteableModel),
+		DeleteInstances: deleteCategories,
+	}
+}
+
+func deleteCategories(ctx context.Context, instances []*categories.Category) error {
+	if len(instances) == 0 {
+		return nil
+	}
+	_, err := treenode.NewTreeQuerySet(&categories.Category{}).
+		WithContext(ctx).
+		Delete(instances...)
+	return err
+}
+
+type categoryParentContextKey struct{}
+
+type categoryAddChildView struct {
+	admin2.BaseAdminView[admin2.CreateableModel]
+}
+
+func (v categoryAddChildView) ServeXXX(http.ResponseWriter, *http.Request) {}
+
+func (v categoryAddChildView) Methods() []string {
+	return []string{http.MethodGet, http.MethodPost}
+}
+
+func (v categoryAddChildView) resolveParent(r *http.Request) (*categories.Category, error) {
+	parentID := mux.Vars(r).Get(treenode.TreeNodeIDVariableName)
+	if parentID == "" {
+		return nil, except.RaiseBadRequest(trans.T(r.Context(), "Parent category ID is required"))
+	}
+
+	parent, err := treenode.NewTreeQuerySet(&categories.Category{}).
+		WithContext(r.Context()).
+		GetNodeByID(parentID)
+	if err != nil {
+		if except.GetServerError(err) != nil {
+			return nil, err
+		}
+		if errors.Is(err, errors.NoRows) ||
+			errors.Is(err, sql.ErrNoRows) ||
+			errors.Is(err, errors.ValueError) ||
+			errors.Is(err, errors.FieldNull) ||
+			errors.Is(err, strconv.ErrSyntax) {
+			return nil, except.RaiseNotFound(trans.T(r.Context(), "Parent %s not found", v.Model.GetLabel(r.Context())))
+		}
+		return nil, fmt.Errorf("failed to get parent category: %w", err)
+	}
+	if parent == nil {
+		return nil, except.RaiseNotFound(trans.T(r.Context(), "Parent %s not found", v.Model.GetLabel(r.Context())))
+	}
+	return parent, nil
+}
+
+func (v categoryAddChildView) Setup(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request) {
+	adminSite := v.Admin
+	if adminSite == nil {
+		adminSite = admin2.AdminFromContext(r.Context())
+	}
+	if adminSite == nil || v.Model == nil {
+		except.Fail(http.StatusInternalServerError, "Add child view is missing Admin or Model")
+		return nil, nil
+	}
+
+	parent, err := v.resolveParent(r)
+	if err != nil {
+		v.HandleError(w, r, err, http.StatusInternalServerError)
+		return nil, nil
+	}
+
+	perms := v.Permissions
+	if len(perms) == 0 {
+		perms = []string{fmt.Sprintf("%s:add", adminSite.Name())}
+	}
+	if !permissions.HasObjectPermission(r, parent, perms...) {
+		adminSite.Redirects.Login(w, r, r.URL.Path)
+		return nil, nil
+	}
+
+	return w, r.WithContext(context.WithValue(r.Context(), categoryParentContextKey{}, parent))
+}
+
+func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (views.View, error) {
+	adminSite := v.Admin
+	if adminSite == nil {
+		adminSite = admin2.AdminFromContext(r.Context())
+	}
+	if adminSite == nil || v.Model == nil {
+		return nil, except.RaiseInternalServerError("Add child view is missing Admin or Model")
+	}
+
+	parent, ok := r.Context().Value(categoryParentContextKey{}).(*categories.Category)
+	if !ok || parent == nil {
+		var err error
+		parent, err = v.resolveParent(r)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return admin2.AdminCreateView[*categories.Category]{
+		Admin:       adminSite,
+		Model:       v.Model,
+		Permissions: v.Permissions,
+		Fields:      []string{"Name", "Slug"},
+		Panels:      categoryFormPanels,
+		SaveInstance: func(ctx context.Context, instance *categories.Category) error {
+			return parent.AddChild(ctx, instance)
+		},
+		ChangeContext: func(req *http.Request, _ *categories.Category, c ctx.Context) (ctx.Context, error) {
+			c.Set("parent_node", parent)
+			if req.URL.Query().Get("next") == "" {
+				if childrenURL, impl, err := adminSite.ModelURL(v.Model, treenode.URL_CHILDREN, parent.ID); impl && err == nil {
+					c.Set("BackURL", childrenURL)
+				}
+			}
+			if ps, ok := c.(interface{ SetPage(admin2.PageOptions) }); ok {
+				breadcrumbs, err := categoryBreadcrumbs(req, adminSite, v.Model, parent, true)
+				if err != nil {
+					return nil, err
+				}
+				ps.SetPage(admin2.PageOptions{
+					TitleFn:     trans.S("Add Child %s to %q", v.Model.GetLabel(req.Context()), parent.Name),
+					BreadCrumbs: breadcrumbs,
+				})
+			}
+			return c, nil
+		},
+		OnSuccess: func(w http.ResponseWriter, req *http.Request, savedInstance *categories.Category, _ *admin.AdminForm[modelforms.ModelForm[*categories.Category], *categories.Category]) bool {
+			if req.FormValue("next") != "" {
+				return false
+			}
+			childrenURL, impl, err := adminSite.ModelURL(v.Model, treenode.URL_CHILDREN, parent.ID)
+			if !impl || err != nil {
+				return false
+			}
+			messages.Success(req,
+				trans.T(req.Context(),
+					"Successfully saved %s (%v)",
+					attrs.ToString(savedInstance),
+					attrs.PrimaryKey(req.Context(), savedInstance),
+				),
+			)
+			http.Redirect(w, req, childrenURL, http.StatusSeeOther)
+			return true
+		},
+	}, nil
+}
+
+func categoryBreadcrumbs(r *http.Request, adminSite *admin2.Admin, model admin2.Model, parent *categories.Category, urlForLast bool) ([]admin2.BreadCrumb, error) {
+	breadcrumbs := make([]admin2.BreadCrumb, 0, parent.Depth+2)
+
+	rootCrumb := admin2.BreadCrumb{
+		Title: trans.T(r.Context(), "Root %s", model.GetPluralLabel(r.Context())),
+	}
+	if rootURL, impl, err := adminSite.ModelURL(model, admin2.URL_INDEX); err == nil && impl {
+		rootCrumb.URL = rootURL
+	}
+	breadcrumbs = append(breadcrumbs, rootCrumb)
+
+	if parent.Depth > 0 {
+		ancestors, err := treenode.NewTreeQuerySet(&categories.Category{}).
+			WithContext(r.Context()).
+			GetAncestors(parent.Path, parent.Depth)
+		if err != nil {
+			return nil, err
+		}
+
+		slices.SortStableFunc(ancestors, func(a, b *categories.Category) int {
+			if a.Depth < b.Depth {
+				return -1
+			}
+			if a.Depth > b.Depth {
+				return 1
+			}
+			return 0
+		})
+
+		for _, anc := range ancestors {
+			ancURL, impl, err := adminSite.ModelURL(model, treenode.URL_CHILDREN, anc.ID)
+			if err != nil || !impl {
+				ancURL = ""
+			}
+			breadcrumbs = append(breadcrumbs, admin2.BreadCrumb{
+				Title: attrs.ToString(anc),
+				URL:   ancURL,
+			})
+		}
+	}
+
+	last := admin2.BreadCrumb{
+		Title: attrs.ToString(parent),
+	}
+	if urlForLast && parent.ID != 0 {
+		if nodeURL, impl, err := adminSite.ModelURL(model, treenode.URL_CHILDREN, parent.ID); err == nil && impl {
+			last.URL = nodeURL
+		}
+	}
+	breadcrumbs = append(breadcrumbs, last)
+
+	return breadcrumbs, nil
+}
