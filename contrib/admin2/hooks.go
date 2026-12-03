@@ -8,6 +8,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/goldcrest"
@@ -31,6 +32,9 @@ type (
 	HookTemplateMainMenu      = func(*Admin, *http.Request, components.Items[menu.MenuItem])
 	HookTemplateFooterMenu    = func(*Admin, *http.Request, components.Items[menu.MenuItem])
 	HookTemplateMedia         = func(*Admin) media.Media
+	HookModelAdd              = func(*Admin, *http.Request, Model, attrs.Definer)
+	HookModelEdit             = func(*Admin, *http.Request, Model, attrs.Definer)
+	HookModelDelete           = func(*Admin, *http.Request, Model, []attrs.Definer)
 )
 
 const (
@@ -50,6 +54,9 @@ const (
 	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]      = "tpl:main_menu"            // `admin2:hooks:tpl:main_menu`
 	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]    = "tpl:footer_menu"          // `admin2:hooks:tpl:footer_menu`
 	HOOK_TPL_MEDIA              hook[HookTemplateMedia]         = "tpl:media"                // `admin2:hooks:tpl:media`
+	HOOK_MODEL_ADD              hook[HookModelAdd]              = "model:add"                // `admin2:hooks:model:add`
+	HOOK_MODEL_EDIT             hook[HookModelEdit]             = "model:edit"               // `admin2:hooks:model:edit`
+	HOOK_MODEL_DELETE           hook[HookModelDelete]           = "model:delete"             // `admin2:hooks:model:delete`
 )
 
 var admin2Hooks = make(goldcrest.HookRegistry)
