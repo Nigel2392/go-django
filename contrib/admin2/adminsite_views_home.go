@@ -21,6 +21,9 @@ func getTextFunc(text any, request *http.Request) func(ctx context.Context) stri
 			return t
 		}
 
+	case trans.TranslateFunc:
+		return t
+
 	case func(ctx context.Context) string:
 		return t
 
@@ -36,7 +39,7 @@ func HomeView(a *Admin) views.View {
 	return &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
 		BaseTemplateKey: a.name,
-		TemplateName:    "admin/views/home.tmpl",
+		TemplateName:    "admin2/views/home.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
 			var context = a.NewContext(req, nil)
 			var user = authentication.Retrieve(req)
@@ -61,13 +64,13 @@ func HomeView(a *Admin) views.View {
 			// Set up media files for the home page template
 			var homeMedia media.Media = media.NewMedia()
 			homeMedia.AddCSS(media.CSS(django.Static(
-				"admin/css/home.css",
+				"admin2/css/home.css",
 			)))
 
 			// Initialize / retrieve the home page logo's static path
 			var logo = djangoapps.CONFIG.Get[any](
 				APPVAR_HOME_PAGE_LOGO_PATH,
-				django.Static("admin/images/home_logo.png"),
+				django.Static("admin2/images/home_logo.png"),
 			)
 			var logoPath string
 			switch t := logo.(type) {

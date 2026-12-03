@@ -7,7 +7,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	queries "github.com/Nigel2392/go-django/queries/src"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -28,6 +27,7 @@ type BulkAction[T attrs.Definer] interface {
 }
 
 type BulkActionsMixin[T attrs.Definer] struct {
+	Admin       *Admin
 	BulkActions []BulkAction[T]
 	Model       Model
 }
@@ -35,8 +35,13 @@ type BulkActionsMixin[T attrs.Definer] struct {
 func (m BulkActionsMixin[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
 
 func (b *BulkActionsMixin[T]) Bind(w http.ResponseWriter, req *http.Request, view views.View) (http.ResponseWriter, *http.Request, views.View) {
+	adminSite := b.Admin
+	if adminSite == nil {
+		adminSite = AdminFromContext(req.Context())
+	}
+
 	var actions = make(map[string]BulkAction[T])
-	var hasBulkActionsPerm = permissions.HasPermission(req, "admin:bulk_actions")
+	var hasBulkActionsPerm = adminSite != nil && permissions.HasPermission(req, fmt.Sprintf("%s:bulk_actions", adminSite.name))
 	if hasBulkActionsPerm {
 		for _, action := range b.BulkActions {
 			if !action.HasPermission(req, b.Model) {
@@ -48,18 +53,22 @@ func (b *BulkActionsMixin[T]) Bind(w http.ResponseWriter, req *http.Request, vie
 	}
 
 	bound := &BoundBulkActionsMixin[T]{
+		Admin:       adminSite,
 		BulkActions: b,
 		Actions:     actions,
 	}
 
-	req = req.WithContext(contextWith(
-		req.Context(), contextKeyBulkActions, bound,
-	))
+	var nextCtx = contextWith(req.Context(), contextKeyBulkActions, bound)
+	if len(actions) > 0 {
+		nextCtx = list.SetAllowListRowSelect(nextCtx, true)
+	}
+	req = req.WithContext(nextCtx)
 
 	return w, req, bound
 }
 
 type BoundBulkActionsMixin[T attrs.Definer] struct {
+	Admin       *Admin
 	BulkActions *BulkActionsMixin[T]
 	Actions     map[string]BulkAction[T]
 }
@@ -115,13 +124,25 @@ func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request,
 			)
 		}
 
+		var adminSite = m.Admin
+		if adminSite == nil {
+			adminSite = AdminFromContext(r.Context())
+		}
+
+		var redirectURL = r.URL.Path
+		if adminSite != nil {
+			if indexUrl, impl, err := adminSite.ModelURL(model.GetObject(), URL_INDEX); impl && err == nil {
+				redirectURL = indexUrl
+			}
+		}
+
 		switch {
 		case changed == 1:
 			messages.Success(r, trans.T(r.Context(), "List action applied successfully to one object"))
-			http.Redirect(w, r, django.Reverse("admin:apps:model", model.App().GetName(), model.GetName()), http.StatusSeeOther)
+			http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		case changed > 1:
 			messages.Success(r, trans.T(r.Context(), "List action applied successfully to multiple objects"))
-			http.Redirect(w, r, django.Reverse("admin:apps:model", model.App().GetName(), model.GetName()), http.StatusSeeOther)
+			http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		}
 
 		return nil, nil, nil

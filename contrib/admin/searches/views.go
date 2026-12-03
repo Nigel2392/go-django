@@ -12,7 +12,6 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -20,7 +19,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
-	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 )
@@ -34,6 +32,8 @@ type SearchView struct {
 	views.BaseView
 	HasPermission       func(r *http.Request, v *BoundSearchView) bool
 	HasSearchPermission func(r *http.Request, v *BoundSearchView, opts *SearchOptions) bool
+	HasEditPermission   func(r *http.Request, v *BoundSearchView, opts *SearchOptions) bool
+	SearchURL           func(r *http.Request) string
 	FailURL             func(r *http.Request) string
 	GetSearchOption     func(r *http.Request, cTypeName string) *SearchOptions
 	GetSearchOptions    func(r *http.Request) []*SearchOptions
@@ -285,7 +285,7 @@ func (b *BoundSearchView) GetContext(req *http.Request) (ctx.Context, error) {
 		results = pageObject.Results()
 	}
 
-	if (b.Search.AllowEdit(req) || b.Search.GetEditLink != nil) && len(results) > 0 && permissions.HasPermission(req, "admin:edit") {
+	if ((b.Search.AllowEdit != nil && b.Search.AllowEdit(req)) || b.Search.GetEditLink != nil) && len(results) > 0 && (b.SearchView.HasEditPermission == nil || b.SearchView.HasEditPermission(req, b, b.Search)) {
 		columns[0] = list.TitleFieldColumn(
 			columns[0], func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
 				return b.GetEditLink(attrs.PrimaryKey(req.Context(), row))
@@ -325,8 +325,13 @@ func (b *BoundSearchView) GetEditLink(id any) string {
 		sb.WriteString("?")
 	}
 
+	var searchURL = b.R.URL.Path
+	if b.SearchView != nil && b.SearchView.SearchURL != nil {
+		searchURL = b.SearchView.SearchURL(b.R)
+	}
+
 	sb.WriteString("next=")
-	sb.WriteString(url.QueryEscape(django.Reverse("admin:search")))
+	sb.WriteString(url.QueryEscape(searchURL))
 	sb.WriteString("%3F")
 	sb.WriteString(url.QueryEscape(b.R.URL.RawQuery))
 	return sb.String()

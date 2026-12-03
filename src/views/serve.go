@@ -394,6 +394,7 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 
 	var err error
 	var original = view
+	var controlled ControlledView
 	// The logic in this for loop is not that straight forward; I will explain:
 	// 1. We check if both the view and bound view implement the Checker interface.
 	// 2. we allow both the view and bound view to setup
@@ -402,6 +403,12 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 	// these methods will still be checked for bound views
 	// this is because we only break the forloop if the [BindableView] check fails.
 	for {
+		if controlled == nil {
+			if cv, ok := view.(ControlledView); ok {
+				controlled = cv
+			}
+		}
+
 		for mixin := range mixins.Mixins[View, View](view, false) {
 			if checker, ok := mixin.(Checker); ok {
 				if err = checker.Check(w, req); err != nil {
@@ -432,8 +439,8 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 		}
 	}
 
-	if v, ok := original.(ControlledView); ok {
-		v.TakeControl(w, req, view)
+	if controlled != nil {
+		controlled.TakeControl(w, req, view)
 		return nil
 	}
 

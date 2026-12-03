@@ -1,0 +1,37 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Add %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
+
+{{ define "extra_css" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $css := $Media.CSS }}
+        {{ $css }}
+    {{ end }}
+{{ end }}
+
+{{ define "content" }}
+    <form method="post" class="admin-form" enctype="multipart/form-data" data-controller="form">
+        {{ csrf_field }}
+        
+        {{ $Form := (.Get "form") }}
+        {{ include $Form.ErrorList "admin2/shared/forms/error_list.tmpl" }}
+        {{ include $Form.UnpackErrors "admin2/shared/forms/error_unpack.tmpl" }}
+        {{ include $Form "admin2/shared/forms/form.tmpl" }}
+        <div class="form-buttons inline">
+            <input class="button secondary" type="submit" value="{{ T "Submit" }}">
+            {{ $BackURL := (.Get "BackURL") }}
+            {{ if $BackURL }}
+                <a class="button warning" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
+            {{ else }}
+                <a class="button warning" href="{{ model_url (.Get "model") "index" }}">{{ T "Back" }}</a>
+            {{ end }}
+        </div>
+    </form>
+{{ end }}
+
+{{ define "extra_js" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $js := $Media.JS }}
+        {{ $js }}
+    {{ end }}
+{{ end }}

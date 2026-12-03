@@ -1,0 +1,31 @@
+{{ template "skeleton" . }}
+
+{{ define "title" }}{{ T "Login" }}{{ end }}
+
+{{ define "extra_css" }}
+    <link rel="stylesheet" type="text/css" href="{{ static "admin2/css/login.css" }}">
+{{ end }}
+
+{{ define "root" }}
+    <div class="login-container-wrapper">
+        <div class="login-container">
+
+            {{ $headingText := (T "Login") }}
+            {{ $subText := (T "Login to access the admin area") }}
+            {{ component "admin2.header" 1 $headingText $subText }}
+
+            <form method="post" action="{{ .Get "LoginURL" }}">
+                {{ csrf_field }}
+                
+                {{ $Form := (.Get "form") }}
+                {{ include $Form.ErrorList "admin2/shared/forms/error_list.tmpl" }}
+
+                {{ range $Field := $Form.Fields }}
+                    {{ include $Field "admin2/shared/forms/form_panel.tmpl" }}
+                {{ end }}
+                
+                <input class="button primary" type="submit" value="{{ T "Submit" }}">
+            </form>
+        </div>
+    </div>
+{{ end }}

@@ -11,7 +11,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -67,6 +66,20 @@ type AdminListView[T attrs.Definer] struct {
 
 func (v AdminListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
 
+func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
+	if !permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:view_list", v.Admin.name)) {
+		v.Admin.Redirects.Login(w, req, req.URL.Path)
+		return nil, nil
+	}
+
+	if v.Admin.CanModelURL(v.Model.GetObject(), URL_EDIT) &&
+		permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.name)) {
+		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
+	}
+
+	return w, req
+}
+
 func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
 
 	var listCols, err = v.GetListColumns(req, v.Model)
@@ -101,22 +114,28 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 	qs = sortBuilder.Sort(qs, req.URL.Query()["sort"])
 
-	indexUrl, indexUrlImpl, err := v.Admin.ModelURL(v.Model.GetObject(), "index")
+	indexUrl, indexUrlImpl, err := v.Admin.ModelURL(v.Model.GetObject(), URL_INDEX)
 	indexUrlImpl = indexUrlImpl && err == nil
+
+	var amount = v.PerPage
+	if amount == 0 {
+		amount = 25
+	}
 
 	var view = &list.View[T]{
 		Model:           v.Model.GetObject().(T),
 		ListColumns:     listCols,
-		DefaultAmount:   int(v.PerPage),
+		DefaultAmount:   int(amount),
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: v.Admin.name,
-		TemplateName:    "admin/views/models/list.tmpl",
+		TemplateName:    "admin2/views/models/list.tmpl",
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
 			var bulkActions = make([]views.View, 0)
 			if len(v.BulkActions) > 0 {
 				bulkActions = append(bulkActions, &BulkActionsMixin[T]{
+					Admin:       v.Admin,
 					BulkActions: v.BulkActions,
 					Model:       v.Model,
 				})
@@ -129,7 +148,7 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				})
 			}
 
-			return []views.View{}
+			return bulkActions
 		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
@@ -142,7 +161,7 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 		},
 		TitleFieldColumn: v.listTitle,
 		ChangeContextFn: func(r *http.Request, qs *queries.QuerySet[T], ctx ctx.Context) (ctx.Context, error) {
-			var paginator = list.PaginatorFromContext[attrs.Definer](req.Context())
+			var paginator = list.PaginatorFromContext[T](r.Context())
 			var count, err = paginator.Count()
 			if err != nil {
 				return nil, err
@@ -150,7 +169,7 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 			var buttons = []templ.Component{}
 
-			addUrl, impl, err := v.Admin.ModelURL(v.Model.GetObject(), "add")
+			addUrl, impl, err := v.Admin.ModelURL(v.Model.GetObject(), URL_ADD)
 			if impl && err == nil && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.name)) {
 				buttons = append(buttons, components.Link(components.ButtonConfig{
 					Text: trans.S("Add"),
@@ -162,8 +181,8 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 			var boundBulkActions = BulkActionsFromContext[T](r.Context())
 			if count > 0 && boundBulkActions != nil &&
-				ctx.Get("view_list_form") != nil && v.Admin.CanModelURL(v.Model.GetObject(), "edit") &&
-				permissions.HasObjectPermission(r, v.Model.GetObject(), "admin:edit") {
+				ctx.Get("view_list_form") != nil && v.Admin.CanModelURL(v.Model.GetObject(), URL_EDIT) &&
+				permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.name)) {
 
 				buttons = append(buttons, BulkActionButton(
 					trans.S("Change"),
@@ -173,7 +192,8 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				))
 			}
 
-			if count > 0 && boundBulkActions != nil {
+			var hasBulkActions = boundBulkActions != nil && len(boundBulkActions.Actions) > 0
+			if count > 0 && hasBulkActions {
 				for _, action := range boundBulkActions.BulkActions.BulkActions {
 					if !action.HasPermission(r, v.Model) {
 						continue
@@ -184,8 +204,8 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 			}
 
 			var actions = make([]Action, 0)
-			if indexUrlImpl && permissions.HasObjectPermission(req, v.Model.GetObject(), "admin:export") {
-				query := req.URL.Query()
+			if indexUrlImpl && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.name)) {
+				query := r.URL.Query()
 				query.Set("_export", "1")
 
 				actions = append(actions, Action{
@@ -195,7 +215,7 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				})
 			}
 
-			var context = v.Admin.NewContext(req, ctx)
+			var context = v.Admin.NewContext(r, ctx)
 			context.SetPage(PageOptions{
 				TitleFn: trans.S(
 					"%s List (%d)",
@@ -207,7 +227,7 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				SidePanels: &menu.SidePanels{
 					Panels: []menu.SidePanel{
 						SidePanelFilters(
-							r, filterForm, list.PageFromContext[attrs.Definer](req.Context()), func(p *menu.BaseSidePanel, r *http.Request) bool {
+							r, filterForm, list.PageFromContext[T](r.Context()), func(p *menu.BaseSidePanel, r *http.Request) bool {
 								return len(v.Filters) == 0
 							},
 						),
@@ -218,6 +238,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 			context.Set("app", v.Model.App())
 			context.Set("model", v.Model)
 			context.Set("actions", actions)
+			if hasBulkActions {
+				context.Set("bulk_actions", boundBulkActions.Actions)
+			}
 
 			if filterForm != nil {
 				context.Set("filter", filterForm)
@@ -231,12 +254,18 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 }
 
 func (v *AdminListView[T]) GetListColumns(r *http.Request, model ListableModel[T]) ([]list.ListColumn[T], error) {
-	if v.Columns == nil {
-		return nil, errors.ValueError.Wrapf("no columns defined for list view")
+	if len(v.Fields) == 0 {
+		v.FieldsView = FieldsViewDefaults(v.FieldsView, model.GetObject(), nil)
 	}
 
 	var listCols = make([]list.ListColumn[T], len(v.Fields))
 	for i, field := range v.Fields {
+		if v.Columns != nil {
+			if col, ok := v.Columns[field]; ok {
+				listCols[i] = col
+				continue
+			}
+		}
 		listCols[i] = v.Model.ListColumn(
 			r.Context(), field,
 		)
@@ -252,11 +281,16 @@ func (v AdminListView[T]) listTitle(lc list.ListColumn[T]) list.ListColumn[T] {
 			return ""
 		}
 
-		if !permissions.HasObjectPermission(r, instance, "admin:edit") {
+		if !permissions.HasObjectPermission(r, instance, fmt.Sprintf("%s:edit", v.Admin.name)) {
 			return ""
 		}
 
-		return django.Reverse("admin:apps:model:edit", v.Model.App().GetName(), v.Model.GetName(), primaryField.GetValue())
+		editUrl, impl, err := v.Admin.ModelURL(v.Model.GetObject(), URL_EDIT, primaryField.GetValue())
+		if !impl || err != nil {
+			return ""
+		}
+
+		return editUrl
 	})
 
 	col = list.RowSelectColumn(

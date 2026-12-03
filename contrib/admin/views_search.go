@@ -8,12 +8,19 @@ import (
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/permissions"
 )
 
 var SearchView = &searches.SearchView{
 	AllowedMethods:  []string{http.MethodGet},
 	BaseTemplateKey: BASE_KEY,
 	TemplateName:    "admin/views/search.tmpl",
+	HasEditPermission: func(r *http.Request, v *searches.BoundSearchView, opts *searches.SearchOptions) bool {
+		return permissions.HasPermission(r, "admin:edit")
+	},
+	SearchURL: func(r *http.Request) string {
+		return django.Reverse("admin:search")
+	},
 	FailURL: func(r *http.Request) string {
 		return django.Reverse("admin:home")
 	},

@@ -6,7 +6,6 @@ import (
 	"net/url"
 
 	"github.com/Nigel2392/go-django/contrib/messages"
-	django "github.com/Nigel2392/go-django/src"
 )
 
 type redirects struct {
@@ -14,7 +13,7 @@ type redirects struct {
 }
 
 func (r *redirects) Login(w http.ResponseWriter, req *http.Request, nextURL ...string) {
-	var redirectURL = django.Reverse(fmt.Sprintf("%s:relogin", r.admin.name))
+	var redirectURL = r.admin.Reverse("relogin")
 	if len(nextURL) > 0 {
 		redirectURL = fmt.Sprintf(
 			"%s?next=%s",
@@ -34,7 +33,7 @@ func (r *redirects) Home(w http.ResponseWriter, req *http.Request, errorMessage 
 	if len(errorMessage) > 0 {
 		messages.Error(req, errorMessage[0])
 	}
-	var redirectURL = django.Reverse(r.admin.name)
+	var redirectURL = r.admin.Reverse("home")
 	http.Redirect(
 		w, req,
 		redirectURL,

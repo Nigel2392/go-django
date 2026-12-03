@@ -7,7 +7,6 @@ import (
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/internal/forms"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -106,7 +105,7 @@ func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 		// See if the user already has permissions to access the admin interface
 		if user.IsAdmin() || permissions.HasPermission(r, fmt.Sprintf("%s:access_admin", a.admin.name)) {
 			if next == "" {
-				next = django.Reverse(fmt.Sprintf("%s:home", a.admin.name))
+				next = a.admin.Reverse("home")
 			}
 			http.Redirect(
 				w, r, next,
@@ -117,7 +116,11 @@ func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 
 		// If the user is not an admin, but is authenticated, redirect to the relogin page
 		// and pass the next URL as a query parameter
-		a.admin.Redirects.Login(w, r, r.URL.Path)
+		var nextTarget = next
+		if nextTarget == "" {
+			nextTarget = r.URL.Path
+		}
+		a.admin.Redirects.Login(w, r, nextTarget)
 		return
 	}
 
@@ -137,9 +140,9 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	if user.IsAuthenticated() && user.IsAdmin() {
+	if user.IsAuthenticated() && (user.IsAdmin() || permissions.HasPermission(req, fmt.Sprintf("%s:access_admin", a.admin.name))) {
 		if next == "" {
-			next = django.Reverse(fmt.Sprintf("%s:home", a.admin.name))
+			next = a.admin.Reverse("home")
 		}
 		http.Redirect(w, req, next, http.StatusSeeOther)
 		return
@@ -152,14 +155,14 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 
 	tpl.FRender(
 		w, context,
-		a.admin.name, "admin/views/auth/relogin.tmpl",
+		a.admin.name, "admin2/views/auth/relogin.tmpl",
 	)
 }
 
 func (a *auth) LogoutHandler(w http.ResponseWriter, req *http.Request) {
 	var redirectURL = req.URL.Query().Get("next")
 	if redirectURL == "" {
-		redirectURL = django.Reverse(fmt.Sprintf("%s:login", a.admin.name))
+		redirectURL = a.admin.Reverse("login")
 	}
 
 	var user = authentication.Retrieve(req)
@@ -186,11 +189,11 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 	var handler = &views.FormView[LoginForm]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: a.admin.name,
-		TemplateName:    "admin/views/auth/login.tmpl",
+		TemplateName:    "admin2/views/auth/login.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
 			var context = ctx.RequestContext(req)
 			// context.Set("next", req.URL.Query().Get("next"))
-			var loginURL = django.Reverse(fmt.Sprintf("%s:login", a.admin.name))
+			var loginURL = a.admin.Reverse("login")
 			var nextURL = req.URL.Query().Get("next")
 			if nextURL != "" {
 				var u, err = url.Parse(loginURL)
@@ -224,7 +227,7 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 		SuccessFn: func(w http.ResponseWriter, req *http.Request, form LoginForm) {
 			var nextURL = req.URL.Query().Get("next")
 			if nextURL == "" {
-				nextURL = django.Reverse(fmt.Sprintf("%s:home", a.admin.name))
+				nextURL = a.admin.Reverse("home")
 			}
 
 			http.Redirect(w, req, nextURL, http.StatusSeeOther)

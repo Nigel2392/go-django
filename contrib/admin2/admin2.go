@@ -32,7 +32,7 @@ type App interface {
 }
 
 type ModelConfig interface {
-	Bind(App) (Model, error)
+	Bind(*Admin, App) (Model, error)
 }
 
 type Model interface {

@@ -2,6 +2,7 @@ package admin2
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"reflect"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 )
@@ -130,7 +132,7 @@ func (o *OptionsModel[T]) GetLabel(ctx context.Context) string {
 	if ok {
 		return t
 	}
-	return o.contentDef.GetLabel(ctx)
+	return o.contentDef.Label(ctx)
 }
 
 func (o *OptionsModel[T]) GetPluralLabel(ctx context.Context) string {
@@ -138,7 +140,7 @@ func (o *OptionsModel[T]) GetPluralLabel(ctx context.Context) string {
 	if ok {
 		return t
 	}
-	return o.contentDef.GetPluralLabel(ctx)
+	return o.contentDef.PluralLabel(ctx)
 }
 
 func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
@@ -150,7 +152,7 @@ func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
 		return item
 	}
 
-	var listUrl, impl, err = o.admin.ModelURL(o.this.GetObject(), "index")
+	var listUrl, impl, err = o.admin.ModelURL(o.this.GetObject(), URL_INDEX)
 	if err != nil {
 		logger.Errorf(
 			"error during menu item retrieval of model %T in app %q: %v",
@@ -183,7 +185,7 @@ func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
 		Ordering: o.Options.Menu.Order,
 		Logo:     menuIcon,
 		Hidden: !permissions.HasObjectPermission(
-			r, o.Options.Model, "admin:view_list",
+			r, o.Options.Model, fmt.Sprintf("%s:view_list", o.admin.name),
 		),
 		Link: func() string {
 			return listUrl
@@ -209,25 +211,83 @@ const (
 )
 
 func (o *OptionsModel[T]) CanBuildModelURL(model any, viewName string) bool {
+	this := o.this
+	if this == nil {
+		this = o
+	}
 	switch {
-	case viewName == URL_INDEX && implements[ListableModel[T]](o.this):
+	case viewName == URL_INDEX && implements[ListableModel[T]](this):
 		return true
-	case viewName == URL_ADD && implements[CreateableModel](o.this):
+	case viewName == URL_ADD && implements[CreateableModel](this):
 		return true
-	case viewName == URL_EDIT && implements[EditableModel](o.this):
+	case viewName == URL_EDIT && implements[EditableModel](this):
 		return true
-	case viewName == URL_DELETE && implements[DeleteableModel](o.this):
+	case viewName == URL_DELETE && implements[DeleteableModel](this):
 		return true
-	case viewName == URL_BULK_DELETE && implements[BulkDeleteableModel](o.this):
+	case viewName == URL_BULK_DELETE && implements[BulkDeleteableModel](this):
 		return true
 	}
 	return false
 }
 
 func (o *OptionsModel[T]) BuildModelURL(sb builder.Builder, model any, viewName string, args ...any) {
+	if !o.CanBuildModelURL(model, viewName) {
+		sb.AddError(errors.NotImplemented)
+		return
+	}
 
+	sb.WriteString(o.name)
+
+	switch viewName {
+	case URL_INDEX:
+	case URL_ADD:
+		sb.WriteString(mux.NAME_SEPARATOR + URL_ADD)
+	case URL_EDIT:
+		sb.WriteString(mux.NAME_SEPARATOR + URL_EDIT)
+		sb.AddVar(args...)
+	case URL_DELETE:
+		sb.WriteString(mux.NAME_SEPARATOR + URL_DELETE)
+		sb.AddVar(args...)
+	case URL_BULK_DELETE:
+		sb.WriteString(mux.NAME_SEPARATOR + URL_BULK_DELETE)
+	}
 }
 
-func (o *OptionsModel[T]) BuildRouting(mux.Multiplexer) {
+func (o *OptionsModel[T]) BuildRouting(rt mux.Multiplexer) {
+	this := o.this
+	if this == nil {
+		this = o
+	}
 
+	var listHandler http.Handler
+	if listable, ok := this.(ListableModel[T]); ok {
+		listHandler = views.Serve(listable.ListView(o.admin, this))
+	}
+
+	modelRoute := rt.Handle(
+		mux.ANY,
+		fmt.Sprintf("/%s/", o.name),
+		listHandler,
+		o.name,
+	)
+
+	if creatable, ok := this.(CreateableModel); ok {
+		modelRoute.Get("add/", views.Serve(creatable.CreateView(o.admin, this)), URL_ADD)
+		modelRoute.Post("add/", views.Serve(creatable.CreateView(o.admin, this)))
+	}
+
+	if editable, ok := this.(EditableModel); ok {
+		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(o.admin, this)), URL_EDIT)
+		modelRoute.Post("edit/<<model_id>>/", views.Serve(editable.EditView(o.admin, this)))
+	}
+
+	if deletable, ok := this.(DeleteableModel); ok {
+		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(o.admin, this)), URL_DELETE)
+		modelRoute.Post("delete/<<model_id>>/", views.Serve(deletable.DeleteView(o.admin, this)))
+	}
+
+	if bulkDeletable, ok := this.(BulkDeleteableModel); ok {
+		modelRoute.Get("delete/", views.Serve(bulkDeletable.BulkDeleteView(o.admin, this)), URL_BULK_DELETE)
+		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(o.admin, this)))
+	}
 }

@@ -13,7 +13,7 @@ func SidePanelFilters(request *http.Request, filters any, pageObject any, hidden
 		ID:           "filters",
 		Ordering:     100,
 		Request:      request,
-		TemplateName: "admin/shared/side_panels/filter_panel.tmpl",
+		TemplateName: "admin2/shared/side_panels/filter_panel.tmpl",
 		PanelIcon:    "icon-funnel",
 		PanelLabel:   trans.S("Filters"),
 		Hidden: func(p *menu.BaseSidePanel, r *http.Request) bool {

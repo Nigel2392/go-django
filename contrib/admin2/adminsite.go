@@ -1,22 +1,29 @@
 package admin2
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"html/template"
+	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"runtime"
+	"strings"
+	"sync"
 	"sync/atomic"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
-	"github.com/Nigel2392/go-django/src/core/assert"
+	srccomponents "github.com/Nigel2392/go-django/src/components"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/ctx"
+	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -40,16 +47,18 @@ type Config struct {
 }
 
 type Admin struct {
-	cfg       Config
-	name      string
-	ready     atomic.Bool
-	home      views.View
-	search    *searches.SearchView
-	apps      *orderedmap.OrderedMap[string, *appNode]
-	route     *mux.Route
-	auth      *auth
-	nameRegex *regexp.Regexp
-	Redirects redirects
+	cfg         Config
+	name        string
+	ready       atomic.Bool
+	home        views.View
+	search      *searches.SearchView
+	apps        *orderedmap.OrderedMap[string, *appNode]
+	route       *mux.Route
+	auth        *auth
+	nameRegex   *regexp.Regexp
+	djangoApp   *django.Application
+	authErrOnce sync.Once
+	Redirects   redirects
 }
 
 type appNode struct {
@@ -116,7 +125,7 @@ func (a *Admin) Commands() []command.Command                { return a.cfg.Comma
 func (a *Admin) Processors() []func(ctx.ContextWithRequest) { return a.cfg.ContextProcessors }
 func (a *Admin) Models() []attrs.Definer                    { return []attrs.Definer{} }
 
-func (a *Admin) Register(app App, configs ...ModelConfig) error {
+func (a *Admin) Register(app App, configs ...ModelConfigOrModel) error {
 	a.checkNotReady()
 
 	appName := app.GetName()
@@ -178,7 +187,44 @@ func (a *Admin) Register(app App, configs ...ModelConfig) error {
 
 func (a *Admin) Initialize(settings django.Settings) error {
 	a.checkNotReady()
+
 	firstInit()
+
+	if settings != nil {
+		a.djangoApp = settings.App()
+	}
+
+	a.authErrOnce.Do(func() {
+		autherrors.OnAuthenticationError(func(w http.ResponseWriter, r *http.Request, app *django.Application, authError *autherrors.AuthenticationError) (written bool) {
+			if a.djangoApp != nil && app != nil && app != a.djangoApp {
+				return false
+			}
+
+			var path = strings.Trim(r.URL.Path, "/")
+			var _, matched, _ = a.route.Match(mux.ANY, path)
+			if !matched {
+				return false
+			}
+
+			var redirectURL, err = a.ReverseErr("login")
+			if err != nil {
+				return false
+			}
+
+			var nextURL = authError.NextURL
+			if nextURL != "" {
+				redirectURL = fmt.Sprintf(
+					"%s?next=%s",
+					redirectURL,
+					url.QueryEscape(nextURL),
+				)
+			}
+
+			http.Redirect(w, r, redirectURL, http.StatusFound)
+			return true
+		})
+	})
+
 	return nil
 }
 
@@ -188,53 +234,15 @@ func (a *Admin) OnReady() error {
 	firstInit()
 
 	if a.auth == nil {
-		return assert.Fail(
+		return fmt.Errorf(
 			"Admin.OnReady: auth was not set with myAdmin.ConfigureAuthentication(...)",
 		)
 	}
 
-	// First initialize routes which do not require authentication
-	a.route.Get(
-		"login/", http.HandlerFunc(a.auth.LogInHandler),
-		"login", // admin:login
-	)
-	a.route.Post(
-		"login/", http.HandlerFunc(a.auth.LogInHandler),
-		"login", // admin:login
-	)
-
-	// logout views
-	a.route.Get(
-		"logout/", http.HandlerFunc(a.auth.LogoutHandler),
-		"logout", // admin:logout
-	)
-	a.route.Post(
-		"logout/", http.HandlerFunc(a.auth.LogoutHandler),
-		"logout", // admin:logout
-	)
-
-	// re-login (permission error)
-	a.route.Get(
-		"relogin/", http.HandlerFunc(a.auth.ReLogInHandler),
-		"relogin", // admin:relogin
-	)
-
-	// Add authentication/administrator middleware to all subsequent routes added
-	a.route.Use(
-		a.auth.authenticatedMiddleware,
-	)
-
-	if a.home != nil {
-		a.route.Get(
-			"", views.Serve(a.home), "home",
-		)
-	}
-
-	if a.search != nil {
-		a.route.Get(
-			"search/", views.Serve(a.search),
-			"search", // admin:search
-		)
+	for front := a.apps.Front(); front != nil; front = front.Next() {
+		if err := front.Value.app.OnReady(a); err != nil {
+			return errors.Wrapf(err, "failed to call OnReady for app %q", front.Value.app.GetName())
+		}
 	}
 
 	a.ready.Store(true)
@@ -245,6 +253,52 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 	a.checkNotReady()
 
 	root.AddRoute(a.route)
+
+	if a.auth != nil {
+		// First initialize routes which do not require authentication
+		a.route.Get(
+			"login/", http.HandlerFunc(a.auth.LogInHandler),
+			"login", // <name>:login
+		)
+		a.route.Post(
+			"login/", http.HandlerFunc(a.auth.LogInHandler),
+			"login", // <name>:login
+		)
+
+		// logout views
+		a.route.Get(
+			"logout/", http.HandlerFunc(a.auth.LogoutHandler),
+			"logout", // <name>:logout
+		)
+		a.route.Post(
+			"logout/", http.HandlerFunc(a.auth.LogoutHandler),
+			"logout", // <name>:logout
+		)
+
+		// re-login (permission error)
+		a.route.Get(
+			"relogin/", http.HandlerFunc(a.auth.ReLogInHandler),
+			"relogin", // <name>:relogin
+		)
+
+		// Add authentication/administrator middleware to all subsequent routes added
+		a.route.Use(
+			a.auth.authenticatedMiddleware,
+		)
+	}
+
+	if a.home != nil {
+		a.route.Get(
+			"", views.Serve(a.home), "home",
+		)
+	}
+
+	if a.search != nil {
+		a.route.Get(
+			"search/", views.Serve(a.search),
+			"search", // <name>:search
+		)
+	}
 
 	for hook := range HOOK_ADMIN_ROUTE.Iter {
 		hook(a, a.route)
@@ -273,17 +327,67 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 }
 
 func (a *Admin) Templates() *tpl.Config {
-	if a.cfg.Templates != nil {
-		return tpl.MergeConfig(
-			a.cfg.Templates,
-			admin.AdminSite.TemplateConfig,
-		)
+	funcs := a.templateFuncs()
+	funcs["getCookie"] = func(string) string {
+		return ""
+	}
+	funcs["templ"] = func(obj any) (html template.HTML, err error) {
+		var buf = new(bytes.Buffer)
+		switch v := obj.(type) {
+		case srccomponents.Component:
+			err = v.Render(context.Background(), buf)
+		case func(ctx context.Context, w io.Writer) error:
+			err = v(context.Background(), buf)
+		}
+		return template.HTML(buf.String()), err
 	}
 
-	return tpl.MergeConfig(
-		&tpl.Config{AppName: a.name},
-		admin.AdminSite.TemplateConfig,
-	)
+	baseCfg := &tpl.Config{
+		AppName: a.name,
+		FS:      tplFS,
+		Bases: []string{
+			"admin2/skeleton.tmpl",
+			"admin2/messages.tmpl",
+			"admin2/base.tmpl",
+		},
+		Matches: filesystem.MatchAnd(
+			filesystem.MatchPrefix("admin2/"),
+			filesystem.MatchExt(".tmpl"),
+		),
+		Funcs: funcs,
+		RequestFuncs: func(r *http.Request) template.FuncMap {
+			return template.FuncMap{
+				"getCookie": func(name string) string {
+					var cookie, err = r.Cookie(name)
+					if err != nil {
+						return ""
+					}
+					return cookie.Value
+				},
+				"templ": func(obj any) (html template.HTML, err error) {
+					var buf = new(bytes.Buffer)
+					switch v := obj.(type) {
+					case srccomponents.Component:
+						err = v.Render(r.Context(), buf)
+					case func(ctx context.Context, w io.Writer) error:
+						err = v(r.Context(), buf)
+					}
+					return template.HTML(buf.String()), err
+				},
+			}
+		},
+	}
+
+	if a.cfg.Templates != nil {
+		baseCfg = tpl.MergeConfig(baseCfg, a.cfg.Templates)
+		baseCfg.AppName = a.name
+	}
+
+	if baseCfg.RequestFuncs != nil {
+		tpl.RequestFuncs(baseCfg.RequestFuncs)
+	}
+
+	return baseCfg
 }
 
 func (a *Admin) SearchableModels(r *http.Request) []*searches.SearchOptions {
@@ -378,7 +482,7 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 			var modelName = front.Value.GetName()
 			if !a.nameRegex.MatchString(modelName) {
 				messages = append(messages, checks.Criticalf(
-					fmt.Sprintf("%s.app_name_invalid", a.name),
+					fmt.Sprintf("%s.model_name_invalid", a.name),
 					"Model name does not match regex %v", modelName,
 					"",
 					a.nameRegex,
@@ -404,6 +508,10 @@ func (a *Admin) Check(ctx context.Context, settings django.Settings) []checks.Me
 				)
 			}
 		}
+	}
+
+	for hook := range HOOK_ADMIN_CHECK.Iter {
+		messages = append(messages, hook(a)...)
 	}
 
 	return messages

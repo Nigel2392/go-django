@@ -1,0 +1,44 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Edit %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
+
+{{ define "extra_css" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $css := $Media.CSS }}
+        {{ $css }}
+    {{ end }}
+{{ end }}
+
+{{ define "content" }}
+    {{ $model := (.Get "model") }}
+    <form method="post" class="admin-form" enctype="multipart/form-data" data-controller="form">
+        {{ csrf_field }}
+
+        {{ $Form := (.Get "form") }}
+        {{ include $Form.ErrorList "admin2/shared/forms/error_list.tmpl" }}
+        {{ include $Form.UnpackErrors "admin2/shared/forms/error_unpack.tmpl" }}
+        {{ include $Form "admin2/shared/forms/form.tmpl" }}
+
+        <div class="form-buttons">
+            <input class="button secondary" type="submit" value="{{ T "Submit" }}">
+
+            {{ $BackURL := (.Get "BackURL") }}
+            {{ if $BackURL }}
+                <a class="button warning form-buttons__ending" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
+            {{ else }}
+                <a class="button warning form-buttons__ending" href="{{ model_url $model "index" }}">{{ T "Back" }}</a>
+            {{ end }}
+
+            {{ if (and (can_model_url $model "delete") (has_object_perm $model.GetObject (admin_perm "delete"))) }}
+                <a class="button danger" href="{{ model_url $model "delete" (.Get "primaryField").GetValue }}">{{ T "Delete" }}</a>
+            {{ end }}
+        </div>
+    </form>
+{{ end }}
+
+{{ define "extra_js" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $js := $Media.JS }}
+        {{ $js }}
+    {{ end }}
+{{ end }}

@@ -5,30 +5,41 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/go-django/src/views"
 )
 
 func SearchView(a *Admin) *searches.SearchView {
 	return &searches.SearchView{
-		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: a.name,
-		TemplateName:    "admin/views/search.tmpl",
+		BaseView: views.BaseView{
+			AllowedMethods:  []string{http.MethodGet},
+			BaseTemplateKey: a.name,
+			TemplateName:    "admin2/views/search.tmpl",
+		},
+		HasEditPermission: func(r *http.Request, v *searches.BoundSearchView, opts *searches.SearchOptions) bool {
+			return permissions.HasPermission(r, fmt.Sprintf("%s:edit", a.name))
+		},
+		SearchURL: func(r *http.Request) string {
+			return a.Reverse("search")
+		},
 		FailURL: func(r *http.Request) string {
-			return django.Reverse(fmt.Sprintf("%s:home", a.name))
+			return a.Reverse("home")
 		},
 		GetSearchOption: func(r *http.Request, cTypeName string) *searches.SearchOptions {
 			cType := contenttypes.DefinitionForType(cTypeName)
+			if cType == nil {
+				return nil
+			}
 			app, ok := djangoapps.GetAppForModel(cType.Object())
 			if !ok {
 				return nil
 			}
 
-			model := a.FindDefinition(app.Name(), cType.ContentType().Model())
-
+			model := a.FindDefinition(cType.ContentType().Model(), app.Name())
 			if model == nil {
 				return nil
 			}

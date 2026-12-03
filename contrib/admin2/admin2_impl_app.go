@@ -8,10 +8,10 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 	"github.com/elliotchance/orderedmap/v2"
@@ -63,7 +63,7 @@ func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 		Logo:     logoFn,
 		Ordering: a.MenuOrder,
 		Hidden: !permissions.HasPermission(
-			r, fmt.Sprintf("admin:view_app:%s", a.Name),
+			r, fmt.Sprintf("%s:view_app:%s", a.admin.name, a.Name),
 		),
 		Menu: &menu.Menu{
 			Items: make([]menu.MenuItem, 0),
@@ -74,9 +74,17 @@ func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 		menuItem.Menu.Items = append(menuItem.Menu.Items, &menu.Item{
 			Label: label,
 			Link: func() string {
-				return django.Reverse(fmt.Sprintf("admin:%s", a.Name))
+				return a.admin.Reverse(a.Name)
 			},
 		})
+	}
+
+	if a.models != nil {
+		for entry := a.models.Front(); entry != nil; entry = entry.Next() {
+			if item := entry.Value.GetMenuItem(r); item != nil {
+				menuItem.Menu.Items = append(menuItem.Menu.Items, item)
+			}
+		}
 	}
 
 	for hook := range HOOK_TPL_APP_MENU.VariableIter(a.Name) {
@@ -108,15 +116,25 @@ func (a *Application) BuildURL(sb builder.Builder) {
 }
 
 func (a *Application) BuildRouting(rt mux.Multiplexer) {
+	var appHandler http.Handler
+	if a.EnableIndexView {
+		appHandler = views.Serve(AdminAppIndexView{
+			Admin: a.admin,
+			App:   a,
+		})
+	}
+
 	appRoute := rt.Handle(
-		mux.ANY,                         // method
-		fmt.Sprintf("/apps/%s", a.Name), // route
-		nil,                             // handler
-		a.Name,                          // name
+		mux.ANY,                          // method
+		fmt.Sprintf("/apps/%s/", a.Name), // route
+		appHandler,                       // handler
+		a.Name,                           // name
 	)
 
-	for entry := a.models.Front(); entry != nil; entry = entry.Next() {
-		entry.Value.BuildRouting(appRoute)
+	if a.models != nil {
+		for entry := a.models.Front(); entry != nil; entry = entry.Next() {
+			entry.Value.BuildRouting(appRoute)
+		}
 	}
 }
 
@@ -127,7 +145,7 @@ func (a *Application) Register(opts ModelConfigOrModel) (model Model, err error)
 
 	switch opts := opts.(type) {
 	case ModelConfig:
-		model, err = opts.Bind(a)
+		model, err = opts.Bind(a.admin, a)
 	case Model:
 		model = opts
 	default:

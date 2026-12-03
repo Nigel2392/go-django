@@ -1,0 +1,120 @@
+{{ template "skeleton" . }}
+
+{{ define "root" }}
+    
+    <div id="main">
+
+        <section id="sidebar-wrapper">
+            {{ $sidebarCookie := printf "%s_sidebar_collapsed" .Site.Name }}
+            <div id="sidebar"{{ if not (eq (getCookie $sidebarCookie) "true") }} class="collapsed"{{ end }} data-controller="sidebar" data-sidebar-cookie-name-value="{{ $sidebarCookie }}">
+                <div id="sidebar-controls">
+                    <button id="sidebar-toggle" data-action="click->sidebar#toggle" aria-label={{ T "Toggle sidebar" }}>
+                        {{ icon "icon-arrow-right" "class" "menu-item-toggle-icon" }}
+                    </button>
+                </div>
+                <div id="sidebar-logo-wrapper">
+                    <a id="sidebar-logo" href="{{ admin_url "home" }}">
+                        <img src="{{ static "admin2/images/logo.png" }}" alt="Logo" id="sidebar-logo-img" />
+                    </a>
+                </div>
+    
+                <div id="sidebar-content">
+                    {{ menu .Request }}
+    
+                    {{ block "sidebar" . }}{{ end }}
+                </div>
+                <div id="sidebar-footer">
+                    {{ footer_menu .Request }}
+                </div>
+            </div>
+        </section>
+
+        <section id="content-wrapper">
+
+            <div id="navigation">
+                {{ block "navigation" . }}
+
+                    {{ if .Page }}
+                        {{ $breadCrumbs := .Page.GetBreadCrumbs }}
+                        {{ $actions := .Page.GetActions }}
+                        {{ $panels := .Page.GetSidePanels }}
+
+                        {{ if $breadCrumbs }}
+                            {{$last := (len $breadCrumbs | sub 1)}}
+                            <div class="breadcrumbs">
+                                {{ range $i, $breadCrumb := $breadCrumbs }}
+                                    {{ if $breadCrumb.URL }}
+                                        <a class="breadcrumb" href="{{ $breadCrumb.URL }}">{{ $breadCrumb.Title }}</a>
+                                    {{ else }}
+                                        <span class="breadcrumb{{ if eq $i $last }} active{{ end }}">
+                                            {{ $breadCrumb.Title }}
+                                        </span>
+                                    {{ end }}
+                                {{ end }}
+                            </div>
+                        {{ end }}
+
+                        <div id="navigation_right">
+                            {{ if $actions }}
+                                <div class="actions">
+                                    {{ range $action := $actions }}
+                                        <a class="navigation__action" href="{{ $action.URL }}" {{ if $action.Target }}target="{{ $action.Target }}"{{ end }}>
+                                            {{ if $action.Icon }}
+                                                <span class="navigation__action--icon">
+                                                    {{ icon $action.Icon }}
+                                                </span>
+                                            {{ end }}
+                                            {{ $action.Title }}
+                                        </a>
+                                    {{ end }}
+                                </div>
+                            {{ end }}
+                            
+                            {{ if and $panels $panels.HasPanels }}
+                                <div class="side-panels-wrapper">
+                                    {{ templ $panels.Component }}
+                                </div>
+                            {{ end }}
+                        </div>
+
+                    {{ end }}
+
+                {{ end }}
+            </div>
+
+            {{ block "admin_messages" . }}
+                <div class="messages-wrapper">
+                    {{ template "messages" . }}
+                </div>
+            {{ end }}
+
+            {{ block "content_node" . }}
+                <div id="content">
+                    {{ block "content_root" . }}
+                        {{ block "header_root" . }}
+                            <div id="content__header">
+                                {{ block "header" . }}
+                                    {{ $Page := (.Get "Page") }}
+                                    {{ if $Page }}
+                                        {{ $Title := $Page.Title }}
+                                        {{ $Subtitle := $Page.Subtitle }}
+                                
+                                        {{ if (and (or $Title $Subtitle)) }}
+                                            {{ component "admin2.header" 1 $Title $Subtitle $Page.GetHeaderComponents }}
+                                        {{ end }}
+                                    {{ end }}
+                                {{ end }}
+                            </div>
+                        {{ end }}
+                        <div id="content__body">
+                            {{ block "content" . }}{{ end }}
+                        </div>
+                    {{ end }}
+                </div>
+            {{ end }}
+
+        </section>
+
+    </div>
+    <script src="{{ static "admin2/js/messages.js" }}"></script>
+{{ end }}

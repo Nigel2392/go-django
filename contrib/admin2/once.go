@@ -10,18 +10,19 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	django "github.com/Nigel2392/go-django/src"
+	srccomponents "github.com/Nigel2392/go-django/src/components"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-telepath/telepath"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/a-h/templ"
 )
 
 var (
-	//// go:embed assets/**
+	//go:embed assets/**
 	adminFS embed.FS
 
 	tplFS    fs.FS
@@ -43,7 +44,7 @@ func init() {
 
 var firstInit = sync.OnceFunc(func() {
 	static.AddFS(staticFS, filesystem.MatchAnd(
-		filesystem.MatchPrefix("admin/"),
+		filesystem.MatchPrefix("admin2/"),
 		filesystem.MatchOr(
 			filesystem.MatchExt(".css"),
 			filesystem.MatchExt(".js"),
@@ -56,39 +57,87 @@ var firstInit = sync.OnceFunc(func() {
 		),
 	))
 
-	if err := icons.Register(staticFS,
-		"admin/icons/view.svg",
-		"admin/icons/funnel.svg",
-		"admin/icons/history.svg",
-		"admin/icons/download.svg",
-		"admin/icons/image.svg",
-		"admin/icons/pulse.svg",
-		"admin/icons/plus.svg",
-		"admin/icons/trash.svg",
-		"admin/icons/link.svg",
-		"admin/icons/arrow-right.svg",
-		"admin/icons/arrow-left.svg",
-		"admin/icons/arrow-up.svg",
-		"admin/icons/arrow-down.svg",
-		"admin/icons/grip-horizontal.svg",
-		"admin/icons/file-earmark.svg",
-		"admin/icons/file-document.svg",
-		"admin/icons/no-view.svg",
+	static.AddFS(
+		filesystem.Sub(telepath.TelepathJS, "static"),
+		filesystem.MatchPrefix("telepath/"),
+	)
 
-		"admin/icons/graph-up.svg",
-		"admin/icons/save.svg",
-		"admin/icons/graph-down.svg",
-		"admin/icons/cash.svg",
-		"admin/icons/calendar.svg",
-		"admin/icons/cake.svg",
-		"admin/icons/list.svg",
-		"admin/icons/toggles.svg",
+	if err := icons.Register(staticFS,
+		"admin2/icons/view.svg",
+		"admin2/icons/funnel.svg",
+		"admin2/icons/history.svg",
+		"admin2/icons/download.svg",
+		"admin2/icons/image.svg",
+		"admin2/icons/pulse.svg",
+		"admin2/icons/plus.svg",
+		"admin2/icons/trash.svg",
+		"admin2/icons/link.svg",
+		"admin2/icons/arrow-right.svg",
+		"admin2/icons/arrow-left.svg",
+		"admin2/icons/arrow-up.svg",
+		"admin2/icons/arrow-down.svg",
+		"admin2/icons/grip-horizontal.svg",
+		"admin2/icons/file-earmark.svg",
+		"admin2/icons/file-document.svg",
+		"admin2/icons/no-view.svg",
+
+		"admin2/icons/graph-up.svg",
+		"admin2/icons/save.svg",
+		"admin2/icons/graph-down.svg",
+		"admin2/icons/cash.svg",
+		"admin2/icons/calendar.svg",
+		"admin2/icons/cake.svg",
+		"admin2/icons/list.svg",
+		"admin2/icons/toggles.svg",
 	); err != nil {
 		panic(err)
 	}
 
-	HOOK_TPL_FOOTER_MENU.RegisterHook(0, func(adminSite *Admin, r *http.Request, items components.Items[menu.MenuItem]) {
+	srccomponents.Register("admin2.header", func(level int, headingText, subText string, extra ...any) templ.Component {
+		var comps []templ.Component
+		for _, c := range extra {
+			switch v := c.(type) {
+			case templ.Component:
+				comps = append(comps, v)
+			case []templ.Component:
+				if comps == nil {
+					comps = v
+				} else {
+					comps = append(comps, v...)
+				}
+			default:
+				panic(fmt.Sprintf(
+					"unexpected component type: %T", c,
+				))
+			}
+		}
+		return components.Header(level, headingText, subText, comps...)
+	})
 
+	srccomponents.Register("admin2.heading", components.Heading)
+	srccomponents.Register("admin2.heading1", components.Heading1)
+	srccomponents.Register("admin2.heading2", components.Heading2)
+	srccomponents.Register("admin2.heading3", components.Heading3)
+	srccomponents.Register("admin2.heading4", components.Heading4)
+	srccomponents.Register("admin2.heading5", components.Heading5)
+	srccomponents.Register("admin2.heading6", components.Heading6)
+
+	srccomponents.Register("admin2.button", components.NewButton)
+	srccomponents.Register("admin2.button.primary", components.ButtonPrimary)
+	srccomponents.Register("admin2.button.secondary", components.ButtonSecondary)
+	srccomponents.Register("admin2.button.success", components.ButtonSuccess)
+	srccomponents.Register("admin2.button.danger", components.ButtonDanger)
+	srccomponents.Register("admin2.button.warning", components.ButtonWarning)
+
+	HOOK_TPL_MAIN_MENU.RegisterHook(0, func(adminSite *Admin, r *http.Request, items components.Items[menu.MenuItem]) {
+		items.Append(&SearchMenuItem{
+			Request:     r,
+			Site:        adminSite,
+			Placeholder: trans.T(r.Context(), "Search..."),
+		})
+	})
+
+	HOOK_TPL_FOOTER_MENU.RegisterHook(0, func(adminSite *Admin, r *http.Request, items components.Items[menu.MenuItem]) {
 		if adminSite == nil || adminSite.auth == nil {
 			return
 		}
@@ -98,20 +147,24 @@ var firstInit = sync.OnceFunc(func() {
 			Items: make([]menu.MenuItem, 0),
 		}
 
-		var url, impl, err = adminSite.ModelURL(user, "edit", attrs.PrimaryKey(r.Context(), user.(attrs.Definer)))
-		if user.IsAdmin() || permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name)) && impl && err == nil {
-			menuItem.Items = append(menuItem.Items, &menu.Item{
-				ItemName: "user_change",
-				Label:    trans.T(r.Context(), "Edit Account"),
-				Logo: templ.Raw(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-gear" viewBox="0 0 16 16">
+		if user != nil {
+			if definer, ok := user.(attrs.Definer); ok {
+				var editUrl, impl, err = adminSite.ModelURL(definer, URL_EDIT, attrs.PrimaryKey(r.Context(), definer))
+				if impl && err == nil && (user.IsAdmin() || permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name))) {
+					menuItem.Items = append(menuItem.Items, &menu.Item{
+						ItemName: "user_change",
+						Label:    trans.T(r.Context(), "Edit Account"),
+						Logo: templ.Raw(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-gear" viewBox="0 0 16 16">
 								<!-- The MIT License (MIT) -->
 								<!-- Copyright (c) 2011-2024 The Bootstrap Authors -->
 								<path d="M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m.256 7a4.5 4.5 0 0 1-.229-1.004H3c.001-.246.154-.986.832-1.664C4.484 10.68 5.711 10 8 10q.39 0 .74.025c.226-.341.496-.65.804-.918Q8.844 9.002 8 9c-5 0-6 3-6 4s1 1 1 1zm3.63-4.54c.18-.613 1.048-.613 1.229 0l.043.148a.64.64 0 0 0 .921.382l.136-.074c.561-.306 1.175.308.87.869l-.075.136a.64.64 0 0 0 .382.92l.149.045c.612.18.612 1.048 0 1.229l-.15.043a.64.64 0 0 0-.38.921l.074.136c.305.561-.309 1.175-.87.87l-.136-.075a.64.64 0 0 0-.92.382l-.045.149c-.18.612-1.048.612-1.229 0l-.043-.15a.64.64 0 0 0-.921-.38l-.136.074c-.561.305-1.175-.309-.87-.87l.075-.136a.64.64 0 0 0-.382-.92l-.148-.045c-.613-.18-.613-1.048 0-1.229l.148-.043a.64.64 0 0 0 .382-.921l-.074-.136c-.306-.561.308-1.175.869-.87l.136.075a.64.64 0 0 0 .92-.382zM14 12.5a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0"/>
 							</svg>`),
-				Link: func() string {
-					return url
-				},
-			})
+						Link: func() string {
+							return editUrl
+						},
+					})
+				}
+			}
 		}
 
 		menuItem.Items = append(menuItem.Items, &menu.Item{
@@ -124,7 +177,7 @@ var firstInit = sync.OnceFunc(func() {
 						  	<path fill-rule="evenodd" d="M15.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 0 0-.708.708L14.293 7.5H5.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708z"/>
 						</svg>`),
 			Link: func() string {
-				return django.Reverse(fmt.Sprintf("%s:logout", adminSite.name))
+				return adminSite.Reverse("logout")
 			},
 		})
 

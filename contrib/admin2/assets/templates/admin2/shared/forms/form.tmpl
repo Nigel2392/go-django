@@ -1,0 +1,10 @@
+{{ define "form" }}
+    {{ $Form := . }}
+    
+    {{ range $Field := $Form.BoundPanels }}
+
+        {{ $Field.Render }}
+
+    {{ end }}
+
+{{ end }}

@@ -1,0 +1,44 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Delete %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
+
+{{ define "extra_css" }}{{ end }}
+
+{{ define "content" }}
+    <form method="post" class="admin-form">
+        {{ csrf_field }}
+
+        <div class="alert danger content-width">
+            {{ if (gt (len .Data.pk_list) 1) }}
+                <p class="alert-text">{{ T "Are you sure you want to delete objects with ids %v?" .Data.pk_list }}</p>
+            {{ else }}
+                <p class="alert-text">{{ T "Are you sure you want to delete object %q with id %v?" (toString .Data.instance) (index .Data.pk_list 0) }}</p>
+            {{ end }}
+            <p class="alert-text">{{ T "This action cannot be reversed." }}</p>
+        </div>
+
+        <ul class="instances-preview">
+            {{ range $instance := .Data.instances }}
+                <li>{{ toString $instance }}</li>
+            {{ end }}
+        </ul>
+
+        {{ if .Data.BackURL }}
+            <input type="hidden" name="next" value="{{ .Data.BackURL }}">
+        {{ end }}
+
+        <div class="form-buttons inline">
+            <input class="button danger" type="submit" value="{{ T "Submit" }}">
+            {{ $BackURL := (.Get "BackURL") }}
+            {{ if $BackURL }}
+                <a class="button secondary" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
+            {{ else }}
+                {{ if (gt (len .Data.pk_list) 1) }}
+                    <a class="button secondary" href="{{ model_url (.Get "model") "index" }}">{{ T "Cancel" }}</a>
+                {{ else }}
+                    <a class="button secondary" href="{{ model_url (.Get "model") "edit" (index .Data.pk_list 0) }}">{{ T "Cancel" }}</a>
+                {{ end }}
+            {{ end }}
+        </div>
+    </form>
+{{ end }}

@@ -112,6 +112,29 @@ module.exports = [
         ]),
     },
     {
+        name: 'admin2',
+        entry: './contrib/admin2/static_src/index.ts',
+        output: {
+            'path': path.resolve(__dirname, 'contrib/admin2/assets/static/admin2/js/'),
+            'filename': 'index.js'
+        },
+        ...baseConfig([
+            {
+                test: /\.css$/i,
+                use: [
+                    'style-loader',
+                    'css-loader',
+                ]
+            },
+            {
+                test: /\.ts$/i,
+                use: [
+                    "ts-loader",
+                ]
+            }
+        ]),
+    },
+    {
         entry: './contrib/pages/static_src/index.ts',
         output: {
             'path': path.resolve(__dirname, 'contrib/pages/assets/static/pages/admin/js/'),
