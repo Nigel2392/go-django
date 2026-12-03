@@ -30,6 +30,7 @@ type BulkActionsMixin[T attrs.Definer] struct {
 	Admin       *Admin
 	BulkActions []BulkAction[T]
 	Model       Model
+	RedirectURL string
 }
 
 func (m BulkActionsMixin[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
@@ -130,7 +131,9 @@ func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request,
 		}
 
 		var redirectURL = r.URL.Path
-		if adminSite != nil {
+		if m.BulkActions.RedirectURL != "" {
+			redirectURL = m.BulkActions.RedirectURL
+		} else if adminSite != nil {
 			if indexUrl, impl, err := adminSite.ModelURL(model.GetObject(), URL_INDEX); impl && err == nil {
 				redirectURL = indexUrl
 			}

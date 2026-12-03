@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/permissions"
@@ -29,18 +28,14 @@ type treeMenuResponse struct {
 	Items      []treeMenuItem `json:"items"`
 }
 
-type treeModel struct {
-	app   *admin.AppDefinition
-	model *admin.ModelDefinition
-}
-
-func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Request, model T) {
+func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 	var (
 		mainItemID = r.URL.Query().Get(TreeNodeIDVariableName)
 		getParent  = r.URL.Query().Get("get_parent")
 		response   = &treeMenuResponse{}
 		parentItem treeMenuItem
 		ctx        = r.Context()
+		viewPerm   = fmt.Sprintf("%s:view_list", m.admin.Name())
 		items      []T
 		mainItem   T
 		treeNode   *TreeNode[Model]
@@ -48,12 +43,12 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 		err        error
 	)
 
-	if !permissions.HasPermission(r, fmt.Sprintf("%s:list", rt.model.GetName())) {
+	if !permissions.HasObjectPermission(r, m.GetObject(), viewPerm) {
 		except.Fail(http.StatusForbidden, nil)
 		return
 	}
 
-	qs := NewTreeQuerySet(model).WithContext(ctx)
+	qs := NewTreeQuerySet(m.modelObj()).WithContext(ctx)
 	menuItem := func(node T) treeMenuItem {
 		return treeMenuItem{
 			ID:       attrs.ToString(attrs.PrimaryKey(ctx, node)),
@@ -96,7 +91,7 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 			return
 		}
 
-		if !permissions.HasObjectPermission(r, mainItem, fmt.Sprintf("%s:list", rt.model.GetName())) {
+		if !permissions.HasObjectPermission(r, mainItem, viewPerm) {
 			except.Fail(http.StatusForbidden, nil)
 			return
 		}
@@ -112,7 +107,7 @@ func (rt treeModel) treeNodeHandler[T Model](w http.ResponseWriter, r *http.Requ
 		goto renderJSON
 	}
 
-	if !permissions.HasObjectPermission(r, mainItem, fmt.Sprintf("%s:list", rt.model.GetName())) {
+	if !permissions.HasObjectPermission(r, mainItem, viewPerm) {
 		except.Fail(http.StatusForbidden, nil)
 		return
 	}

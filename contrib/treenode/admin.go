@@ -4,16 +4,27 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"io"
 	"net/http"
 	"sync"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/filters"
+	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
+	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
+	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 )
@@ -21,96 +32,358 @@ import (
 const TreeNodeIDVariableName = "treenode_id"
 
 const (
-	treeNodeMenuPath = "menu/"
-	treeNodeMenuName = "treenode_menu"
+	URL_CHILDREN  = "children"
+	URL_ADD_CHILD = "add_child"
+	URL_MOVE      = "move"
+	URL_MENU      = "menu"
 )
 
 //go:embed assets
 var treeMenuAssets embed.FS
 
-var registerTreeMenuMedia sync.Once
+var (
+	registerTreeStaticOnce sync.Once
+	registeredAdmins       sync.Map
+	registeredAdminHooks   sync.Map
+)
 
-func init() {
-	admin.RegisterModelsRouteHook(func(_ *admin.AdminApplication, models mux.Multiplexer) {
-		// Keep the names used by the tree menu templates on the legacy branch.
-		models.Any("", nil, "ext").Get(treeNodeMenuPath, nil, treeNodeMenuName)
+func registerTreeAssets(adminSite *admin2.Admin) {
+	registerTreeStaticOnce.Do(func() {
+		static.AddFS(filesystem.Sub(treeMenuAssets, "assets"), filesystem.MatchPrefix("treenode/"))
 	})
-}
 
-func TreeNodeModelAdmin[T Model](model T, opts ...admin.ModelOptions) admin.ModelOptions {
-	var treeNodeOpts admin.ModelOptions
-	if len(opts) > 0 {
-		treeNodeOpts = opts[0]
+	if adminSite == nil {
+		return
 	}
 
-	if treeNodeOpts.Model == nil {
-		treeNodeOpts.Model = model
-	}
-	if treeNodeOpts.DisallowList {
-		return treeNodeOpts
-	}
-
-	treeNodeMenuItem(model, &treeNodeOpts)
-	treeNodeListView(model, &treeNodeOpts)
-
-	return treeNodeOpts
-}
-
-func treeNodeMenuItem[T Model](object T, opts *admin.ModelOptions) {
-	if opts.MenuItem != nil {
-		panic("cannot define custom menu item for tree model admin")
-	}
-
-	var routing = func(m mux.Multiplexer, a *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) {
-		registerTreeMenuMedia.Do(func() {
-			static.AddFS(filesystem.Sub(treeMenuAssets, "assets"), filesystem.MatchPrefix("treenode/"))
-			admin.RegisterGlobalMedia(func(*admin.AdminApplication) media.Media {
-				assets := media.NewMedia()
-				assets.AddJS(media.JS(django.Static("treenode/menu.js")))
-				assets.AddCSS(media.CSS(django.Static("treenode/menu.css")))
-				return assets
-			})
+	registeredAdmins.Store(adminSite, struct{}{})
+	if _, loaded := registeredAdminHooks.LoadOrStore(adminSite, struct{}{}); !loaded {
+		admin2.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin2.Admin) media.Media {
+			if a != adminSite {
+				return nil
+			}
+			assets := media.NewMedia()
+			assets.AddJS(media.JS(django.Static("treenode/menu.js")))
+			assets.AddCSS(media.CSS(django.Static("treenode/menu.css")))
+			return assets
 		})
-		tree := treeModel{app: app, model: model}
-		m.Get(treeNodeMenuPath, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			tree.treeNodeHandler(w, r, object)
-		}), treeNodeMenuName)
+	}
+}
+
+type TreeNodeListOptions[T Model] struct {
+	admin2.FieldsView
+
+	PerPage           uint64
+	Ordering          []string
+	Prefetch          searches.Prefetch
+	Columns           map[string]list.ListColumn[T]
+	Format            map[string]func(v any) any
+	Filters           []filters.FilterSpec[T]
+	BulkActions       []admin2.BulkAction[T]
+	GetQuerySet       func(r *http.Request, adminSite *admin2.Admin, model admin2.Model, parent T) *queries.QuerySet[T]
+	GetList           func(r *http.Request, adminSite *admin2.Admin, model admin2.Model, results []T) (list.StringRenderer, error)
+	RowActions        func(r *http.Request, next string) []*columns.ListAction[T]
+	NodeHeaderActions func(r *http.Request, node T) []menu.Action
+}
+
+type AddChildModel interface {
+	admin2.Model
+	AddChildView(*admin2.Admin, admin2.Model) admin2.CreateView
+}
+
+type MoveableModel interface {
+	admin2.Model
+	MoveView(*admin2.Admin, admin2.Model) admin2.AdminView
+}
+
+type TreeNodeModelOptions[T Model] struct {
+	admin2.ModelOptions[T]
+
+	List               TreeNodeListOptions[T]
+	BindModel          func(adminSite *admin2.Admin, app admin2.App, base *TreeNodeModel[T]) (admin2.Model, error)
+	ListViewFn         func(*admin2.Admin, *TreeNodeModel[T]) admin2.ListView
+	ChildrenListViewFn func(*admin2.Admin, *TreeNodeModel[T]) admin2.ListView
+	Routing            func(mux.Multiplexer, *admin2.Admin, *TreeNodeModel[T])
+}
+
+func (m TreeNodeModelOptions[T]) Bind(adminSite *admin2.Admin, app admin2.App) (admin2.Model, error) {
+	registerTreeAssets(adminSite)
+
+	opts := m.ModelOptions
+	userModelBind := opts.BindModel
+	treeBind := m.BindModel
+
+	opts.BindModel = func(a *admin2.Admin, ap admin2.App, base *admin2.OptionsModel[T]) (admin2.Model, error) {
+		tree := &TreeNodeModel[T]{
+			OptionsModel: base,
+			Options:      m,
+			admin:        a,
+		}
+		tree.this = tree
+
+		if treeBind != nil {
+			wrapped, err := treeBind(a, ap, tree)
+			if err != nil {
+				return nil, err
+			}
+			if wrapped != nil {
+				tree.this = wrapped
+				return wrapped, nil
+			}
+		} else if userModelBind != nil {
+			wrapped, err := userModelBind(a, ap, base)
+			if err != nil {
+				return nil, err
+			}
+			if wrapped != nil {
+				tree.this = wrapped
+				return wrapped, nil
+			}
+		}
+
+		return tree, nil
 	}
 
-	if opts.Routing == nil {
-		opts.Routing = routing
-	} else {
-		optsRouting := opts.Routing
-		opts.Routing = func(m mux.Multiplexer, aa *admin.AdminApplication, ad *admin.AppDefinition, md *admin.ModelDefinition) {
-			optsRouting(m, aa, ad, md)
-			routing(m, aa, ad, md)
+	return opts.Bind(adminSite, app)
+}
+
+var (
+	_ admin2.Model           = (*TreeNodeModel[Model])(nil)
+	_ admin2.ListableModel[Model] = (*TreeNodeModel[Model])(nil)
+)
+
+type TreeNodeModel[T Model] struct {
+	*admin2.OptionsModel[T]
+	Options TreeNodeModelOptions[T]
+	admin   *admin2.Admin
+	this    admin2.Model
+}
+
+func (m *TreeNodeModel[T]) Admin() *admin2.Admin {
+	return m.admin
+}
+
+func (m *TreeNodeModel[T]) self() admin2.Model {
+	if m.this != nil {
+		return m.this
+	}
+	return m
+}
+
+func (m *TreeNodeModel[T]) modelObj() T {
+	return m.GetObject().(T)
+}
+
+func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
+	if m.Options.GetMenuItem != nil {
+		if item := m.Options.GetMenuItem(r, m.self()); item != nil {
+			return item
 		}
 	}
 
-	opts.MenuItem = func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) menu.MenuItem {
-		var menuIcon templ.Component
-		if model.MenuIcon != nil {
-			menuIcon = templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
-				_, err := w.Write([]byte(model.MenuIcon(ctx)))
-				return err
-			})
+	menuURL, menuImpl, err := m.admin.ModelURL(m.self(), URL_MENU)
+	if err != nil || !menuImpl {
+		if err != nil {
+			logger.Errorf(
+				"error during menu URL retrieval of treenode model %T in app %q: %v",
+				m.Options.Model, m.App().GetName(), err,
+			)
 		}
+		return nil
+	}
 
-		var menuLabel string
-		if model.MenuLabel != nil {
-			menuLabel = model.MenuLabel(r.Context())
+	rootURL, rootImpl, err := m.admin.ModelURL(m.self(), admin2.URL_INDEX)
+	if err != nil || !rootImpl {
+		if err != nil {
+			logger.Errorf(
+				"error during root URL retrieval of treenode model %T in app %q: %v",
+				m.Options.Model, m.App().GetName(), err,
+			)
 		}
+		return nil
+	}
 
-		return &TreeNodeMenuItem{
-			App:      app,
-			Model:    model,
-			ItemName: fmt.Sprintf("%s_treenode", model.GetName()),
+	itemURL, itemImpl, err := m.admin.ModelURL(m.self(), URL_CHILDREN, "__NODE_ID__")
+	if err != nil || !itemImpl {
+		itemURL, itemImpl, err = m.admin.ModelURL(m.self(), admin2.URL_EDIT, "__NODE_ID__")
+		if err != nil || !itemImpl {
+			itemURL = ""
+		}
+	}
+
+	var menuIcon templ.Component
+	if m.Options.Menu.Icon != nil {
+		menuIcon = templ.Raw(m.Options.Menu.Icon(r.Context()))
+	}
+
+	menuLabel, ok := trans.GetText(r.Context(), m.Options.Menu.Label)
+	if !ok {
+		menuLabel = m.GetPluralLabel(r.Context())
+	}
+
+	return &TreeNodeMenuItem{
+		MenuURL: menuURL,
+		RootURL: rootURL,
+		ItemURL: itemURL,
+		BaseItem: menu.BaseItem{
+			ItemName: fmt.Sprintf("%s_treenode", m.GetName()),
+			Ordering: m.Options.Menu.Order,
 			Logo:     menuIcon,
 			Label:    menuLabel,
-		}
+			Hidden: !permissions.HasObjectPermission(
+				r, m.GetObject(), fmt.Sprintf("%s:view_list", m.admin.Name()),
+			),
+		},
 	}
 }
 
-func treeNodeListView[T Model](_ T, opts *admin.ModelOptions) {
-	//
+func (m *TreeNodeModel[T]) CanBuildModelURL(model any, viewName string) bool {
+	switch viewName {
+	case admin2.URL_INDEX, URL_CHILDREN, URL_MENU:
+		return true
+	case URL_ADD_CHILD:
+		_, ok := m.self().(AddChildModel)
+		return ok
+	case URL_MOVE:
+		_, ok := m.self().(MoveableModel)
+		return ok
+	}
+	return m.OptionsModel.CanBuildModelURL(model, viewName)
+}
+
+func (m *TreeNodeModel[T]) BuildModelURL(sb builder.Builder, model any, viewName string, args ...any) {
+	if !m.self().CanBuildModelURL(model, viewName) {
+		sb.AddError(errors.NotImplemented)
+		return
+	}
+
+	switch viewName {
+	case admin2.URL_INDEX:
+		sb.WriteString(m.GetName())
+	case URL_MENU:
+		sb.WriteString(m.GetName() + mux.NAME_SEPARATOR + URL_MENU)
+	case URL_CHILDREN, URL_ADD_CHILD, URL_MOVE:
+		sb.WriteString(m.GetName() + mux.NAME_SEPARATOR + viewName)
+		sb.AddVar(args...)
+	default:
+		m.OptionsModel.BuildModelURL(sb, model, viewName, args...)
+	}
+}
+
+func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
+	registerTreeAssets(m.admin)
+
+	self := m.self()
+	var listHandler http.Handler
+	if listable, ok := self.(admin2.ListableModel[T]); ok {
+		listHandler = views.Serve(listable.ListView(m.admin, self))
+	} else {
+		listHandler = views.Serve(m.ListView(m.admin, self))
+	}
+
+	modelRoute := rt.Handle(
+		mux.ANY,
+		fmt.Sprintf("/%s/", m.GetName()),
+		listHandler,
+		m.GetName(),
+	)
+
+	modelRoute.Get("menu/", http.HandlerFunc(m.menuHandler), URL_MENU)
+
+	if creatable, ok := self.(admin2.CreateableModel); ok {
+		modelRoute.Get("add/", views.Serve(creatable.CreateView(m.admin, self)), admin2.URL_ADD)
+		modelRoute.Post("add/", views.Serve(creatable.CreateView(m.admin, self)))
+	}
+
+	if addChild, ok := self.(AddChildModel); ok {
+		modelRoute.Get(fmt.Sprintf("add/<<%s>>/", TreeNodeIDVariableName), views.Serve(addChild.AddChildView(m.admin, self)), URL_ADD_CHILD)
+		modelRoute.Post(fmt.Sprintf("add/<<%s>>/", TreeNodeIDVariableName), views.Serve(addChild.AddChildView(m.admin, self)))
+	}
+
+	if editable, ok := self.(admin2.EditableModel); ok {
+		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)), admin2.URL_EDIT)
+		modelRoute.Post("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)))
+	}
+
+	if moveable, ok := self.(MoveableModel); ok {
+		modelRoute.Get(fmt.Sprintf("move/<<%s>>/", TreeNodeIDVariableName), views.Serve(moveable.MoveView(m.admin, self)), URL_MOVE)
+		modelRoute.Post(fmt.Sprintf("move/<<%s>>/", TreeNodeIDVariableName), views.Serve(moveable.MoveView(m.admin, self)))
+	}
+
+	if deletable, ok := self.(admin2.DeleteableModel); ok {
+		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)), admin2.URL_DELETE)
+		modelRoute.Post("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)))
+	}
+
+	if bulkDeletable, ok := self.(admin2.BulkDeleteableModel); ok {
+		modelRoute.Get("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)), admin2.URL_BULK_DELETE)
+		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)))
+	}
+
+	if m.Options.Routing != nil {
+		m.Options.Routing(modelRoute, m.admin, m)
+	}
+
+	modelRoute.Any(
+		fmt.Sprintf("<<%s>>/", TreeNodeIDVariableName),
+		views.Serve(m.ChildrenListView(m.admin, self)),
+		URL_CHILDREN,
+	)
+}
+
+func (m *TreeNodeModel[T]) ListColumn(ctx context.Context, field string) list.ListColumn[T] {
+	if m.Options.List.Columns != nil {
+		if col, ok := m.Options.List.Columns[field]; ok {
+			return col
+		}
+	}
+
+	var labelFn func(context.Context) string
+	if m.Options.List.Labels != nil {
+		labelFn = m.Options.List.Labels[field]
+	}
+	if labelFn == nil {
+		var meta = attrs.GetModelMeta(m.GetObject())
+		var defs = meta.Definitions()
+		if def, ok := defs.Field(field); ok {
+			labelFn = def.Label
+		}
+	}
+	if labelFn == nil {
+		labelFn = trans.S(field)
+	}
+
+	if m.Options.List.Format != nil {
+		if fmtFn, ok := m.Options.List.Format[field]; ok {
+			return list.ProcessableFieldColumn[T, any](
+				labelFn, field,
+				func(_ *http.Request, _ attrs.Definitions, _ T, value any) any {
+					return fmtFn(value)
+				},
+			)
+		}
+	}
+
+	return list.FieldColumn[T](labelFn, field)
+}
+
+func (m *TreeNodeModel[T]) ListView(adminSite *admin2.Admin, model admin2.Model) admin2.ListView {
+	if m.Options.ListViewFn != nil {
+		return m.Options.ListViewFn(adminSite, m)
+	}
+	return TreeNodeListView[T]{
+		Admin: adminSite,
+		Model: m,
+	}
+}
+
+func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin2.Admin, model admin2.Model) admin2.ListView {
+	if m.Options.ChildrenListViewFn != nil {
+		return m.Options.ChildrenListViewFn(adminSite, m)
+	}
+	return TreeNodeListView[T]{
+		Admin:       adminSite,
+		Model:       m,
+		ForChildren: true,
+	}
 }
