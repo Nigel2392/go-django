@@ -197,6 +197,24 @@ func (o *OptionsModel[T]) ContentType() contenttypes.ContentType {
 	return o.contentType
 }
 
+func (o *OptionsModel[T]) GetInstance(ctx context.Context, identifier any) (T, error) {
+	var zero T
+	var instance, err = o.contentDef.Instance(ctx, identifier)
+	if err != nil {
+		return zero, err
+	}
+	if instance == nil {
+		return zero, nil
+	}
+	typed, ok := instance.(T)
+	if !ok {
+		return zero, errors.TypeMismatch.Wrapf(
+			"expected instance of type %T, got %T", zero, instance,
+		)
+	}
+	return typed, nil
+}
+
 func implements[T any](v any) bool {
 	_, ok := v.(T)
 	return ok
@@ -220,9 +238,9 @@ func (o *OptionsModel[T]) CanBuildModelURL(model any, viewName string) bool {
 		return true
 	case viewName == URL_ADD && implements[CreateableModel](this):
 		return true
-	case viewName == URL_EDIT && implements[EditableModel](this):
+	case viewName == URL_EDIT && implements[EditableModel[T]](this):
 		return true
-	case viewName == URL_DELETE && implements[DeleteableModel](this):
+	case viewName == URL_DELETE && implements[DeleteableModel[T]](this):
 		return true
 	case viewName == URL_BULK_DELETE && implements[BulkDeleteableModel](this):
 		return true
@@ -276,12 +294,12 @@ func (o *OptionsModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post("add/", views.Serve(creatable.CreateView(o.admin, this)))
 	}
 
-	if editable, ok := this.(EditableModel); ok {
+	if editable, ok := this.(EditableModel[T]); ok {
 		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(o.admin, this)), URL_EDIT)
 		modelRoute.Post("edit/<<model_id>>/", views.Serve(editable.EditView(o.admin, this)))
 	}
 
-	if deletable, ok := this.(DeleteableModel); ok {
+	if deletable, ok := this.(DeleteableModel[T]); ok {
 		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(o.admin, this)), URL_DELETE)
 		modelRoute.Post("delete/<<model_id>>/", views.Serve(deletable.DeleteView(o.admin, this)))
 	}

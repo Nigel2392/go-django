@@ -148,7 +148,7 @@ func (m TreeNodeModelOptions[T]) Bind(adminSite *admin2.Admin, app admin2.App) (
 }
 
 var (
-	_ admin2.Model           = (*TreeNodeModel[Model])(nil)
+	_ admin2.Model                = (*TreeNodeModel[Model])(nil)
 	_ admin2.ListableModel[Model] = (*TreeNodeModel[Model])(nil)
 )
 
@@ -300,7 +300,7 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post(fmt.Sprintf("add/<<%s>>/", TreeNodeIDVariableName), views.Serve(addChild.AddChildView(m.admin, self)))
 	}
 
-	if editable, ok := self.(admin2.EditableModel); ok {
+	if editable, ok := self.(admin2.EditableModel[T]); ok {
 		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)), admin2.URL_EDIT)
 		modelRoute.Post("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)))
 	}
@@ -310,7 +310,7 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post(fmt.Sprintf("move/<<%s>>/", TreeNodeIDVariableName), views.Serve(moveable.MoveView(m.admin, self)))
 	}
 
-	if deletable, ok := self.(admin2.DeleteableModel); ok {
+	if deletable, ok := self.(admin2.DeleteableModel[T]); ok {
 		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)), admin2.URL_DELETE)
 		modelRoute.Post("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)))
 	}
