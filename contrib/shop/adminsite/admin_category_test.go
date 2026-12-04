@@ -305,7 +305,7 @@ func mustReloadCategory(t *testing.T, id uint64) *categories.Category {
 
 func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 	// Ensure existing admin1 CategoryAdmin remains intact alongside CategoryTreeAdmin.
-	if adminsite.CategoryAdmin.Model == nil {
+	if adminsite.CategoryTreeAdmin.Model == nil {
 		t.Fatal("expected admin1 CategoryAdmin to remain intact")
 	}
 

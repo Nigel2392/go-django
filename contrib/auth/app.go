@@ -9,6 +9,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -155,6 +156,13 @@ func NewAppConfig() django.AppConfig {
 				return UserLoginForm(r, formOpts...)
 			},
 			Logout: Logout,
+		})
+
+		admin2.ConfigureAuthentication(admin2.FormAuthentication[*BaseUserForm]{
+			LoginForm: func(r *http.Request) *BaseUserForm {
+				return UserLoginForm(r)
+			},
+			LogoutFn: Logout,
 		})
 
 		// Register the user model with the contenttypes package.

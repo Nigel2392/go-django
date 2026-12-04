@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sync"
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/internal/forms"
@@ -37,6 +38,75 @@ type LoginViewAuthentication interface {
 type LoginFormAuthentication interface {
 	Authentication
 	FormLogin(r *http.Request) LoginForm
+}
+
+type FormAuthentication[T LoginForm] struct {
+	LoginForm func(r *http.Request) T
+	LogoutFn  func(r *http.Request) error
+}
+
+func (a FormAuthentication[T]) FormLogin(r *http.Request) LoginForm {
+	if a.LoginForm == nil {
+		return nil
+	}
+	return a.LoginForm(r)
+}
+
+func (a FormAuthentication[T]) Logout(r *http.Request) error {
+	if a.LogoutFn == nil {
+		return nil
+	}
+	return a.LogoutFn(r)
+}
+
+type ViewAuthentication struct {
+	LoginHandler func(w http.ResponseWriter, r *http.Request)
+	LogoutFn     func(r *http.Request) error
+}
+
+func (a ViewAuthentication) HandleLogin(w http.ResponseWriter, r *http.Request) {
+	if a.LoginHandler != nil {
+		a.LoginHandler(w, r)
+	}
+}
+
+func (a ViewAuthentication) Logout(r *http.Request) error {
+	if a.LogoutFn == nil {
+		return nil
+	}
+	return a.LogoutFn(r)
+}
+
+var (
+	_ LoginFormAuthentication = FormAuthentication[LoginForm]{}
+	_ LoginViewAuthentication = ViewAuthentication{}
+
+	defaultAuthMu sync.RWMutex
+	defaultAuth   Authentication
+)
+
+func ConfigureAuthentication(auth Authentication) {
+	if auth != nil {
+		switch auth.(type) {
+		case LoginViewAuthentication, LoginFormAuthentication:
+		default:
+			panic(fmt.Sprintf(
+				"Authentication is not of type LoginViewAuthentication or LoginFormAuthentication: %T",
+				auth,
+			))
+		}
+	}
+
+	defaultAuthMu.Lock()
+	defaultAuth = auth
+	defaultAuthMu.Unlock()
+}
+
+func DefaultAuthentication() Authentication {
+	defaultAuthMu.RLock()
+	auth := defaultAuth
+	defaultAuthMu.RUnlock()
+	return auth
 }
 
 type auth struct {

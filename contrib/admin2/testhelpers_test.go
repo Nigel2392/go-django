@@ -92,6 +92,8 @@ func resetTestGlobals(t *testing.T) {
 	ensureTestDefaults()
 
 	prevPerms := permissions.Tester
+	prevAuth := DefaultAuthentication()
+	ConfigureAuthentication(nil)
 	django.Global = nil
 	resetTemplateRenderer()
 	if dbtype.IsLocked() {
@@ -101,6 +103,7 @@ func resetTestGlobals(t *testing.T) {
 
 	t.Cleanup(func() {
 		permissions.Tester = prevPerms
+		ConfigureAuthentication(prevAuth)
 		django.Global = nil
 		resetTemplateRenderer()
 		if dbtype.IsLocked() {

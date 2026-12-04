@@ -14,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin2/compat"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
@@ -342,14 +343,10 @@ func NewAppConfig() (django.AppConfig, error) {
 				},
 			},
 			// adminsite.CategoryAdmin,
-			adminsite.ProductAdmin,
-			adminsite.OrdersAdmin,
-			adminsite.CouponsAdmin,
-			adminsite.CustomersAdmin,
 		)
 
 		admin2.AdminSite.Register(
-			&admin2.Application{
+			&compat.Application{
 				Name:        "shop",
 				Label:       trans.S("Commerce"),
 				Description: trans.S("The commerce module is intended to manage your webshop, such as product stock, orders, refunds, etc."),
@@ -360,6 +357,11 @@ func NewAppConfig() (django.AppConfig, error) {
 					return nil
 				},
 			},
+			adminsite.ProductAdmin,
+			adminsite.OrdersAdmin,
+			adminsite.CouponsAdmin,
+			adminsite.CustomersAdmin,
+			adminsite.CategoryTreeAdmin,
 		)
 
 		// app.Register(admin.ModelOptions{

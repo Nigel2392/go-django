@@ -119,7 +119,7 @@ func (p *TreeNodeMenuItem) Component() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</button></div><div class=\"treenodes-submenu-wrapper menu-item-menu-wrapper menu\"><div class=\"menu-item treenodes-root-menu-item header-menu-item\"><a class=\"menu-item-content menu-item-link\" href=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "</button></div><div class=\"treenodes-submenu-wrapper\"><div class=\"menu-item treenodes-root-menu-item header-menu-item\"><a class=\"menu-item-content menu-item-link\" href=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

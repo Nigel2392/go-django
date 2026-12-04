@@ -71,6 +71,12 @@ type SearchableModel interface {
 	SearchOptions(r *http.Request) *searches.SearchOptions
 }
 
+type RoutableModel interface {
+	Model
+	StoreURLTypeForConstant(adminConstant, urlRouteName string)
+	URLTypeForConstant(adminConstant string) (urlRouteName string, found bool)
+}
+
 type FormDefiner[T attrs.Definer] interface {
 	attrs.Definer
 	AdminForm(r *http.Request, adminSite *Admin, model Model) modelforms.ModelForm[T]
@@ -85,23 +91,27 @@ type ListableModel[T attrs.Definer] interface {
 type CreateableModel interface {
 	Model
 	CreateView(*Admin, Model) CreateView
+	RegisterAdminListView(*Admin, Model, mux.Multiplexer)
 }
 
 type EditableModel[T attrs.Definer] interface {
 	Model
 	GetInstance(ctx context.Context, identifier any) (T, error)
 	EditView(*Admin, Model) EditView
+	RegisterAdminCreateView(*Admin, Model, mux.Multiplexer)
 }
 
 type DeleteableModel[T attrs.Definer] interface {
 	Model
 	GetInstance(ctx context.Context, identifier any) (T, error)
 	DeleteView(*Admin, Model) DeleteView
+	RegisterAdminEditView(*Admin, Model, mux.Multiplexer)
 }
 
 type BulkDeleteableModel interface {
 	Model
 	BulkDeleteView(*Admin, Model) BulkDeleteView
+	RegisterAdminDeleteView(*Admin, Model, mux.Multiplexer)
 }
 
 type CRUDModel[T attrs.Definer] interface {
@@ -151,7 +161,7 @@ type BulkDeleteView interface {
 }
 
 var AdminSite = NewAdmin(
-	"admin", "/admin", Config{
+	"admin2", "/admin", Config{
 		HomeView:   HomeView,
 		SearchView: SearchView,
 	},

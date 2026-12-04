@@ -16,6 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/src/utils/builder"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
+	"github.com/Nigel2392/versatile/embedders"
 	"github.com/a-h/templ"
 )
 
@@ -34,9 +35,10 @@ import (
 //	}
 
 type ModelMenuOptions struct {
-	Icon  func(context.Context) string
-	Label func(context.Context) string
-	Order int
+	Icon    func(context.Context) string
+	Label   func(context.Context) string
+	Order   int
+	Exclude bool
 }
 
 type ModelOptions[T attrs.Definer] struct {
@@ -109,6 +111,8 @@ func (m ModelOptions[T]) Bind(admin *Admin, app App) (model Model, err error) {
 }
 
 type OptionsModel[T attrs.Definer] struct {
+	URLStore
+
 	Options ModelOptions[T]
 
 	name        string
@@ -144,6 +148,10 @@ func (o *OptionsModel[T]) GetPluralLabel(ctx context.Context) string {
 }
 
 func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
+	if o.Options.Menu.Exclude {
+		return nil
+	}
+
 	if o.Options.GetMenuItem != nil {
 		item = o.Options.GetMenuItem(r, o)
 	}
@@ -228,6 +236,14 @@ const (
 	URL_BULK_DELETE = "bulk_delete"
 )
 
+var modelViewEmbedders = embedders.Registry[func(*Admin, Model, mux.Multiplexer) error](
+	embedders.Names("RegisterAdminViews"),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.Arg(false, reflect.TypeFor[*Admin]()),
+	embedders.EmbedValue(false, embedders.Ascend[RoutableModel](1)),
+	embedders.Arg(false, reflect.TypeFor[mux.Multiplexer]()),
+)
+
 func (o *OptionsModel[T]) CanBuildModelURL(model any, viewName string) bool {
 	this := o.this
 	if this == nil {
@@ -288,6 +304,8 @@ func (o *OptionsModel[T]) BuildRouting(rt mux.Multiplexer) {
 		listHandler,
 		o.name,
 	)
+
+	modelViewEmbedders.Call(this, o.admin, rt)
 
 	if creatable, ok := this.(CreateableModel); ok {
 		modelRoute.Get("add/", views.Serve(creatable.CreateView(o.admin, this)), URL_ADD)

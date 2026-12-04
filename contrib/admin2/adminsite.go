@@ -112,12 +112,24 @@ func NewAdmin(appName string, baseUrl string, cfg ...Config) *Admin {
 	return admin
 }
 
+func (a *Admin) Route() mux.Multiplexer {
+	return a.route
+}
+
 func (a *Admin) Name() string {
 	return a.name
 }
 
 func (a *Admin) ConfigureAuthentication(auth Authentication) {
 	a.auth = newAuth(a, auth)
+}
+
+func (a *Admin) ensureAuth() {
+	if a.auth == nil {
+		if def := DefaultAuthentication(); def != nil {
+			a.ConfigureAuthentication(def)
+		}
+	}
 }
 
 func (a *Admin) Dependencies() []string                     { return a.cfg.Dependencies }
@@ -233,6 +245,8 @@ func (a *Admin) OnReady() error {
 
 	firstInit()
 
+	a.ensureAuth()
+
 	if a.auth == nil {
 		return fmt.Errorf(
 			"Admin.OnReady: auth was not set with myAdmin.ConfigureAuthentication(...)",
@@ -251,6 +265,8 @@ func (a *Admin) OnReady() error {
 
 func (a *Admin) BuildRouting(root mux.Multiplexer) {
 	a.checkNotReady()
+
+	a.ensureAuth()
 
 	root.AddRoute(a.route)
 

@@ -34,7 +34,7 @@
 {{ end }}
 
 {{ define "content_root" }}
-    {{ if or .Data.bulk_actions .Data.actions .Data.view_list_form }}
+    {{ if or .Data.bulk_actions .Data.view_list_form }}
         <form action="{{ if .Data.form_action }}{{ .Data.form_action }}{{ else }}{{ model_url .Data.model "index" }}{{ end }}" method="post" data-controller="bulk-actions">
             {{ csrf_field }}
             <div id="content__header">

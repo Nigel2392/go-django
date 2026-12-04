@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/editor"
@@ -91,6 +92,7 @@ func main() {
 			translations.NewAppConfig,
 			auth.NewAppConfig,
 			admin.NewAppConfig,
+			admin2.AdminSite,
 			auditlogs.NewAppConfig,
 			reports.NewAppConfig,
 			migrator.NewAppConfig,

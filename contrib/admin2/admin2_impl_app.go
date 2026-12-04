@@ -155,10 +155,12 @@ func (a *Application) Register(opts ModelConfigOrModel) (model Model, err error)
 
 	if err != nil {
 		return nil, errors.Wrapf(err,
-			"error during onregister in app %q: %T",
+			"error during Register in app %q: %T",
 			a.GetName(), opts,
 		)
 	}
+
+	modelViewEmbedders.Register(model)
 
 	a.models.Set(model.GetName(), model)
 

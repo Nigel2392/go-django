@@ -15,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin2"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/reports"
@@ -124,6 +125,24 @@ func NewAppConfig() django.AppConfig {
 			}}
 		}))
 
+		if contenttypes.DefinitionForObject(&Entry{}) == nil {
+			contenttypes.Register(&contenttypes.ContentTypeDefinition{
+				ContentObject:  &Entry{},
+				GetObject:      func() any { return &Entry{} },
+				GetLabel:       trans.S("Audit Log"),
+				GetPluralLabel: trans.S("Audit Logs"),
+			})
+		}
+
+		err := admin2.AdminSite.Register(&admin2.Application{
+			Name:  "auditlogs",
+			Label: trans.S("Audit Logs"),
+		}, EntryAdmin)
+
+		if err != nil {
+			logger.Warnf("auditlogs: admin2 registration skipped: %v", err)
+		}
+
 		return nil
 	}
 
@@ -215,6 +234,8 @@ func NewAppConfig() django.AppConfig {
 		}
 	}))
 
+	registerAdmin2Hooks()
+
 	RegisterDefinition("auth.login_failed", &loginFailedDefinition{})
 
 	if admin.AdminSite.TemplateConfig != nil {
@@ -245,6 +266,12 @@ func NewAppConfig() django.AppConfig {
 			mux.ANY, "/auditlogs", http.HandlerFunc(auditLogView),
 			"auditlogs",
 		)
+
+		admin2.AdminSite.Route().Handle(
+			mux.ANY, "/auditlogs", http.HandlerFunc(auditLogView),
+			"auditlogs",
+		)
+
 		return nil
 	}
 

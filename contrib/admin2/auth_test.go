@@ -6,6 +6,7 @@ package admin2
 import (
 	"context"
 	stderrors "errors"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
+	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core"
 	"github.com/Nigel2392/go-signals"
@@ -375,4 +377,135 @@ func TestConfigureAuthenticationInvalidTypePanics(t *testing.T) {
 		}
 	}()
 	adm.ConfigureAuthentication(invalidAuthImpl{})
+}
+
+func TestGlobalConfigureAuthenticationInvalidTypePanics(t *testing.T) {
+	resetTestGlobals(t)
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected package ConfigureAuthentication with invalid Authentication type to panic")
+		}
+	}()
+	ConfigureAuthentication(invalidAuthImpl{})
+}
+
+func TestFormAuthenticationAdapterAndGlobalConfigureAuthentication(t *testing.T) {
+	formAuth := newMockFormAuth()
+	var adapter Authentication = FormAuthentication[*mockLoginForm]{
+		LoginForm: func(r *http.Request) *mockLoginForm {
+			return formAuth.FormLogin(r).(*mockLoginForm)
+		},
+		LogoutFn: formAuth.Logout,
+	}
+
+	// Simulate an auth app configuring admin2.ConfigureAuthentication during Init,
+	// AFTER NewAdmin("staff", "/staff", Config{Authenticate: nil}) was called.
+	authInitApp := apps.NewAppConfig("mock_auth_init")
+	authInitApp.Init = func(django.Settings) error {
+		ConfigureAuthentication(adapter)
+		return nil
+	}
+
+	env := newTestEnv(t, "staff", "/staff",
+		withAdminConfig(Config{
+			Dependencies: []string{"messages"},
+			HomeView:     HomeView,
+			SearchView:   SearchView,
+		}),
+		withExtraApps(authInitApp),
+	)
+
+	// Login GET renders admin2 login form
+	env.SetUser(&TestUser{LoggedIn: false})
+	getRec := env.Get("/staff/login/")
+	if getRec.Code != http.StatusOK || !strings.Contains(getRec.Body.String(), "admin2/css/login.css") {
+		t.Fatalf("GET /staff/login/ = (%d, %q)", getRec.Code, getRec.Body.String())
+	}
+
+	// Login POST invokes concrete *mockLoginForm.Login and redirects home
+	postRec := env.PostForm("/staff/login/", url.Values{
+		"username": {"admin"},
+		"password": {"secret"},
+	})
+	if postRec.Code != http.StatusSeeOther || postRec.Header().Get("Location") != "/staff/" {
+		t.Fatalf("POST /staff/login/ = (%d, %q)", postRec.Code, postRec.Header().Get("Location"))
+	}
+	if formAuth.LoginCalls != 1 {
+		t.Fatalf("expected LoginCalls == 1, got %d", formAuth.LoginCalls)
+	}
+
+	// Logout invokes LogoutFn and redirects to login
+	env.SetUser(&TestUser{Username: "admin", LoggedIn: true, IsAdministrator: true})
+	logoutRec := env.PostForm("/staff/logout/", nil)
+	if logoutRec.Code != http.StatusSeeOther || logoutRec.Header().Get("Location") != "/staff/login/" {
+		t.Fatalf("POST /staff/logout/ = (%d, %q)", logoutRec.Code, logoutRec.Header().Get("Location"))
+	}
+	if formAuth.LogoutCalls != 1 {
+		t.Fatalf("expected LogoutCalls == 1, got %d", formAuth.LogoutCalls)
+	}
+}
+
+func TestViewAuthenticationAdapterAndPerAdminOverride(t *testing.T) {
+	var globalLoginCalled, globalLogoutCalled bool
+	authInitApp := apps.NewAppConfig("mock_view_auth_init")
+	authInitApp.Init = func(django.Settings) error {
+		ConfigureAuthentication(ViewAuthentication{
+			LoginHandler: func(w http.ResponseWriter, r *http.Request) {
+				globalLoginCalled = true
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, "global-view-login")
+			},
+			LogoutFn: func(r *http.Request) error {
+				globalLogoutCalled = true
+				return nil
+			},
+		})
+		return nil
+	}
+
+	// Test ViewAuthentication via global ConfigureAuthentication
+	t.Run("Global", func(t *testing.T) {
+		envGlobal := newTestEnv(t, "staff", "/staff",
+			withAdminConfig(Config{
+				Dependencies: []string{"messages"},
+				HomeView:     HomeView,
+			}),
+			withExtraApps(authInitApp),
+		)
+		envGlobal.SetUser(&TestUser{LoggedIn: false})
+		rec := envGlobal.Get("/staff/login/")
+		if rec.Code != http.StatusOK || rec.Body.String() != "global-view-login" || !globalLoginCalled {
+			t.Fatalf("global ViewAuthentication GET /staff/login/ = (%d, %q, called=%v)", rec.Code, rec.Body.String(), globalLoginCalled)
+		}
+		envGlobal.SetUser(&TestUser{Username: "admin", LoggedIn: true, IsAdministrator: true})
+		logoutRec := envGlobal.PostForm("/staff/logout/", nil)
+		if logoutRec.Code != http.StatusSeeOther || !globalLogoutCalled {
+			t.Fatalf("global ViewAuthentication POST /staff/logout/ = (%d, called=%v)", logoutRec.Code, globalLogoutCalled)
+		}
+	})
+
+	// Explicit per-admin Authenticate takes precedence over global ConfigureAuthentication
+	t.Run("PerAdminOverride", func(t *testing.T) {
+		var overrideLoginCalled bool
+		envOverride := newTestEnv(t, "staff2", "/staff2",
+			withAdminConfig(Config{
+				Dependencies: []string{"messages"},
+				HomeView:     HomeView,
+				Authenticate: ViewAuthentication{
+					LoginHandler: func(w http.ResponseWriter, r *http.Request) {
+						overrideLoginCalled = true
+						w.WriteHeader(http.StatusOK)
+						_, _ = io.WriteString(w, "override-view-login")
+					},
+				},
+			}),
+			withExtraApps(authInitApp),
+		)
+		globalLoginCalled = false
+		envOverride.SetUser(&TestUser{LoggedIn: false})
+		recOver := envOverride.Get("/staff2/login/")
+		if recOver.Code != http.StatusOK || recOver.Body.String() != "override-view-login" || !overrideLoginCalled || globalLoginCalled {
+			t.Fatalf("override GET /staff2/login/ = (%d, %q, over=%v, global=%v)", recOver.Code, recOver.Body.String(), overrideLoginCalled, globalLoginCalled)
+		}
+	})
 }

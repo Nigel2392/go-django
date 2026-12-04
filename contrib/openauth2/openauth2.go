@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -141,6 +142,11 @@ func NewAppConfig(cnf Config) django.AppConfig {
 				filesystem.MatchSuffix(".css"),
 			),
 		)
+
+		admin2.ConfigureAuthentication(admin2.ViewAuthentication{
+			LoginHandler: App.AdminLoginHandler,
+			LogoutFn:     Logout,
+		})
 
 		// Register everything required to the admin if it is installed.
 		if django.AppInstalled("admin") {

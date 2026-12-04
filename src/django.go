@@ -38,6 +38,7 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	utils_text "github.com/Nigel2392/go-django/src/utils/text"
+	"github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/hosts"
@@ -946,6 +947,10 @@ func (a *Application) Initialize() error {
 	a.initialized.Store(true)
 
 	if err := core.OnDjangoReady.Send(c, a); err != nil {
+		e, ok := signals.SignalError(err)
+		if ok {
+			return errors.Wrap(goErrs.Join(e.Related...), "Error sending OnDjangoReady signal")
+		}
 		return errors.Wrap(err, "Error sending OnDjangoReady signal")
 	}
 

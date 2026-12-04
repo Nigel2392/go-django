@@ -20,7 +20,9 @@
             this.element.dataset.menuController = "true";
             this.onMenuOpen = (event) => {
                 if (event.detail.action === "open" && event.detail.menu !== this) {
-                    this.close();
+                    if (!this.element.contains(event.detail.menu.element) && !event.detail.menu.element.contains(this.element)) {
+                        this.close();
+                    }
                 }
             };
             document.addEventListener("menu:open", this.onMenuOpen);
