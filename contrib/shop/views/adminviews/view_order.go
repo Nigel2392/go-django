@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/forms"
@@ -18,7 +18,6 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -41,7 +40,7 @@ var ViewOrderList = generic.ListViewConfig[*orders.Order]{
 		"orders:list",
 	},
 	GetEditLink: func(r *http.Request, v *orders.Order) string {
-		return django.Reverse("admin:apps:model:edit", "shop", "orders", v.ID)
+		return admin.AdminSite.Reverse("shop:orders:edit", v.ID)
 	},
 	GetQuerySet: func(r *http.Request) *queries.QuerySet[*orders.Order] {
 		return queries.GetQuerySet(&orders.Order{}).Preload(queries.NoJoins("Payments"))
@@ -77,7 +76,7 @@ var ViewOrderList = generic.ListViewConfig[*orders.Order]{
 
 		var actions = make([]templ.Component, 0)
 		actions = append(actions, generic.AmountHeaderAction(
-			r, amount, "admin:apps:model", nil, "shop", "orders",
+			r, amount, admin.AdminSite.Name()+":shop:orders", nil,
 		))
 
 		return actions
@@ -108,7 +107,7 @@ type orderItemFormset interface {
 
 func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &orders.Order{}, "orders:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -186,7 +185,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/orders/admin/add.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
 			if q := req.URL.Query().Get("next"); q != "" {
@@ -194,7 +193,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 			}
 
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", django.Reverse("admin:apps:model:add", "shop", "orders"))
+			context.Set("PostURL", admin.AdminSite.Reverse("shop:orders:add"))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Change order"),
 			})
@@ -221,7 +220,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 
 			messages.Success(r, "Order changed")
 
-			http.Redirect(w, r, django.Reverse("admin:apps:model", "shop", "orders"), http.StatusSeeOther)
+			http.Redirect(w, r, admin.AdminSite.Reverse("shop:orders"), http.StatusSeeOther)
 		},
 	}
 
@@ -233,7 +232,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 
 func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &orders.Order{}, "orders:edit") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -342,7 +341,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/orders/admin/edit.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
 			if q := req.URL.Query().Get("next"); q != "" {
@@ -350,7 +349,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 			}
 
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", django.Reverse("admin:apps:model:edit", "shop", "orders", orderRow.Object.ID))
+			context.Set("PostURL", admin.AdminSite.Reverse("shop:orders:edit", orderRow.Object.ID))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Change order"),
 			})
@@ -377,7 +376,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 
 			messages.Success(r, "Order changed")
 
-			http.Redirect(w, r, django.Reverse("admin:apps:model", "shop", "orders"), http.StatusSeeOther)
+			http.Redirect(w, r, admin.AdminSite.Reverse("shop:orders"), http.StatusSeeOther)
 		},
 	}
 

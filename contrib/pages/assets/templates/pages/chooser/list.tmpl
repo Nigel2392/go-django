@@ -21,7 +21,7 @@
 
             {{ if and .Data.list.WrappedModel .Data.list.WrappedModel.Model }}
                 <div class="chooser-pages-list__item chooser-pages-list__item--parent">
-                    <a class="chooser-list-link chooser-pages-list__item__parent_link" href="{{ url "admin:apps:model:chooser:list" $data.app_name $data.model_name $data.chooser_key }}?parent={{ .Data.list.Model.PK }}&back=1">
+                    <a class="chooser-list-link chooser-pages-list__item__parent_link" href="{{ $data.urls.choose }}?parent={{ .Data.list.Model.PK }}&back=1">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="icon" viewBox="0 0 16 16">
                             <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"></path>
                         </svg>
@@ -43,7 +43,7 @@
                         </div>
                     </div>
                     {{ if $page.Model.Numchild }}
-                        <a class="chooser-list-link chooser-pages-list__item__children_link" href="{{ url "admin:apps:model:chooser:list" $data.app_name $data.model_name $data.chooser_key }}?parent={{ $page.Model.PK }}">
+                        <a class="chooser-list-link chooser-pages-list__item__children_link" href="{{ $data.urls.choose }}?parent={{ $page.Model.PK }}">
                             <svg xmlns="http://www.w3.org/2000/svg" class="icon" fill="currentColor" viewBox="0 0 16 16">
                                 <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708"></path>
                             </svg>

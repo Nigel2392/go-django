@@ -4,15 +4,14 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
@@ -109,7 +108,7 @@ func viewSettings(w http.ResponseWriter, r *http.Request) {
 
 	form.Defaults = initial
 
-	context := admin.NewContext(r, admin.AdminSite, nil)
+	context := admin.AdminSite.NewContext(r, nil)
 	context.Set("form", form)
 	context.SetPage(admin.PageOptions{
 		Request: r,
@@ -120,14 +119,14 @@ func viewSettings(w http.ResponseWriter, r *http.Request) {
 					Text: trans.S("Change"),
 					Type: components.ClassTypeSecondary,
 				},
-				func() string { return django.Reverse("admin:settings:edit") },
+				func() string { return admin.AdminSite.Reverse("settings:edit") },
 			)),
 		},
 	})
 
 	err = tpl.FRender(
 		w, context,
-		"admin", "settings/detail.tmpl",
+		admin.AdminSite.Name(), "settings/detail.tmpl",
 	)
 	if err != nil {
 		panic(err)
@@ -289,7 +288,7 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 			if !forms.HasErrors(form) {
 				if len(settings) == 0 {
 					messages.Warning(r, "No settings saved.")
-					http.Redirect(w, r, django.Reverse("admin:settings"), http.StatusSeeOther)
+					http.Redirect(w, r, admin.AdminSite.Reverse("settings"), http.StatusSeeOther)
 					return
 				}
 
@@ -306,7 +305,7 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 					)
 
 					messages.Success(r, "Settings saved succesfully.")
-					http.Redirect(w, r, django.Reverse("admin:settings"), http.StatusSeeOther)
+					http.Redirect(w, r, admin.AdminSite.Reverse("settings"), http.StatusSeeOther)
 					return
 				}
 
@@ -315,7 +314,7 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	context := admin.NewContext(r, admin.AdminSite, nil)
+	context := admin.AdminSite.NewContext(r, nil)
 	context.Set("groupedSettings", groups)
 	context.Set("form", form)
 	context.SetPage(admin.PageOptions{
@@ -325,7 +324,7 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 
 	err = tpl.FRender(
 		w, context,
-		"admin", "settings/change.tmpl",
+		admin.AdminSite.Name(), "settings/change.tmpl",
 	)
 	if err != nil {
 		panic(err)

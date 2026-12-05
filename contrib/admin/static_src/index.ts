@@ -31,7 +31,7 @@ const app = new AdminSite({
     },
 });
 
-window.AdminSite = app;
+(window as any).AdminSite = app;
 
 window.getCookie = function(name: string): string | null {
     let cookieValue = null;

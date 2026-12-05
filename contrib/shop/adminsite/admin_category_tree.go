@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin2"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/treenode"
@@ -25,14 +25,14 @@ import (
 )
 
 var (
-	_ admin2.Model                                 = (*CategoryTreeModel)(nil)
-	_ admin2.ListableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
-	_ admin2.CreateableModel                       = (*CategoryTreeModel)(nil)
+	_ admin.Model                                 = (*CategoryTreeModel)(nil)
+	_ admin.ListableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
+	_ admin.CreateableModel                       = (*CategoryTreeModel)(nil)
 	_ treenode.AddChildModel                       = (*CategoryTreeModel)(nil)
-	_ admin2.DeleteableModel[*categories.Category] = (*CategoryTreeModel)(nil)
-	_ admin2.BulkDeleteableModel                   = (*CategoryTreeModel)(nil)
+	_ admin.DeleteableModel[*categories.Category] = (*CategoryTreeModel)(nil)
+	_ admin.BulkDeleteableModel                   = (*CategoryTreeModel)(nil)
 
-	_ admin2.CreateView  = categoryAddChildView{}
+	_ admin.CreateView  = categoryAddChildView{}
 	_ views.SetupView    = categoryAddChildView{}
 	_ views.BindableView = categoryAddChildView{}
 	_ views.MethodsView  = categoryAddChildView{}
@@ -44,21 +44,21 @@ var categoryFormPanels = []panels.Panel{
 	panels.FieldPanel("Slug"),
 }
 
-// CategoryTreeAdmin configures the admin2 tree model admin for shop categories.
+// CategoryTreeAdmin configures the admin tree model admin for shop categories.
 var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
 	Model:       &categories.Category{},
 	Label:       trans.S("Category"),
 	PluralLabel: trans.S("Categories"),
-	Menu: admin2.ModelMenuOptions{
+	Menu: admin.ModelMenuOptions{
 		Label: trans.S("Categories"),
 		Order: 100,
 	},
 	List: treenode.TreeNodeListOptions[*categories.Category]{
-		FieldsView: admin2.FieldsView{
+		FieldsView: admin.FieldsView{
 			Fields: []string{"Name", "Slug", "Children"},
 		},
 	},
-	BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*categories.Category]) (admin2.Model, error) {
+	BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*categories.Category]) (admin.Model, error) {
 		return &CategoryTreeModel{TreeNodeModel: base}, nil
 	},
 }
@@ -69,10 +69,10 @@ type CategoryTreeModel struct {
 	*treenode.TreeNodeModel[*categories.Category]
 }
 
-func (m *CategoryTreeModel) CreateView(adminSite *admin2.Admin, model admin2.Model) admin2.CreateView {
-	return admin2.AdminCreateView[*categories.Category]{
+func (m *CategoryTreeModel) CreateView(adminSite *admin.Admin, model admin.Model) admin.CreateView {
+	return admin.AdminCreateView[*categories.Category]{
 		Admin:  adminSite,
-		Model:  model.(admin2.CreateableModel),
+		Model:  model.(admin.CreateableModel),
 		Fields: []string{"Name", "Slug"},
 		Panels: categoryFormPanels,
 		SaveInstance: func(ctx context.Context, instance *categories.Category) error {
@@ -81,8 +81,8 @@ func (m *CategoryTreeModel) CreateView(adminSite *admin2.Admin, model admin2.Mod
 				AddRoot(instance)
 		},
 		ChangeContext: func(r *http.Request, _ *categories.Category, c ctx.Context) (ctx.Context, error) {
-			if ps, ok := c.(interface{ SetPage(admin2.PageOptions) }); ok {
-				ps.SetPage(admin2.PageOptions{
+			if ps, ok := c.(interface{ SetPage(admin.PageOptions) }); ok {
+				ps.SetPage(admin.PageOptions{
 					TitleFn: trans.S("Add Root %s", model.GetLabel(r.Context())),
 				})
 			}
@@ -91,25 +91,25 @@ func (m *CategoryTreeModel) CreateView(adminSite *admin2.Admin, model admin2.Mod
 	}
 }
 
-func (m *CategoryTreeModel) AddChildView(adminSite *admin2.Admin, model admin2.Model) admin2.CreateView {
+func (m *CategoryTreeModel) AddChildView(adminSite *admin.Admin, model admin.Model) admin.CreateView {
 	return categoryAddChildView{
 		Admin: adminSite,
-		Model: model.(admin2.CreateableModel),
+		Model: model.(admin.CreateableModel),
 	}
 }
 
-func (m *CategoryTreeModel) DeleteView(adminSite *admin2.Admin, model admin2.Model) admin2.DeleteView {
-	return admin2.AdminDeleteView[*categories.Category]{
+func (m *CategoryTreeModel) DeleteView(adminSite *admin.Admin, model admin.Model) admin.DeleteView {
+	return admin.AdminDeleteView[*categories.Category]{
 		Admin:           adminSite,
-		Model:           model.(admin2.DeleteableModel[*categories.Category]),
+		Model:           model.(admin.DeleteableModel[*categories.Category]),
 		DeleteInstances: deleteCategories,
 	}
 }
 
-func (m *CategoryTreeModel) BulkDeleteView(adminSite *admin2.Admin, model admin2.Model) admin2.BulkDeleteView {
-	return admin2.AdminBulkDeleteView[*categories.Category]{
+func (m *CategoryTreeModel) BulkDeleteView(adminSite *admin.Admin, model admin.Model) admin.BulkDeleteView {
+	return admin.AdminBulkDeleteView[*categories.Category]{
 		Admin:           adminSite,
-		Model:           model.(admin2.BulkDeleteableModel),
+		Model:           model.(admin.BulkDeleteableModel),
 		DeleteInstances: deleteCategories,
 	}
 }
@@ -127,7 +127,7 @@ func deleteCategories(ctx context.Context, instances []*categories.Category) err
 type categoryParentContextKey struct{}
 
 type categoryAddChildView struct {
-	admin2.BaseAdminView[admin2.CreateableModel]
+	admin.BaseAdminView[admin.CreateableModel]
 }
 
 func (v categoryAddChildView) ServeXXX(http.ResponseWriter, *http.Request) {}
@@ -167,7 +167,7 @@ func (v categoryAddChildView) resolveParent(r *http.Request) (*categories.Catego
 func (v categoryAddChildView) Setup(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request) {
 	adminSite := v.Admin
 	if adminSite == nil {
-		adminSite = admin2.AdminFromContext(r.Context())
+		adminSite = admin.AdminFromContext(r.Context())
 	}
 	if adminSite == nil || v.Model == nil {
 		except.Fail(http.StatusInternalServerError, "Add child view is missing Admin or Model")
@@ -195,7 +195,7 @@ func (v categoryAddChildView) Setup(w http.ResponseWriter, r *http.Request) (htt
 func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (views.View, error) {
 	adminSite := v.Admin
 	if adminSite == nil {
-		adminSite = admin2.AdminFromContext(r.Context())
+		adminSite = admin.AdminFromContext(r.Context())
 	}
 	if adminSite == nil || v.Model == nil {
 		return nil, except.RaiseInternalServerError("Add child view is missing Admin or Model")
@@ -210,7 +210,7 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 		}
 	}
 
-	return admin2.AdminCreateView[*categories.Category]{
+	return admin.AdminCreateView[*categories.Category]{
 		Admin:       adminSite,
 		Model:       v.Model,
 		Permissions: v.Permissions,
@@ -226,12 +226,12 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 					c.Set("BackURL", childrenURL)
 				}
 			}
-			if ps, ok := c.(interface{ SetPage(admin2.PageOptions) }); ok {
+			if ps, ok := c.(interface{ SetPage(admin.PageOptions) }); ok {
 				breadcrumbs, err := categoryBreadcrumbs(req, adminSite, v.Model, parent, true)
 				if err != nil {
 					return nil, err
 				}
-				ps.SetPage(admin2.PageOptions{
+				ps.SetPage(admin.PageOptions{
 					TitleFn:     trans.S("Add Child %s to %q", v.Model.GetLabel(req.Context()), parent.Name),
 					BreadCrumbs: breadcrumbs,
 				})
@@ -259,13 +259,13 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 	}, nil
 }
 
-func categoryBreadcrumbs(r *http.Request, adminSite *admin2.Admin, model admin2.Model, parent *categories.Category, urlForLast bool) ([]admin2.BreadCrumb, error) {
-	breadcrumbs := make([]admin2.BreadCrumb, 0, parent.Depth+2)
+func categoryBreadcrumbs(r *http.Request, adminSite *admin.Admin, model admin.Model, parent *categories.Category, urlForLast bool) ([]admin.BreadCrumb, error) {
+	breadcrumbs := make([]admin.BreadCrumb, 0, parent.Depth+2)
 
-	rootCrumb := admin2.BreadCrumb{
+	rootCrumb := admin.BreadCrumb{
 		Title: trans.T(r.Context(), "Root %s", model.GetPluralLabel(r.Context())),
 	}
-	if rootURL, impl, err := adminSite.ModelURL(model, admin2.URL_INDEX); err == nil && impl {
+	if rootURL, impl, err := adminSite.ModelURL(model, admin.URL_INDEX); err == nil && impl {
 		rootCrumb.URL = rootURL
 	}
 	breadcrumbs = append(breadcrumbs, rootCrumb)
@@ -293,14 +293,14 @@ func categoryBreadcrumbs(r *http.Request, adminSite *admin2.Admin, model admin2.
 			if err != nil || !impl {
 				ancURL = ""
 			}
-			breadcrumbs = append(breadcrumbs, admin2.BreadCrumb{
+			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: attrs.ToString(anc),
 				URL:   ancURL,
 			})
 		}
 	}
 
-	last := admin2.BreadCrumb{
+	last := admin.BreadCrumb{
 		Title: attrs.ToString(parent),
 	}
 	if urlForLast && parent.ID != 0 {

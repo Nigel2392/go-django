@@ -46,3 +46,5 @@ class Workflow implements GenericWorkflow {
         }
     }
 }
+
+export {};

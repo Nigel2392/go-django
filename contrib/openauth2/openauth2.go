@@ -7,11 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
@@ -190,42 +189,35 @@ func NewAppConfig(cnf Config) django.AppConfig {
 			),
 		)
 
-		admin2.ConfigureAuthentication(admin2.ViewAuthentication{
+		admin.ConfigureAuthentication(admin.ViewAuthentication{
 			LoginHandler: App.AdminLoginHandler,
 			LogoutFn:     Logout,
 		})
 
 		// Register everything required to the admin if it is installed.
-		if django.AppInstalled("admin") {
-			admin.ConfigureAuth(admin.AuthConfig{
-				GetLoginHandler: App.AdminLoginHandler,
-				Logout:          Logout,
-			})
-
-			tpl.Add(tpl.Config{
-				AppName: "openauth2",
-				FS: filesystem.NewMultiFS(
-					filesystem.Sub(
+		if django.AppInstalled(admin.AdminSite.Name()) {
+			adminTpl := admin.AdminSite.Templates()
+			tpl.Add(*tpl.MergeConfig(
+				&tpl.Config{
+					AppName: "openauth2",
+					FS: filesystem.Sub(
 						assets, "assets/templates",
 					),
-					admin.AdminSite.TemplateConfig.FS,
-				),
-				Matches: filesystem.MatchOr(
-					filesystem.MatchAnd(
+					Matches: filesystem.MatchAnd(
 						filesystem.MatchPrefix("oauth2"),
 						filesystem.MatchSuffix(".tmpl"),
 					),
-					admin.AdminSite.TemplateConfig.Matches,
-				),
-				Bases: admin.AdminSite.TemplateConfig.Bases,
-				Funcs: admin.AdminSite.TemplateConfig.Funcs,
-			})
+				},
+				adminTpl,
+			))
 
-			admin.RegisterAdminAppPageComponent("openauth2", newProviderComponent(App))
+			admin.HOOK_TPL_APP_COMPONENTS.RegisterVariableHook(
+				[]string{"openauth2"}, 0, newProviderComponent(App),
+			)
 
-			admin.RegisterApp(
-				"openauth2",
-				admin.AppOptions{
+			admin.AdminSite.Register(
+				&admin.AppOptions{
+					Name:                "openauth2",
 					RegisterToAdminMenu: true,
 					EnableIndexView:     true,
 					AppLabel:            trans.S("Authentication and Authorization"),
@@ -243,7 +235,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 </svg>`
 					},
 				},
-				admin.ModelOptions{
+				admin.LegacyModelOptions[attrs.Definer]{
 					RegisterToAdminMenu: true,
 					Name:                "users",
 					Model:               &User{},
@@ -253,10 +245,10 @@ func NewAppConfig(cnf Config) django.AppConfig {
 					URLBuilders: []any{
 						ChooseUser,
 					},
-					AddView: admin.FormViewOptions{
+					AddView: admin.FormViewOptions[attrs.Definer]{
 						ViewOptions: admin.ViewOptions{},
 					},
-					EditView: admin.FormViewOptions{
+					EditView: admin.FormViewOptions[attrs.Definer]{
 						Panels: []panels.Panel{
 							panels.TabbedPanel(
 								panels.PanelTab(
@@ -315,7 +307,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 						},
 						ViewOptions: admin.ViewOptions{},
 					},
-					ListView: admin.ListViewOptions{
+					ListView: admin.ListViewOptions[attrs.Definer]{
 						PerPage: 20,
 						Search: &searches.SearchOptions{
 							ListFields: []string{
@@ -399,7 +391,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 								list.EditableColumnConfig{
 									FieldName: "IsActive",
 									HasPermission: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
-										return permissions.HasObjectPermission(r, row, "admin:edit")
+										return permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name()))
 									},
 								},
 							),
@@ -408,7 +400,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 								list.EditableColumnConfig{
 									FieldName: "IsAdministrator",
 									HasPermission: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
-										return permissions.HasObjectPermission(r, row, "admin:edit")
+										return permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name()))
 									},
 								},
 							),
@@ -426,27 +418,23 @@ func NewAppConfig(cnf Config) django.AppConfig {
 									"UniqueIdentifier",
 								),
 								func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
-									return django.Reverse(
-										"admin:apps:model:edit",
-										"openauth2", "users",
+									return admin.AdminSite.Reverse(
+										"openauth2:users:edit",
 										row.(*User).ID,
 									)
 								},
 							),
 						},
 					},
-					//	DeleteView: admin.DeleteViewOptions{
-					//
-					//	},
 				},
-				admin.ModelOptions{
+				admin.LegacyModelOptions[*users.Group]{
 					MenuLabel:           trans.S("Groups"),
 					Name:                "groups",
 					Model:               &users.Group{},
 					RegisterToAdminMenu: true,
 					MenuOrder:           2,
 				},
-				admin.ModelOptions{
+				admin.LegacyModelOptions[*users.Permission]{
 					MenuLabel:           trans.S("Permissions"),
 					Name:                "permissions",
 					Model:               &users.Permission{},

@@ -8,7 +8,8 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	django "github.com/Nigel2392/go-django/src"
@@ -103,16 +104,16 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 			),
 		})
 
-		admin.RegisterApp(
-			"blog",
-			admin.AppOptions{
+		admin.AdminSite.Register(
+			&admin.AppOptions{
+				Name:                "blog",
 				RegisterToAdminMenu: false,
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*BlogImage]{
 				Name:  "blog_image",
 				Model: &BlogImage{},
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*BlogPage]{
 				Name:  "blog_page",
 				Model: &BlogPage{},
 			},
@@ -124,7 +125,7 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 	appconfig.Ready = func() error {
 
 		pages.Register(&pages.PageDefinition{
-			Prefetch: admin.Prefetch{
+			Prefetch: searches.Prefetch{
 				SelectRelated:   []string{"User", "Thumbnail", "Document"},
 				PrefetchRelated: []any{"BlogImageSet"},
 			},

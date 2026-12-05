@@ -49,7 +49,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/memory"
-	"github.com/Nigel2392/go-django/src/forms"
 	gosignals "github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/shopspring/decimal"
@@ -204,11 +203,11 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 	mediafiles.RegisterBackend("memory", memory.NewBackend(5))
 	mediafiles.SetDefault("memory")
 
-	admin.ConfigureAuth(admin.AuthConfig{
-		GetLoginForm: func(r *http.Request, formOpts ...func(forms.Form)) admin.LoginForm {
-			return auth.UserLoginForm(r, formOpts...)
+	admin.ConfigureAuthentication(admin.FormAuthentication[*auth.BaseUserForm]{
+		LoginForm: func(r *http.Request) *auth.BaseUserForm {
+			return auth.UserLoginForm(r)
 		},
-		Logout: auth.Logout,
+		LogoutFn: auth.Logout,
 	})
 
 	contenttypes.Register(&contenttypes.ContentTypeDefinition{
@@ -343,7 +342,7 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 		Apps: []djester.AppInitFuncOrAppConfig{
 			session.NewAppConfig,
 			messages.NewAppConfig,
-			admin.NewAppConfig,
+			func() django.AppConfig { return admin.AdminSite },
 			settings.NewAppConfig,
 			setupApp,
 			reports.NewAppConfig,

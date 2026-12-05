@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -28,6 +28,7 @@ const (
 )
 
 var pageAdminAppOptions = admin.AppOptions{
+	Name:           AdminPagesAppName,
 	AppLabel:       trans.S("Pages"),
 	AppDescription: trans.S("Manage pages in a hierarchical structure."),
 	MediaFn: func() media.Media {
@@ -42,7 +43,7 @@ var pageAdminAppOptions = admin.AppOptions{
 	},
 }
 
-var pageAdminModelOptions = admin.ModelOptions{
+var pageAdminModelOptions = admin.LegacyModelOptions[attrs.Definer]{
 	Name:           AdminPagesModelPath,
 	Model:          &PageNode{},
 	DisallowList:   true,
@@ -63,7 +64,7 @@ var pageAdminModelOptions = admin.ModelOptions{
 		"CreatedAt":   trans.S("Created At"),
 		"UpdatedAt":   trans.S("Updated At"),
 	},
-	ListView: admin.ListViewOptions{
+	ListView: admin.ListViewOptions[attrs.Definer]{
 		ViewOptions: admin.ViewOptions{
 			Fields: []string{
 				"Title",
@@ -79,7 +80,7 @@ var pageAdminModelOptions = admin.ModelOptions{
 				return permissions.HasPermission(req, "pages:list")
 			},
 			GetEditLink: func(req *http.Request, id any) string {
-				return django.Reverse("admin:pages:edit", id)
+				return admin.AdminSite.Reverse("pages:edit", id)
 			},
 			ListFields: []string{
 				"Title",
@@ -100,8 +101,8 @@ var pageAdminModelOptions = admin.ModelOptions{
 				func(r *http.Request, _ attrs.Definitions, row attrs.Definer, children int64) any {
 					var node = row.(*PageNode)
 					if node.Numchild > 0 {
-						var url = django.Reverse(
-							"admin:pages:list",
+						var url = admin.AdminSite.Reverse(
+							"pages:list",
 							node.PK,
 						)
 
@@ -122,9 +123,8 @@ var pageAdminModelOptions = admin.ModelOptions{
 			//		func(r *http.Request, _ attrs.Definitions, row attrs.Definer, children int64) any {
 			//			var node = row.(*PageNode)
 			//			if node.Numchild > 0 {
-			//				var chooserURL = django.Reverse(
-			//					"admin:apps:model:chooser:list",
-			//					AdminPagesAppName, AdminPagesModelPath, chooser.DEFAULT_KEY,
+			//				var chooserURL = admin.AdminSite.Reverse(
+			//					"pages:api:choosers:all:chooser:list",
 			//				)
 			//
 			//				var q = make(url.Values)
@@ -205,42 +205,42 @@ var pageAdminModelOptions = admin.ModelOptions{
 		},
 		PerPage: 16,
 	},
-	AddView: admin.FormViewOptions{
+	AddView: admin.FormViewOptions[attrs.Definer]{
 		SaveInstance: saveInstanceFunc,
 		Panels: []panels.Panel{
 			panels.TitlePanel(
-				admin.FieldPanel("Title"),
+				panels.FieldPanel("Title"),
 			),
 			panels.RowPanel(
-				admin.FieldPanel("Path"),
-				admin.FieldPanel("Depth"),
+				panels.FieldPanel("Path"),
+				panels.FieldPanel("Depth"),
 			),
-			admin.FieldPanel("PageID"),
-			admin.FieldPanel("Numchild"),
-			admin.FieldPanel("UrlPath"),
-			admin.FieldPanel("Slug"),
-			admin.FieldPanel("StatusFlags"),
+			panels.FieldPanel("PageID"),
+			panels.FieldPanel("Numchild"),
+			panels.FieldPanel("UrlPath"),
+			panels.FieldPanel("Slug"),
+			panels.FieldPanel("StatusFlags"),
 		},
 		// Change form interaction
 	},
-	EditView: admin.FormViewOptions{
+	EditView: admin.FormViewOptions[attrs.Definer]{
 		SaveInstance: saveInstanceFunc,
 		// Change form interaction
 		Panels: []panels.Panel{
 			panels.TitlePanel(
-				admin.FieldPanel("Title"),
+				panels.FieldPanel("Title"),
 			),
 			panels.RowPanel(
-				admin.FieldPanel("Path"),
-				admin.FieldPanel("Depth"),
+				panels.FieldPanel("Path"),
+				panels.FieldPanel("Depth"),
 			),
-			admin.FieldPanel("PageID"),
-			admin.FieldPanel("Numchild"),
-			admin.FieldPanel("UrlPath"),
-			admin.FieldPanel("Slug"),
-			admin.FieldPanel("StatusFlags"),
-			admin.FieldPanel("CreatedAt"),
-			admin.FieldPanel("UpdatedAt"),
+			panels.FieldPanel("PageID"),
+			panels.FieldPanel("Numchild"),
+			panels.FieldPanel("UrlPath"),
+			panels.FieldPanel("Slug"),
+			panels.FieldPanel("StatusFlags"),
+			panels.FieldPanel("CreatedAt"),
+			panels.FieldPanel("UpdatedAt"),
 		},
 	},
 }

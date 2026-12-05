@@ -18,14 +18,14 @@ var (
 
 type providerComponent struct {
 	Request   *http.Request
-	AdminSite *admin.AdminApplication
-	App       *admin.AppDefinition
+	AdminSite *admin.Admin
+	App       admin.App
 	Config    *OpenAuth2AppConfig
 	Configs   []*boundProviderInfo
 }
 
-func newProviderComponent(config *OpenAuth2AppConfig) func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition) admin.AdminPageComponent {
-	return func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition) admin.AdminPageComponent {
+func newProviderComponent(config *OpenAuth2AppConfig) admin.HookTemplateAppComponents {
+	return func(adminSite *admin.Admin, r *http.Request, app admin.App) admin.AdminPageComponent {
 		var authConfigs = config.Providers()
 		var configs = make([]*boundProviderInfo, 0, len(authConfigs))
 		for _, cnf := range authConfigs {

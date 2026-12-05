@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"path/filepath"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -24,7 +24,6 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/fields/filefield"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
-	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 )
 
@@ -45,9 +44,9 @@ var _ = contenttypes.Register(&contenttypes.ContentTypeDefinition{
 	ContentObject: &Document{},
 })
 
-func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
-	var initAdminForm = func(updating bool) func(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
-		return func(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
+func AdminDocumentModelOptions(app *AppConfig) admin.LegacyModelOptions[*Document] {
+	var initAdminForm = func(updating bool) func(instance *Document, form modelforms.ModelForm[*Document]) {
+		return func(instance *Document, form modelforms.ModelForm[*Document]) {
 			var fileField = &filefield.FileStorageField{
 				BaseField: fields.NewField(
 					fields.Label(trans.S("Document File")),
@@ -135,7 +134,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 		}
 	}
 
-	return admin.ModelOptions{
+	return admin.LegacyModelOptions[*Document]{
 		RegisterToAdminMenu: true,
 		Model:               &Document{},
 		Name:                "document",
@@ -146,7 +145,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
   <path d="M1 3.5A1.5 1.5 0 0 1 2.5 2h2.764c.958 0 1.76.56 2.311 1.184C7.985 3.648 8.48 4 9 4h4.5A1.5 1.5 0 0 1 15 5.5v.64c.57.265.94.876.856 1.546l-.64 5.124A2.5 2.5 0 0 1 12.733 15H3.266a2.5 2.5 0 0 1-2.481-2.19l-.64-5.124A1.5 1.5 0 0 1 1 6.14zM2 6h12v-.5a.5.5 0 0 0-.5-.5H9c-.964 0-1.71-.629-2.174-1.154C6.374 3.334 5.82 3 5.264 3H2.5a.5.5 0 0 0-.5.5zm-.367 1a.5.5 0 0 0-.496.562l.64 5.124A1.5 1.5 0 0 0 3.266 14h9.468a1.5 1.5 0 0 0 1.489-1.314l.64-5.124A.5.5 0 0 0 14.367 7z"/>
 </svg>`
 		},
-		AddView: admin.FormViewOptions{
+		AddView: admin.FormViewOptions[*Document]{
 			FormInit: initAdminForm(false),
 			Panels: []panels.Panel{
 				panels.FieldPanel("Title"),
@@ -155,7 +154,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 				panels.FieldPanel("DocumentFile"),
 			},
 		},
-		EditView: admin.FormViewOptions{
+		EditView: admin.FormViewOptions[*Document]{
 			FormInit: initAdminForm(true),
 			Panels: []panels.Panel{
 				panels.FieldPanel("ID"),
@@ -171,37 +170,24 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 				)),
 			},
 		},
-		DeleteView: admin.DeleteViewOptions{
-			GetHandler: func(adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition, instances []attrs.Definer) views.View {
-				return &admin.AdminDeleteView{
-					BaseView: views.BaseView{
-						BaseTemplateKey: "admin",
-						TemplateName:    "documents/documents_delete.tmpl",
-						AllowedMethods:  []string{"GET", "POST"},
-					},
-					Permissions: []string{"admin:delete"},
-					AdminSite:   adminSite,
-					App:         app,
-					Model:       model,
-					Instances:   instances,
-				}
-			},
+		DeleteView: admin.DeleteViewOptions[*Document]{
+			TemplateName: "documents/documents_delete.tmpl",
 		},
-		ListView: admin.ListViewOptions{
+		ListView: admin.ListViewOptions[*Document]{
 			PerPage: 25,
 			ViewOptions: admin.ViewOptions{
 				Fields: []string{
 					"Title", "Path", "Size", "CreatedAt", "FileHash",
 				},
 			},
-			BulkActions: []admin.BulkAction{
-				admin.BulkActionDelete,
+			BulkActions: []admin.BulkAction[*Document]{
+				admin.BulkActionDelete[*Document](),
 			},
-			GetQuerySet: func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
-				return queries.GetQuerySet[attrs.Definer](&Document{}).OrderBy("-CreatedAt")
+			GetQuerySet: func(r *http.Request, adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Document]) *queries.QuerySet[*Document] {
+				return queries.GetQuerySet(&Document{}).OrderBy("-CreatedAt")
 			},
-			Columns: map[string]list.ListColumn[attrs.Definer]{
-				"Path": list.EditableColumn[attrs.Definer](
+			Columns: map[string]list.ListColumn[*Document]{
+				"Path": list.EditableColumn[*Document](
 					trans.S("Path"),
 					list.EditableColumnConfig{
 						FieldName: "Path",
@@ -210,18 +196,18 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 				"FileName": list.ProcessableFieldColumn(
 					trans.S("File Name"),
 					"Path",
-					func(r *http.Request, defs attrs.Definitions, row attrs.Definer, path string) interface{} {
+					func(r *http.Request, defs attrs.Definitions, row *Document, path string) interface{} {
 						return filepath.Base(path)
 					},
 				),
-				"CreatedAt": columns.TimeSinceColumn[attrs.Definer](
+				"CreatedAt": columns.TimeSinceColumn[*Document](
 					trans.S("Created"),
 					"CreatedAt",
 				),
 				"Size": list.ProcessableFieldColumn(
 					trans.S("Size"),
 					"FileSize",
-					func(r *http.Request, defs attrs.Definitions, row attrs.Definer, size int64) interface{} {
+					func(r *http.Request, defs attrs.Definitions, row *Document, size int64) interface{} {
 						switch {
 						case size == 0:
 							return trans.T(r.Context(), "Unknown")
@@ -237,11 +223,11 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 					},
 				),
 			},
-			Filters: []filters.FilterSpec[attrs.Definer]{
-				&filters.BaseFilterSpec[*queries.QuerySet[attrs.Definer]]{
+			Filters: []filters.FilterSpec[*Document]{
+				&filters.BaseFilterSpec[*queries.QuerySet[*Document]]{
 					SpecName:  "search",
 					FormField: fields.CharField(fields.HelpText(trans.S("Search by title or URL path"))),
-					Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[attrs.Definer]) (*queries.QuerySet[attrs.Definer], error) {
+					Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Document]) (*queries.QuerySet[*Document], error) {
 						if fields.IsZero(value) {
 							return object, nil
 						}
@@ -252,7 +238,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 						)), nil
 					},
 				},
-				&filters.BaseFilterSpec[*queries.QuerySet[attrs.Definer]]{
+				&filters.BaseFilterSpec[*queries.QuerySet[*Document]]{
 					SpecName: "date_range",
 					FormField: fields.NewMultiField([]fields.Field{
 						fields.DateField(
@@ -268,7 +254,7 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 					},
 						fields.Label(trans.S("Date Range")),
 					),
-					Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[attrs.Definer]) (*queries.QuerySet[attrs.Definer], error) {
+					Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Document]) (*queries.QuerySet[*Document], error) {
 						if fields.IsZero(value) {
 							return object, nil
 						}

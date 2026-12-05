@@ -33,7 +33,7 @@
         {{ end }}
 
         {{ range $field := .Data.form.Fields }}
-            {{ include $field "panels.shared/forms/form_panel.tmpl" }}
+            {{ include $field "admin/shared/forms/form_panel.tmpl" }}
         {{ end }}
         
         <div class="buttons">
@@ -43,7 +43,7 @@
             {{ if $BackURL }}
                 <a class="button warning" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
-                <a class="button warning" href="{{ url "admin:pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
+                <a class="button warning" href="{{ admin_url "pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
             {{ end }}
         </div>
     </form>

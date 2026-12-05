@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 )
 
@@ -36,7 +36,7 @@ type PageDefinition struct {
 	OnReferenceBeforeDelete func(ctx context.Context, ref *PageNode, id int64) error
 
 	// Prefetches to use when calling Specific on a page.
-	Prefetch admin.Prefetch
+	Prefetch searches.Prefetch
 
 	// Maximum number of pages allowed for this model
 	// MaxNum          int

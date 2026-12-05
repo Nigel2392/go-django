@@ -15,7 +15,7 @@
 
 {{ define "content" }}
 
-    <form method="post" action="{{ url "admin:settings:edit" }}" class="admin-form settings-change-form" enctype="multipart/form-data" data-controller="form">
+    <form method="post" action="{{ admin_url "settings:edit" }}" class="admin-form settings-change-form" enctype="multipart/form-data" data-controller="form">
         
         <div class="alert warning">
             <div class="alert-title">
@@ -31,7 +31,7 @@
 
         <div class="form-buttons">
             <input class="button secondary" type="submit" value="{{ T "Save Changes" }}">
-            <a class="button warning" href="{{ url "admin:settings" }}">{{ T "Cancel" }}</a>
+            <a class="button warning" href="{{ admin_url "settings" }}">{{ T "Cancel" }}</a>
         </div>
     </form>
 

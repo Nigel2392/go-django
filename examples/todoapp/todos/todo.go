@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -81,11 +81,11 @@ func NewAppConfig() django.AppConfig {
 		})
 
 		// Register the app to the admin interface
-		var _ = admin.RegisterApp(
-			"todos",
+		var _ = admin.AdminSite.Register(
 
 			// Register the Todo app to the admin interface
-			admin.AppOptions{
+			&admin.AppOptions{
+				Name:                "todos",
 				RegisterToAdminMenu: true,
 				AppLabel:            trans.S("Todo App"),
 				AppDescription:      trans.S("Manage the todos for your todo app."),
@@ -93,7 +93,7 @@ func NewAppConfig() django.AppConfig {
 			},
 
 			// Register the Todo model to the admin interface
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*Todo]{
 				Model:               &Todo{},
 				RegisterToAdminMenu: true,
 
@@ -107,7 +107,7 @@ func NewAppConfig() django.AppConfig {
 
 				// Custom fields for the admin interface
 				// when creating a new todo
-				AddView: admin.FormViewOptions{
+				AddView: admin.FormViewOptions[*Todo]{
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID"},
 					},
@@ -122,7 +122,7 @@ func NewAppConfig() django.AppConfig {
 
 				// Custom fields for the admin interface
 				// when editing an existing todo
-				EditView: admin.FormViewOptions{
+				EditView: admin.FormViewOptions[*Todo]{
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID"},
 					},
@@ -137,7 +137,7 @@ func NewAppConfig() django.AppConfig {
 
 				// Custom fields for the admin interface
 				// when listing todos
-				ListView: admin.ListViewOptions{
+				ListView: admin.ListViewOptions[*Todo]{
 
 					// These fields will be displayed in the list view
 					ViewOptions: admin.ViewOptions{
@@ -152,10 +152,10 @@ func NewAppConfig() django.AppConfig {
 					// Define custom columns for the list view
 					//
 					// The "Title" column will be a link to the edit view of the todo
-					Columns: map[string]list.ListColumn[attrs.Definer]{
+					Columns: map[string]list.ListColumn[*Todo]{
 						"Title": list.LinkColumn(
 							trans.S("Title"),
-							"Title", func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
+							"Title", func(r *http.Request, defs attrs.Definitions, row *Todo) string {
 								return django.Reverse("admin:apps:model:edit", "todos", "Todo", defs.Get("ID"))
 							},
 						),

@@ -16,7 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -43,17 +43,17 @@ func TestTreeNodeRootListViewEmptyAndHeader(t *testing.T) {
 			user,
 			perms,
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("Sections"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					return &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}, nil
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeSection]{
-					BulkActions: []admin2.BulkAction[*AdminTreeSection]{&testTreeDeactivateAction{}},
+					BulkActions: []admin.BulkAction[*AdminTreeSection]{&testTreeDeactivateAction{}},
 				},
 			},
 		)
@@ -93,7 +93,7 @@ func TestTreeNodeRootListViewEmptyAndHeader(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
@@ -117,17 +117,17 @@ func TestTreeNodeRootListViewColumnsAndChildrenColumn(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("Sections"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					return &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}, nil
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeSection]{
-					FieldsView: admin2.FieldsView{
+					FieldsView: admin.FieldsView{
 						Exclude: []string{"ID"},
 						Labels: map[string]func(context.Context) string{
 							"Title": trans.S("Section Name"),
@@ -207,12 +207,12 @@ func TestTreeNodeRootListViewColumnsAndChildrenColumn(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeSection]{
-					FieldsView: admin2.FieldsView{
+					FieldsView: admin.FieldsView{
 						Fields: []string{"Title", "Children", "Path", "Depth"},
 					},
 				},
@@ -247,12 +247,12 @@ func TestTreeNodeRootListViewColumnsAndChildrenColumn(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeSection]{
-					FieldsView: admin2.FieldsView{
+					FieldsView: admin.FieldsView{
 						Fields: []string{"Title", "Children"},
 					},
 					Columns: map[string]list.ListColumn[*AdminTreeSection]{
@@ -300,7 +300,7 @@ func TestTreeNodeRootListViewSortingPaginationFiltersExportAndHooks(t *testing.T
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		perms,
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),
@@ -407,22 +407,22 @@ func TestTreeNodeRootListViewGetQuerySetGetListAndPrefetch(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		[]attrs.Definer{&AdminTreeAuthor{}, &AdminTreeDoc{}},
-		[]admin2.ModelConfigOrModel{
+		[]admin.ModelConfigOrModel{
 			treenode.TreeNodeModelOptions[*AdminTreeDoc]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeDoc]{
+				ModelOptions: admin.ModelOptions[*AdminTreeDoc]{
 					Model:        &AdminTreeDoc{},
 					NameOverride: "doc",
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeDoc]{
 					Prefetch: searches.Prefetch{SelectRelated: []string{"Author"}},
-					GetQuerySet: func(_ *http.Request, _ *admin2.Admin, _ admin2.Model, parent *AdminTreeDoc) *queries.QuerySet[*AdminTreeDoc] {
+					GetQuerySet: func(_ *http.Request, _ *admin.Admin, _ admin.Model, parent *AdminTreeDoc) *queries.QuerySet[*AdminTreeDoc] {
 						getQSCalled = true
 						if parent != nil {
 							return treenode.NewTreeQuerySet(&AdminTreeDoc{}).ChildrenOf(parent).Base()
 						}
 						return treenode.NewTreeQuerySet(&AdminTreeDoc{}).RootNodes().Base()
 					},
-					GetList: func(_ *http.Request, _ *admin2.Admin, _ admin2.Model, results []*AdminTreeDoc) (list.StringRenderer, error) {
+					GetList: func(_ *http.Request, _ *admin.Admin, _ admin.Model, results []*AdminTreeDoc) (list.StringRenderer, error) {
 						getListCalled = true
 						return &customStringListRenderer{html: fmt.Sprintf(`<div id="custom-tree-list">count=%d author=%s</div>`, len(results), results[0].Author.Name)}, nil
 					},
@@ -472,13 +472,13 @@ func TestTreeNodeRootListViewTitleLinkAndRowActions(t *testing.T) {
 			user,
 			perms,
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("Sections"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					return &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}, nil
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeSection]{
@@ -546,7 +546,7 @@ func TestTreeNodeRootListViewTitleLinkAndRowActions(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 				},
@@ -574,12 +574,12 @@ func TestTreeNodeRootListViewBulkActions(t *testing.T) {
 		user,
 		perms,
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 			},
 			List: treenode.TreeNodeListOptions[*AdminTreeSection]{
-				BulkActions: []admin2.BulkAction[*AdminTreeSection]{bulkAction},
+				BulkActions: []admin.BulkAction[*AdminTreeSection]{bulkAction},
 			},
 		},
 	)
@@ -647,7 +647,7 @@ func TestTreeNodeChildrenListViewTitlesAndDeepBreadcrumbs(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),
@@ -767,13 +767,13 @@ func TestTreeNodeChildrenListViewRowActionsAndHeaderActions(t *testing.T) {
 		user,
 		perms,
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),
 				PluralLabel:  trans.S("Sections"),
 			},
-			BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+			BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 				return &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}, nil
 			},
 			List: treenode.TreeNodeListOptions[*AdminTreeSection]{
@@ -889,7 +889,7 @@ func TestTreeNodeChildrenListViewSortFilterPaginationBulkAndExport(t *testing.T)
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),
@@ -898,7 +898,7 @@ func TestTreeNodeChildrenListViewSortFilterPaginationBulkAndExport(t *testing.T)
 			List: treenode.TreeNodeListOptions[*AdminTreeSection]{
 				PerPage:     1,
 				Filters:     []filters.FilterSpec[*AdminTreeSection]{categoryFilter},
-				BulkActions: []admin2.BulkAction[*AdminTreeSection]{bulkAction},
+				BulkActions: []admin.BulkAction[*AdminTreeSection]{bulkAction},
 			},
 		},
 	)
@@ -969,9 +969,9 @@ func TestTreeNodeChildrenListViewStringPKAndMutations(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		[]attrs.Definer{&AdminTreeSlugNode{}},
-		[]admin2.ModelConfigOrModel{
+		[]admin.ModelConfigOrModel{
 			treenode.TreeNodeModelOptions[*AdminTreeSlugNode]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSlugNode]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSlugNode]{
 					Model:        &AdminTreeSlugNode{},
 					NameOverride: "slugnode",
 					Label:        trans.S("Slug Node"),
@@ -1040,7 +1040,7 @@ func TestTreeNodeAuthAndPermissionsMatrix(t *testing.T) {
 		user,
 		perms,
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),

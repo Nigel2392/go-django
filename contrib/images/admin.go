@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -47,9 +47,9 @@ var _ = contenttypes.Register(&contenttypes.ContentTypeDefinition{
 	ContentObject: &Image{},
 })
 
-func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
-	var initAdminForm = func(updating bool) func(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
-		return func(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
+func AdminImageModelOptions(app *AppConfig) admin.LegacyModelOptions[*Image] {
+	var initAdminForm = func(updating bool) func(instance *Image, form modelforms.ModelForm[*Image]) {
+		return func(instance *Image, form modelforms.ModelForm[*Image]) {
 			var fileField = &filefield.FileStorageField{
 				IsImageField:  true,
 				DisallowClear: true,
@@ -57,7 +57,7 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 					fields.Label(trans.S("Image File")),
 					fields.HelpText(trans.S("Upload an image file")),
 					fields.Required(false),
-					fields.Default(instance.(*Image).Path),
+					fields.Default(instance.Path),
 				),
 				Extensions: app.Options.AllowedFileExts,
 				UploadTo: func(fileObject *widgets.FileObject) string {
@@ -155,7 +155,7 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 		}
 	}
 
-	return admin.ModelOptions{
+	return admin.LegacyModelOptions[*Image]{
 		RegisterToAdminMenu: true,
 		Model:               &Image{},
 		Name:                "image",
@@ -170,7 +170,7 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 		URLBuilders: []any{
 			&ImageChooser,
 		},
-		AddView: admin.FormViewOptions{
+		AddView: admin.FormViewOptions[*Image]{
 			FormInit: initAdminForm(false),
 			Panels: []panels.Panel{
 				panels.FieldPanel("ImageFile"),
@@ -180,7 +180,7 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 				// panels.FieldPanel("FileHash"),
 			},
 		},
-		EditView: admin.FormViewOptions{
+		EditView: admin.FormViewOptions[*Image]{
 			FormInit: initAdminForm(true),
 			Panels: []panels.Panel{
 				panels.FieldPanel("ImageFile"),
@@ -196,37 +196,24 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 				)),
 			},
 		},
-		DeleteView: admin.DeleteViewOptions{
-			GetHandler: func(adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition, instances []attrs.Definer) views.View {
-				return &admin.AdminDeleteView{
-					BaseView: views.BaseView{
-						BaseTemplateKey: "admin",
-						TemplateName:    "images/images_delete.tmpl",
-						AllowedMethods:  []string{"GET", "POST"},
-					},
-					Permissions: []string{"admin:delete"},
-					AdminSite:   adminSite,
-					App:         app,
-					Model:       model,
-					Instances:   instances,
-				}
-			},
+		DeleteView: admin.DeleteViewOptions[*Image]{
+			TemplateName: "images/images_delete.tmpl",
 		},
-		ListView: admin.ListViewOptions{
+		ListView: admin.ListViewOptions[*Image]{
 			Search: &searches.SearchOptions{
 				Fields: []searches.SearchField{
 					{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
 					{Name: "Path", Lookup: expr.LOOKUP_ICONTANS},
 				},
-				GetList: func(b *searches.BoundSearchView, list []attrs.Definer, _ []list.ListColumn[attrs.Definer]) (admin.StringRenderer, error) {
+				GetList: func(b *searches.BoundSearchView, list []attrs.Definer, _ []list.ListColumn[attrs.Definer]) (list.StringRenderer, error) {
 					return &SearchComponent{View: b, Objects: list}, nil
 				},
 			},
 			//Ordering: []string{"-CreatedAt"},
-			//GetList: func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition, results []attrs.Definer) (list.StringRenderer, error) {
+			//GetList: func(r *http.Request, adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Image], results []*Image) (list.StringRenderer, error) {
 			//	return &ImageListComponent{AdminSite: adminSite, App: app, Model: model, Results: results, R: r}, nil
 			//},
-			GetHandler: func(adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) views.View {
+			GetHandler: func(adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Image]) views.View {
 				const (
 					amountParam = "amount"
 					pageParam   = "page"
@@ -234,13 +221,12 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 				)
 
 				return &views.BaseView{
-					BaseTemplateKey: "admin",
+					BaseTemplateKey: adminSite.Name(),
 					TemplateName:    "images/image_list.tmpl",
 					GetContextFn: func(req *http.Request) (ctx.Context, error) {
 						var (
-							context = admin.NewContext(
+							context = adminSite.NewContext(
 								req,
-								adminSite,
 								ctx.RequestContext(req),
 							)
 

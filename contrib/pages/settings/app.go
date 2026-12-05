@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -44,15 +44,15 @@ var AppConfig *SettingsApp = &SettingsApp{
 func NewAppConfig() django.AppConfig {
 
 	AppConfig.Deps = []string{
-		"admin",
+		admin.AdminSite.Name(),
 		"pages",
 	}
 
 	AppConfig.Init = func(settings django.Settings) error {
 
-		goldcrest.Register(
-			admin.RegisterMenuItemHook, 0,
-			admin.RegisterMenuItemHookFunc(func(r *http.Request, adminSite *admin.AdminApplication, items components.Items[menu.MenuItem]) {
+		admin.HOOK_TPL_MAIN_MENU.RegisterHook(
+			0,
+			func(adminSite *admin.Admin, r *http.Request, items components.Items[menu.MenuItem]) {
 
 				var menuItems = make([]menu.MenuItem, 0)
 				var h = goldcrest.Get[SettingsMenuHookFunc](SettingsMenuHook)
@@ -72,12 +72,12 @@ func NewAppConfig() django.AppConfig {
 						Items: menuItems,
 					},
 				})
-			}),
+			},
 		)
 
-		admin.RegisterApp(
-			"settings",
-			admin.AppOptions{
+		if err := admin.AdminSite.Register(
+			&admin.AppOptions{
+				Name:                "settings",
 				AppLabel:            trans.S("Settings"),
 				RegisterToAdminMenu: true,
 				FullAdminMenu:       true,
@@ -89,7 +89,7 @@ func NewAppConfig() django.AppConfig {
 				},
 				MenuOrder: 1000,
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[attrs.Definer]{
 				RegisterToAdminMenu: true,
 				Name:                "site",
 				MenuLabel:           trans.S("Sites"),
@@ -102,33 +102,14 @@ func NewAppConfig() django.AppConfig {
 					"Root":    trans.S("Root Page"),
 				},
 
-				ListView: admin.ListViewOptions{
+				ListView: admin.ListViewOptions[attrs.Definer]{
 					Columns: map[string]list.ListColumn[attrs.Definer]{
-						//	"Root": list.LinkColumn(
-						//		trans.S("Root Page"), "Root",
-						//		func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
-						//			var node = row.(*pages.Site)
-						//			if node.Root == nil {
-						//				return ""
-						//			}
-						//
-						//			var page = node.Root
-						//			if !permissions.HasObjectPermission(r, page, "pages:edit") {
-						//				return ""
-						//			}
-						//
-						//			return addNextUrl(
-						//				django.Reverse("admin:pages:edit", page.PK),
-						//				r.URL.String(),
-						//			)
-						//		},
-						//	),
 						"Root": list.EditableColumn[attrs.Definer](
 							trans.S("Root Page"),
 							list.EditableColumnConfig{
 								FieldName: "Root",
 								HasPermission: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
-									return permissions.HasObjectPermission(r, row, "admin:edit")
+									return permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name()))
 								},
 								// Widget: chooser.NewChooserWidget(&pages.PageNode{}, nil, pages.CHOOSER_ROOT_PAGES_KEY),
 							},
@@ -150,36 +131,44 @@ func NewAppConfig() django.AppConfig {
 							)
 						},
 					},
-					GetQuerySet: func(r *http.Request, adminSite *admin.AdminApplication, app *admin.AppDefinition, model *admin.ModelDefinition) *queries.QuerySet[attrs.Definer] {
+					GetQuerySet: func(r *http.Request, adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[attrs.Definer]) *queries.QuerySet[attrs.Definer] {
 						return queries.GetQuerySet[attrs.Definer](&pages.Site{}).
 							WithContext(context.Background()).
 							Select("*", "Root.PK", "Root.Title")
 					},
 				},
-				AddView: admin.FormViewOptions{
+				AddView: admin.FormViewOptions[attrs.Definer]{
 					Panels: []panels.Panel{
-						panels.TitlePanel(admin.FieldPanel("Name")),
+						panels.TitlePanel(panels.FieldPanel("Name")),
 						panels.RowPanel(
-							admin.FieldPanel("Domain"),
-							admin.FieldPanel("Port"),
+							panels.FieldPanel("Domain"),
+							panels.FieldPanel("Port"),
 						),
-						admin.FieldPanel("Default"),
-						admin.FieldPanel("Root"),
+						panels.FieldPanel("Default"),
+						panels.FieldPanel("Root"),
 					},
 				},
-				EditView: admin.FormViewOptions{
+				EditView: admin.FormViewOptions[attrs.Definer]{
 					Panels: []panels.Panel{
-						panels.TitlePanel(admin.FieldPanel("Name")),
+						panels.TitlePanel(panels.FieldPanel("Name")),
 						panels.RowPanel(
-							admin.FieldPanel("Domain"),
-							admin.FieldPanel("Port"),
+							panels.FieldPanel("Domain"),
+							panels.FieldPanel("Port"),
 						),
-						admin.FieldPanel("Default"),
-						admin.FieldPanel("Root"),
+						panels.FieldPanel("Default"),
+						panels.FieldPanel("Root"),
+						panels.RowPanel(
+							panels.FieldPanel("Domain"),
+							panels.FieldPanel("Port"),
+						),
+						panels.FieldPanel("Default"),
+						panels.FieldPanel("Root"),
 					},
 				},
 			},
-		)
+		); err != nil {
+			return err
+		}
 
 		return nil
 	}

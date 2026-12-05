@@ -51,7 +51,7 @@ func main() {
 			session.NewAppConfig,
 			messages.NewAppConfig,
 			auth.NewAppConfig,
-			admin.NewAppConfig,
+			admin.AdminSite,
 			editor.NewAppConfig,
 			pages.NewAppConfig,
 			settings.NewAppConfig,

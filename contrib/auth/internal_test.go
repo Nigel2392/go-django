@@ -19,7 +19,6 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/queries/src/models"
 	django "github.com/Nigel2392/go-django/src"
-	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/errs"
 	"github.com/Nigel2392/go-django/src/forms"
@@ -302,8 +301,8 @@ func TestInitAuthEditForm_And_CallOrString(t *testing.T) {
 		t.Fatalf("create user: %v", err)
 	}
 
-	newEditForm := func(data url.Values) modelforms.ModelForm[attrs.Definer] {
-		mf := modelforms.NewBaseModelForm[attrs.Definer](ctx, created)
+	newEditForm := func(data url.Values) modelforms.ModelForm[*User] {
+		mf := modelforms.NewBaseModelForm[*User](ctx, created)
 		mf.SetExclude("ID", "CreatedAt", "UpdatedAt", "LastLogin")
 		mf.Load()
 		initAuthEditForm(created, mf)

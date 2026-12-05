@@ -61,13 +61,13 @@ func NewAppConfig() django.AppConfig {
 			}
 		}
 
-		admin.RegisterApp(
-			"revisions",
-			admin.AppOptions{
+		admin.AdminSite.Register(
+			&admin.AppOptions{
+				Name:                "revisions",
 				RegisterToAdminMenu: false,
 				EnableIndexView:     false,
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*Revision]{
 				Name:                "revision",
 				Model:               &Revision{},
 				RegisterToAdminMenu: false,

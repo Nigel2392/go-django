@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -154,29 +154,29 @@ func newTestBlogAppConfig() django.AppConfig {
 		&TestBlogPage{},
 		&TestBlogImage{},
 	}
+	app.Init = func(settings django.Settings) error {
+		return admin.AdminSite.Register(
+			&admin.AppOptions{Name: "test_blog_pages_admin", RegisterToAdminMenu: false},
+			admin.LegacyModelOptions[attrs.Definer]{Name: "test_blog_page", Model: &TestBlogPage{}},
+			admin.LegacyModelOptions[attrs.Definer]{Name: "test_blog_image", Model: &TestBlogImage{}},
+		)
+	}
 	return app
 }
 
 func TestMain(m *testing.M) {
 	_, sqlDB := testdb.Open()
 
-	admin.ConfigureAuth(admin.AuthConfig{
-		GetLoginForm: func(r *http.Request, formOpts ...func(forms.Form)) admin.LoginForm {
-			return auth.UserLoginForm(r, formOpts...)
+	admin.ConfigureAuthentication(admin.FormAuthentication[admin.LoginForm]{
+		LoginForm: func(r *http.Request) admin.LoginForm {
+			return auth.UserLoginForm(r)
 		},
-		Logout: auth.Logout,
+		LogoutFn: auth.Logout,
 	})
 
 	attrs.RegisterModel(&pages.PageNode{})
 	attrs.RegisterModel(&TestBlogPage{})
 	attrs.RegisterModel(&TestBlogImage{})
-
-	admin.RegisterApp(
-		"test_blog_pages_admin",
-		admin.AppOptions{RegisterToAdminMenu: false},
-		admin.ModelOptions{Name: "test_blog_page", Model: &TestBlogPage{}},
-		admin.ModelOptions{Name: "test_blog_image", Model: &TestBlogImage{}},
-	)
 
 	pages.Register(&pages.PageDefinition{
 		ContentTypeDefinition: &contenttypes.ContentTypeDefinition{
@@ -229,7 +229,7 @@ func TestMain(m *testing.M) {
 			session.NewAppConfig,
 			messages.NewAppConfig,
 			auth.NewAppConfig,
-			admin.NewAppConfig,
+			func() django.AppConfig { return admin.AdminSite },
 			revisions.NewAppConfig,
 			newTestBlogAppConfig,
 			// apps.AppConfig{AppName: "migrator"}, // dud so no indexes get created in the tests
@@ -346,7 +346,7 @@ func performAdminRequest(t *testing.T, method, target string, data url.Values) *
 func createChildPageViaAddView(t *testing.T, parent *pages.PageNode) *pages.PageNode {
 	t.Helper()
 	ct := contenttypes.NewContentType(&TestBlogPage{})
-	addURL := django.Reverse("admin:pages:add", parent.ID(), ct.AppLabel(), ct.Model())
+	addURL := admin.AdminSite.Reverse("pages:add", parent.ID(), ct.AppLabel(), ct.Model())
 
 	rr := performAdminRequest(t, http.MethodPost, addURL, blogPageAddData)
 	if rr.Code != http.StatusSeeOther {
@@ -386,7 +386,7 @@ func TestPagesAdminEditView(t *testing.T) {
 	root := createRootNode(t, "Root")
 	child := createChildPageViaAddView(t, root)
 
-	editURL := django.Reverse("admin:pages:edit", child.ID())
+	editURL := admin.AdminSite.Reverse("pages:edit", child.ID())
 	rr := performAdminRequest(t, http.MethodPost, editURL, blogPageEditData)
 	if rr.Code != http.StatusSeeOther && rr.Code != http.StatusOK {
 		t.Fatalf("expected edit view status 200/303, got %d", rr.Code)
@@ -402,7 +402,7 @@ func TestPagesAdminRevisionAddViewHandlesPost(t *testing.T) {
 	root := createRootNode(t, "Root")
 	child := createChildPageViaAddView(t, root)
 
-	rr := performAdminRequest(t, http.MethodPost, django.Reverse("admin:pages:edit", child.ID()), blogPageEditData)
+	rr := performAdminRequest(t, http.MethodPost, admin.AdminSite.Reverse("pages:edit", child.ID()), blogPageEditData)
 	if rr.Code != http.StatusSeeOther && rr.Code != http.StatusOK {
 		t.Fatalf("expected edit status 200/303 before revision add test, got %d", rr.Code)
 	}
@@ -418,7 +418,7 @@ func TestPagesAdminRevisionAddViewHandlesPost(t *testing.T) {
 	beforeCount := len(revisionRows)
 	revisionID := revisionRows[len(revisionRows)-1].Object.ID
 
-	revURL := django.Reverse("admin:pages:revisions:detail", child.ID(), revisionID)
+	revURL := admin.AdminSite.Reverse("pages:revisions:detail", child.ID(), revisionID)
 	rr = performAdminRequest(t, http.MethodPost, revURL, blogPageRevisionEditData)
 	if rr.Code != http.StatusSeeOther && rr.Code != http.StatusOK {
 		t.Fatalf("expected revision detail status 200/303, got %d", rr.Code)
@@ -446,7 +446,7 @@ func TestPagesAdminRevisionEditView(t *testing.T) {
 		t.Fatalf("expected at least one revision")
 	}
 
-	revURL := django.Reverse("admin:pages:revisions:detail", child.ID(), revisionsList[0].Object.ID)
+	revURL := admin.AdminSite.Reverse("pages:revisions:detail", child.ID(), revisionsList[0].Object.ID)
 	rr := performAdminRequest(t, http.MethodGet, revURL, nil)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected revision edit GET to return 200, got %d", rr.Code)
@@ -463,7 +463,7 @@ func TestPagesAdminPageEditFormBuildsFormSet(t *testing.T) {
 		t.Fatalf("load specific page: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, django.Reverse("admin:pages:edit", child.ID()), nil)
+	req := httptest.NewRequest(http.MethodGet, admin.AdminSite.Reverse("pages:edit", child.ID()), nil)
 	req = req.WithContext(authentication.ContextWithUser(req.Context(), testAdminUser))
 
 	form := pages.PageEditForm(req, specific)
@@ -488,7 +488,7 @@ func buildAndValidateEditForm(t *testing.T, node *pages.PageNode, data url.Value
 
 	req := httptest.NewRequest(
 		http.MethodPost,
-		django.Reverse("admin:pages:edit", node.ID()),
+		admin.AdminSite.Reverse("pages:edit", node.ID()),
 		strings.NewReader(data.Encode()),
 	)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -596,7 +596,7 @@ func TestPagesAdminPageEditFormIncludesBlogImageParentField(t *testing.T) {
 		t.Fatalf("load specific page: %v", err)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, django.Reverse("admin:pages:edit", child.ID()), nil)
+	req := httptest.NewRequest(http.MethodGet, admin.AdminSite.Reverse("pages:edit", child.ID()), nil)
 	req = req.WithContext(authentication.ContextWithUser(req.Context(), testAdminUser))
 
 	form := pages.PageEditForm(req, specific)

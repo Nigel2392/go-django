@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/session"
@@ -268,7 +268,7 @@ func resetAdminTestGlobals(t *testing.T) {
 type testTreeAdminEnv struct {
 	t     *testing.T
 	App   *django.Application
-	Admin *admin2.Admin
+	Admin *admin.Admin
 	Perms *testPermTester
 	user  authentication.User
 }
@@ -289,7 +289,7 @@ func newTestTreeAdminEnv(
 		user,
 		perms,
 		[]attrs.Definer{&AdminTreeSection{}},
-		[]admin2.ModelConfigOrModel{cfg},
+		[]admin.ModelConfigOrModel{cfg},
 	)
 }
 
@@ -300,7 +300,7 @@ func newTestTreeAdminEnvModels(
 	user authentication.User,
 	perms *testPermTester,
 	modelObjects []attrs.Definer,
-	cfgs []admin2.ModelConfigOrModel,
+	cfgs []admin.ModelConfigOrModel,
 ) *testTreeAdminEnv {
 	t.Helper()
 	resetAdminTestGlobals(t)
@@ -310,10 +310,10 @@ func newTestTreeAdminEnvModels(
 		permissions.Tester = perms
 	}
 
-	adminSite := admin2.NewAdmin(adminName, baseURL, admin2.Config{
+	adminSite := admin.NewAdmin(adminName, baseURL, admin.Config{
 		Dependencies: []string{"messages"},
-		HomeView:     admin2.HomeView,
-		SearchView:   admin2.SearchView,
+		HomeView:     admin.HomeView,
+		SearchView:   admin.SearchView,
 		Authenticate: &testViewAuth{},
 	})
 
@@ -322,7 +322,7 @@ func newTestTreeAdminEnvModels(
 
 	regApp := apps.NewAppConfig("_test_treenode_reg")
 	regApp.Init = func(django.Settings) error {
-		return adminSite.Register(&admin2.Application{
+		return adminSite.Register(&admin.Application{
 			Name:  "content",
 			Label: trans.S("Content"),
 		}, cfgs...)
@@ -445,13 +445,13 @@ func seedAdminTreeSample(t *testing.T) (rootA, rootB, rootC, childA1, childA2, g
 }
 
 // testFullTreeModel wraps *treenode.TreeNodeModel[T] implementing all optional
-// admin2 and treenode view interfaces (Create/AddChild/Edit/Move/Delete/BulkDelete).
+// admin and treenode view interfaces (Create/AddChild/Edit/Move/Delete/BulkDelete).
 type testFullTreeModel[T treenode.Model] struct {
 	*treenode.TreeNodeModel[T]
 	lastHit string
 }
 
-func (m *testFullTreeModel[T]) serveTag(tag string) admin2.AdminView {
+func (m *testFullTreeModel[T]) serveTag(tag string) admin.AdminView {
 	return &testMarkerView{
 		onServe: func(w http.ResponseWriter, r *http.Request) {
 			id := mux.Vars(r).Get(treenode.TreeNodeIDVariableName)
@@ -465,22 +465,22 @@ func (m *testFullTreeModel[T]) serveTag(tag string) admin2.AdminView {
 	}
 }
 
-func (m *testFullTreeModel[T]) CreateView(*admin2.Admin, admin2.Model) admin2.CreateView {
+func (m *testFullTreeModel[T]) CreateView(*admin.Admin, admin.Model) admin.CreateView {
 	return m.serveTag("add")
 }
-func (m *testFullTreeModel[T]) EditView(*admin2.Admin, admin2.Model) admin2.EditView {
+func (m *testFullTreeModel[T]) EditView(*admin.Admin, admin.Model) admin.EditView {
 	return m.serveTag("edit")
 }
-func (m *testFullTreeModel[T]) DeleteView(*admin2.Admin, admin2.Model) admin2.DeleteView {
+func (m *testFullTreeModel[T]) DeleteView(*admin.Admin, admin.Model) admin.DeleteView {
 	return m.serveTag("delete")
 }
-func (m *testFullTreeModel[T]) BulkDeleteView(*admin2.Admin, admin2.Model) admin2.BulkDeleteView {
+func (m *testFullTreeModel[T]) BulkDeleteView(*admin.Admin, admin.Model) admin.BulkDeleteView {
 	return m.serveTag("bulk_delete")
 }
-func (m *testFullTreeModel[T]) AddChildView(*admin2.Admin, admin2.Model) admin2.CreateView {
+func (m *testFullTreeModel[T]) AddChildView(*admin.Admin, admin.Model) admin.CreateView {
 	return m.serveTag("add_child")
 }
-func (m *testFullTreeModel[T]) MoveView(*admin2.Admin, admin2.Model) admin2.AdminView {
+func (m *testFullTreeModel[T]) MoveView(*admin.Admin, admin.Model) admin.AdminView {
 	return m.serveTag("move")
 }
 
@@ -501,17 +501,17 @@ type testTreeDeactivateAction struct {
 func (a *testTreeDeactivateAction) Order() int   { return 1 }
 func (a *testTreeDeactivateAction) Name() string { return "deactivate" }
 func (a *testTreeDeactivateAction) Button() templ.Component {
-	return admin2.BulkActionButton(
+	return admin.BulkActionButton(
 		trans.S("Deactivate"),
 		components.ClassTypeDanger|components.ClassTypeHollow,
 		"deactivate",
 		true,
 	)
 }
-func (a *testTreeDeactivateAction) HasPermission(_ *http.Request, _ admin2.Model) bool {
+func (a *testTreeDeactivateAction) HasPermission(_ *http.Request, _ admin.Model) bool {
 	return true
 }
-func (a *testTreeDeactivateAction) Execute(_ http.ResponseWriter, _ *http.Request, _ admin2.Model, qs *queries.QuerySet[*AdminTreeSection]) (int, error) {
+func (a *testTreeDeactivateAction) Execute(_ http.ResponseWriter, _ *http.Request, _ admin.Model, qs *queries.QuerySet[*AdminTreeSection]) (int, error) {
 	rows, err := qs.All()
 	if err != nil {
 		return 0, err
@@ -534,12 +534,12 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
-					// Intentionally omit NameOverride & Model instance (auto-instantiated by admin2.ModelOptions)
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
+					// Intentionally omit NameOverride & Model instance (auto-instantiated by admin.ModelOptions)
 					Label:       trans.S("Section"),
 					PluralLabel: trans.S("Sections"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					boundModel = base
 					return nil, nil // nil wrapper keeps base
 				},
@@ -556,13 +556,13 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 			t.Fatal("FindDefinition(&AdminTreeSection{}) returned nil")
 		}
 
-		for _, viewName := range []string{admin2.URL_INDEX, treenode.URL_CHILDREN, treenode.URL_MENU} {
+		for _, viewName := range []string{admin.URL_INDEX, treenode.URL_CHILDREN, treenode.URL_MENU} {
 			if !env.Admin.CanModelURL(&AdminTreeSection{}, viewName) {
 				t.Fatalf("expected CanModelURL(%q) = true", viewName)
 			}
 		}
 		for _, viewName := range []string{
-			admin2.URL_ADD, admin2.URL_EDIT, admin2.URL_DELETE, admin2.URL_BULK_DELETE,
+			admin.URL_ADD, admin.URL_EDIT, admin.URL_DELETE, admin.URL_BULK_DELETE,
 			treenode.URL_ADD_CHILD, treenode.URL_MOVE,
 		} {
 			if env.Admin.CanModelURL(&AdminTreeSection{}, viewName) {
@@ -573,7 +573,7 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 			}
 		}
 
-		idxURL, impl, err := env.Admin.ModelURL(&AdminTreeSection{}, admin2.URL_INDEX)
+		idxURL, impl, err := env.Admin.ModelURL(&AdminTreeSection{}, admin.URL_INDEX)
 		if err != nil || !impl || idxURL != "/staff/apps/content/admin_tree_section/" {
 			t.Fatalf("unexpected index URL: url=%q impl=%v err=%v", idxURL, impl, err)
 		}
@@ -596,13 +596,13 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("Sections"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					wrapper = &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}
 					return wrapper, nil
 				},
@@ -614,15 +614,15 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 			args     []any
 			want     string
 		}{
-			{admin2.URL_INDEX, nil, "/staff/apps/content/section/"},
+			{admin.URL_INDEX, nil, "/staff/apps/content/section/"},
 			{treenode.URL_MENU, nil, "/staff/apps/content/section/menu/"},
-			{admin2.URL_ADD, nil, "/staff/apps/content/section/add/"},
-			{admin2.URL_BULK_DELETE, nil, "/staff/apps/content/section/delete/"},
+			{admin.URL_ADD, nil, "/staff/apps/content/section/add/"},
+			{admin.URL_BULK_DELETE, nil, "/staff/apps/content/section/delete/"},
 			{treenode.URL_CHILDREN, []any{7}, "/staff/apps/content/section/7/"},
 			{treenode.URL_ADD_CHILD, []any{7}, "/staff/apps/content/section/add/7/"},
-			{admin2.URL_EDIT, []any{7}, "/staff/apps/content/section/edit/7/"},
+			{admin.URL_EDIT, []any{7}, "/staff/apps/content/section/edit/7/"},
 			{treenode.URL_MOVE, []any{7}, "/staff/apps/content/section/move/7/"},
-			{admin2.URL_DELETE, []any{7}, "/staff/apps/content/section/delete/7/"},
+			{admin.URL_DELETE, []any{7}, "/staff/apps/content/section/delete/7/"},
 		}
 
 		for _, tc := range expectedURLs {
@@ -648,19 +648,19 @@ func TestTreeNodeRoutingPrecedenceAndCustomRoutes(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		[]attrs.Definer{&AdminTreeSlugNode{}},
-		[]admin2.ModelConfigOrModel{
+		[]admin.ModelConfigOrModel{
 			treenode.TreeNodeModelOptions[*AdminTreeSlugNode]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSlugNode]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSlugNode]{
 					Model:        &AdminTreeSlugNode{},
 					NameOverride: "slugnode",
 					Label:        trans.S("Slug Node"),
 					PluralLabel:  trans.S("Slug Nodes"),
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSlugNode]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSlugNode]) (admin.Model, error) {
 					wrapper = &testFullTreeModel[*AdminTreeSlugNode]{TreeNodeModel: base}
 					return wrapper, nil
 				},
-				Routing: func(rt mux.Multiplexer, _ *admin2.Admin, _ *treenode.TreeNodeModel[*AdminTreeSlugNode]) {
+				Routing: func(rt mux.Multiplexer, _ *admin.Admin, _ *treenode.TreeNodeModel[*AdminTreeSlugNode]) {
 					customRoutingCalled = true
 					rt.Get("custom-tree-info/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						_, _ = io.WriteString(w, "custom-tree-ok")
@@ -731,19 +731,19 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 	permissions.Tester = perms
 	user := &testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true}
 
-	staffAdmin := admin2.NewAdmin("staff", "/staff", admin2.Config{
+	staffAdmin := admin.NewAdmin("staff", "/staff", admin.Config{
 		Dependencies: []string{"messages"},
-		HomeView:     admin2.HomeView,
+		HomeView:     admin.HomeView,
 		Authenticate: &testViewAuth{},
 	})
-	portalAdmin := admin2.NewAdmin("portal", "/portal", admin2.Config{
+	portalAdmin := admin.NewAdmin("portal", "/portal", admin.Config{
 		Dependencies: []string{"messages"},
-		HomeView:     admin2.HomeView,
+		HomeView:     admin.HomeView,
 		Authenticate: &testViewAuth{},
 	})
-	plainAdmin := admin2.NewAdmin("plain", "/plain", admin2.Config{
+	plainAdmin := admin.NewAdmin("plain", "/plain", admin.Config{
 		Dependencies: []string{"messages"},
-		HomeView:     admin2.HomeView,
+		HomeView:     admin.HomeView,
 		Authenticate: &testViewAuth{},
 	})
 
@@ -754,9 +754,9 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 
 	regApp := apps.NewAppConfig("_test_multi_admin_reg")
 	regApp.Init = func(django.Settings) error {
-		if err := staffAdmin.Register(&admin2.Application{Name: "content", Label: trans.S("Content")},
+		if err := staffAdmin.Register(&admin.Application{Name: "content", Label: trans.S("Content")},
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
@@ -764,7 +764,7 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 				},
 			},
 			treenode.TreeNodeModelOptions[*AdminTreeSlugNode]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSlugNode]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSlugNode]{
 					Model:        &AdminTreeSlugNode{},
 					NameOverride: "slugnode",
 					Label:        trans.S("Slug Node"),
@@ -774,9 +774,9 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 		); err != nil {
 			return err
 		}
-		if err := portalAdmin.Register(&admin2.Application{Name: "portalcontent", Label: trans.S("Portal")},
+		if err := portalAdmin.Register(&admin.Application{Name: "portalcontent", Label: trans.S("Portal")},
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
@@ -786,8 +786,8 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 		); err != nil {
 			return err
 		}
-		return plainAdmin.Register(&admin2.Application{Name: "misc", Label: trans.S("Misc")},
-			admin2.ModelOptions[*AdminPlainItem]{
+		return plainAdmin.Register(&admin.Application{Name: "misc", Label: trans.S("Misc")},
+			admin.ModelOptions[*AdminPlainItem]{
 				Model:        &AdminPlainItem{},
 				NameOverride: "plainitem",
 			},
@@ -874,16 +874,16 @@ func TestTreeNodeBindModelErrorsAndViewOverrides(t *testing.T) {
 	t.Run("BindModelError", func(t *testing.T) {
 		resetAdminTestGlobals(t)
 		_, db := testdb.Open()
-		adminSite := admin2.NewAdmin("staff", "/staff", admin2.Config{Dependencies: []string{"messages"}, Authenticate: &testViewAuth{}})
+		adminSite := admin.NewAdmin("staff", "/staff", admin.Config{Dependencies: []string{"messages"}, Authenticate: &testViewAuth{}})
 		contentApp := apps.NewAppConfig("content")
 		contentApp.ModelObjects = []attrs.Definer{&AdminTreeSection{}}
 		regApp := apps.NewAppConfig("_test_bind_err")
 		wantErr := stderrors.New("custom bind failure")
 		regApp.Init = func(django.Settings) error {
-			return adminSite.Register(&admin2.Application{Name: "content"},
+			return adminSite.Register(&admin.Application{Name: "content"},
 				treenode.TreeNodeModelOptions[*AdminTreeSection]{
-					ModelOptions: admin2.ModelOptions[*AdminTreeSection]{Model: &AdminTreeSection{}},
-					BindModel: func(*admin2.Admin, admin2.App, *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+					ModelOptions: admin.ModelOptions[*AdminTreeSection]{Model: &AdminTreeSection{}},
+					BindModel: func(*admin.Admin, admin.App, *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 						return nil, wantErr
 					},
 				},
@@ -908,17 +908,17 @@ func TestTreeNodeBindModelErrorsAndViewOverrides(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 				},
-				ListViewFn: func(*admin2.Admin, *treenode.TreeNodeModel[*AdminTreeSection]) admin2.ListView {
+				ListViewFn: func(*admin.Admin, *treenode.TreeNodeModel[*AdminTreeSection]) admin.ListView {
 					return &testMarkerView{onServe: func(w http.ResponseWriter, r *http.Request) {
 						sawRoot = true
 						_, _ = io.WriteString(w, "custom-root-list-view")
 					}}
 				},
-				ChildrenListViewFn: func(*admin2.Admin, *treenode.TreeNodeModel[*AdminTreeSection]) admin2.ListView {
+				ChildrenListViewFn: func(*admin.Admin, *treenode.TreeNodeModel[*AdminTreeSection]) admin.ListView {
 					return &testMarkerView{onServe: func(w http.ResponseWriter, r *http.Request) {
 						sawChild = true
 						_, _ = io.WriteString(w, "custom-children-list-view:"+mux.Vars(r).Get(treenode.TreeNodeIDVariableName))

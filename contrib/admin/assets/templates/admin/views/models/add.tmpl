@@ -1,6 +1,6 @@
 {{ template "base" . }}
 
-{{ define "title" }}{{ T "Add %s" (.Get "model").Label }}{{ end }}
+{{ define "title" }}{{ T "Add %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
 
 {{ define "extra_css" }}
     {{ $Media := (.Get "form").Media }}
@@ -23,7 +23,7 @@
             {{ if $BackURL }}
                 <a class="button warning" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
-                <a class="button warning" href="{{ url "admin:apps:model" (.Get "app").Name (.Get "model").GetName }}">{{ T "Back" }}</a>
+                <a class="button warning" href="{{ model_url (.Get "model") "index" }}">{{ T "Back" }}</a>
             {{ end }}
         </div>
     </form>

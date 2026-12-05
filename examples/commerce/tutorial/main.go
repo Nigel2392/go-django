@@ -71,7 +71,7 @@ func run(port string) error {
 		django.Flag(django.FlagSkipChecks, django.FlagSkipCmds),
 		django.Apps(
 			session.NewAppConfig, messages.NewAppConfig, auth.NewAppConfig,
-			admin.NewAppConfig, reports.NewAppConfig, auditlogs.NewAppConfig,
+			admin.AdminSite, reports.NewAppConfig, auditlogs.NewAppConfig,
 			editor.NewAppConfig, blocks.NewAppConfig, revisions.NewAppConfig,
 			settings.NewAppConfig, shop.NewAppConfig, store.NewAppConfig,
 		),

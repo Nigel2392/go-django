@@ -242,7 +242,7 @@ func main() {
 				},
 			}),
 			// auth.NewAppConfig,
-			admin.NewAppConfig,
+			admin.AdminSite,
 			pages.NewAppConfig,
 			todos.NewAppConfig,
 			blog.NewAppConfig,

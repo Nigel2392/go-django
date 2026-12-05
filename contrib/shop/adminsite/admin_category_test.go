@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/session"
@@ -155,7 +155,7 @@ func resetTestGlobals(t *testing.T) {
 type categoryTestEnv struct {
 	t     *testing.T
 	App   *django.Application
-	Admin *admin2.Admin
+	Admin *admin.Admin
 	Perms *testPermTester
 	user  authentication.User
 }
@@ -169,10 +169,10 @@ func newCategoryTestEnv(t *testing.T, user authentication.User, perms *testPermT
 		permissions.Tester = perms
 	}
 
-	adminSite := admin2.NewAdmin("staff", "/staff", admin2.Config{
+	adminSite := admin.NewAdmin("staff", "/staff", admin.Config{
 		Dependencies: []string{"messages"},
-		HomeView:     admin2.HomeView,
-		SearchView:   admin2.SearchView,
+		HomeView:     admin.HomeView,
+		SearchView:   admin.SearchView,
 		Authenticate: &testCategoryAuth{},
 	})
 
@@ -182,7 +182,7 @@ func newCategoryTestEnv(t *testing.T, user authentication.User, perms *testPermT
 	regApp := apps.NewAppConfig("_test_shop_category_reg")
 	regApp.Init = func(django.Settings) error {
 		return adminSite.Register(
-			&admin2.Application{
+			&admin.Application{
 				Name:  "shop",
 				Label: trans.S("Shop"),
 			},
@@ -275,7 +275,8 @@ func (e *categoryTestEnv) parseHTML(rec *httptest.ResponseRecorder) *goquery.Doc
 
 func assertNoAdminURLLeaks(t *testing.T, s string) {
 	t.Helper()
-	if strings.Contains(s, "/admin/") {
+	stripped := strings.ReplaceAll(s, "/static/admin/", "")
+	if strings.Contains(stripped, "/admin/") {
 		t.Errorf("unexpected hardcoded /admin/ URL leak in response:\n%s", s)
 	}
 }
@@ -322,11 +323,11 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 	if _, ok := def.(*adminsite.CategoryTreeModel); !ok {
 		t.Fatalf("expected bound definition *adminsite.CategoryTreeModel, got %T", def)
 	}
-	if _, ok := def.(admin2.EditableModel[*categories.Category]); ok {
-		t.Fatal("CategoryTreeModel must NOT implement admin2.EditableModel")
+	if _, ok := def.(admin.EditableModel[*categories.Category]); ok {
+		t.Fatal("CategoryTreeModel must NOT implement admin.EditableModel")
 	}
-	if _, ok := def.(admin2.SearchableModel); ok {
-		t.Fatal("CategoryTreeModel must NOT implement admin2.SearchableModel")
+	if _, ok := def.(admin.SearchableModel); ok {
+		t.Fatal("CategoryTreeModel must NOT implement admin.SearchableModel")
 	}
 	if _, ok := def.(treenode.MoveableModel); ok {
 		t.Fatal("CategoryTreeModel must NOT implement treenode.MoveableModel")
@@ -337,10 +338,10 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 		args     []any
 		wantURL  string
 	}{
-		{admin2.URL_INDEX, nil, "/staff/apps/shop/category/"},
-		{admin2.URL_ADD, nil, "/staff/apps/shop/category/add/"},
-		{admin2.URL_DELETE, []any{7}, "/staff/apps/shop/category/delete/7/"},
-		{admin2.URL_BULK_DELETE, nil, "/staff/apps/shop/category/delete/"},
+		{admin.URL_INDEX, nil, "/staff/apps/shop/category/"},
+		{admin.URL_ADD, nil, "/staff/apps/shop/category/add/"},
+		{admin.URL_DELETE, []any{7}, "/staff/apps/shop/category/delete/7/"},
+		{admin.URL_BULK_DELETE, nil, "/staff/apps/shop/category/delete/"},
 		{treenode.URL_CHILDREN, []any{7}, "/staff/apps/shop/category/7/"},
 		{treenode.URL_ADD_CHILD, []any{7}, "/staff/apps/shop/category/add/7/"},
 		{treenode.URL_MENU, nil, "/staff/apps/shop/category/menu/"},
@@ -357,7 +358,7 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 		assertNoAdminURLLeaks(t, got)
 	}
 
-	for _, unimpl := range []string{admin2.URL_EDIT, treenode.URL_MOVE} {
+	for _, unimpl := range []string{admin.URL_EDIT, treenode.URL_MOVE} {
 		if env.Admin.CanModelURL(&categories.Category{}, unimpl) {
 			t.Fatalf("expected CanModelURL(%q) = false", unimpl)
 		}

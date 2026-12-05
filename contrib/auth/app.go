@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
@@ -191,14 +191,7 @@ func NewAppConfig() django.AppConfig {
 
 		// Configure the admin app for logins and logouts with the appropriate
 		// user model.
-		admin.ConfigureAuth(admin.AuthConfig{
-			GetLoginForm: func(r *http.Request, formOpts ...func(forms.Form)) admin.LoginForm {
-				return UserLoginForm(r, formOpts...)
-			},
-			Logout: Logout,
-		})
-
-		admin2.ConfigureAuthentication(admin2.FormAuthentication[*BaseUserForm]{
+		admin.ConfigureAuthentication(admin.FormAuthentication[*BaseUserForm]{
 			LoginForm: func(r *http.Request) *BaseUserForm {
 				return UserLoginForm(r)
 			},
@@ -217,10 +210,10 @@ func NewAppConfig() django.AppConfig {
 		})
 
 		// Register the user model and the auth app with the admin app.
-		var _ = admin.RegisterApp(
-			"auth",
+		var _ = admin.AdminSite.Register(
 			// Register the auth app with the admin app.
-			admin.AppOptions{
+			&admin.AppOptions{
+				Name:                "auth",
 				RegisterToAdminMenu: true,
 				AppLabel:            trans.S("Authentication and Authorization"),
 				AppDescription:      trans.S("Manage users and groups, control access to your site with permissions."),
@@ -237,7 +230,7 @@ func NewAppConfig() django.AppConfig {
 				// EnableIndexView: true,
 			},
 			// Register the user model with the admin app.
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*User]{
 				Name:                "user",
 				Model:               &User{},
 				MenuLabel:           trans.S("Users"),
@@ -259,52 +252,52 @@ func NewAppConfig() django.AppConfig {
 					"LastLogin":       trans.S("Last login"),
 				},
 				// Customize the view / fields for the user models' create view.
-				AddView: admin.FormViewOptions{
+				AddView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID", "CreatedAt", "UpdatedAt"},
 					},
-					Panels: []admin.Panel{
-						admin.TitlePanel(
-							admin.FieldPanel("Email"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(
+							panels.FieldPanel("Email"),
 						),
-						admin.FieldPanel("Username"),
-						admin.RowPanel(
-							admin.FieldPanel("FirstName"),
-							admin.FieldPanel("LastName"),
+						panels.FieldPanel("Username"),
+						panels.RowPanel(
+							panels.FieldPanel("FirstName"),
+							panels.FieldPanel("LastName"),
 						),
-						admin.FieldPanel("Password"),
-						admin.FieldPanel("IsAdministrator"),
-						admin.FieldPanel("IsActive"),
+						panels.FieldPanel("Password"),
+						panels.FieldPanel("IsAdministrator"),
+						panels.FieldPanel("IsActive"),
 					},
 				},
 				// Customize the view / fields for the user models' edit view.
-				EditView: admin.FormViewOptions{
+				EditView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID"},
 					},
 					FormInit: initAuthEditForm,
-					Panels: []admin.Panel{
-						admin.TitlePanel(
-							admin.FieldPanel("Email"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(
+							panels.FieldPanel("Email"),
 						),
-						admin.FieldPanel("Username"),
-						admin.RowPanel(
-							admin.FieldPanel("FirstName"),
-							admin.FieldPanel("LastName"),
+						panels.FieldPanel("Username"),
+						panels.RowPanel(
+							panels.FieldPanel("FirstName"),
+							panels.FieldPanel("LastName"),
 						),
-						admin.FieldPanel("Password"),
-						admin.FieldPanel("PasswordConfirm"),
-						admin.FieldPanel("IsAdministrator"),
-						admin.FieldPanel("IsActive"),
-						admin.FieldPanel("LastLogin"),
-						admin.FieldPanel("Permissions"),
-						admin.FieldPanel("Groups"),
+						panels.FieldPanel("Password"),
+						panels.FieldPanel("PasswordConfirm"),
+						panels.FieldPanel("IsAdministrator"),
+						panels.FieldPanel("IsActive"),
+						panels.FieldPanel("LastLogin"),
+						panels.FieldPanel("Permissions"),
+						panels.FieldPanel("Groups"),
 					},
 				},
 				// Customize the view / fields for the user models' list view.
-				ListView: admin.ListViewOptions{
-					BulkActions: []admin.BulkAction{
-						admin.BulkActionDelete,
+				ListView: admin.ListViewOptions[*User]{
+					BulkActions: []admin.BulkAction[*User]{
+						admin.BulkActionDelete[*User](),
 					},
 					Search: &searches.SearchOptions{
 						ListFields: []string{
@@ -346,32 +339,32 @@ func NewAppConfig() django.AppConfig {
 							"UpdatedAt",
 						},
 					},
-					Columns: map[string]list.ListColumn[attrs.Definer]{
+					Columns: map[string]list.ListColumn[*User]{
 						"Email__Edit": list.LinkColumn(
 							trans.S("Email"),
-							"Email", func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
-								return django.Reverse("admin:apps:model:edit", "auth", "user", defs.Get("ID"))
+							"Email", func(r *http.Request, defs attrs.Definitions, row *User) string {
+								return admin.AdminSite.Reverse("auth:user:edit", defs.Get("ID"))
 							},
 						),
-						"IsAdministrator": list.BooleanFieldColumn[attrs.Definer](
+						"IsAdministrator": list.BooleanFieldColumn[*User](
 							trans.S("Admin"),
 							"IsAdministrator",
 						),
-						"IsActive": list.BooleanFieldColumn[attrs.Definer](
+						"IsActive": list.BooleanFieldColumn[*User](
 							trans.S("Active"),
 							"IsActive",
 						),
-						"LastLogin": list.DateTimeFieldColumn[attrs.Definer](
+						"LastLogin": list.DateTimeFieldColumn[*User](
 							trans.DEFAULT_TIME_FORMAT,
 							trans.S("Last Login"),
 							"LastLogin",
 						),
-						"CreatedAt": list.DateTimeFieldColumn[attrs.Definer](
+						"CreatedAt": list.DateTimeFieldColumn[*User](
 							trans.DEFAULT_TIME_FORMAT,
 							trans.S("Created At"),
 							"CreatedAt",
 						),
-						"UpdatedAt": list.DateTimeFieldColumn[attrs.Definer](
+						"UpdatedAt": list.DateTimeFieldColumn[*User](
 							trans.DEFAULT_TIME_FORMAT,
 							trans.S("Updated At"),
 							"UpdatedAt",
@@ -380,14 +373,14 @@ func NewAppConfig() django.AppConfig {
 					PerPage: 25,
 				},
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*users.Group]{
 				MenuLabel:           trans.S("Groups"),
 				Name:                "groups",
 				Model:               &users.Group{},
 				RegisterToAdminMenu: true,
 				MenuOrder:           2,
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*users.Permission]{
 				MenuLabel:           trans.S("Permissions"),
 				Name:                "permissions",
 				Model:               &users.Permission{},
@@ -455,7 +448,7 @@ func (app *AuthApplication) Check(ctx context.Context, settings django.Settings)
 	return messages
 }
 
-func initAuthEditForm(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
+func initAuthEditForm(instance *User, form modelforms.ModelForm[*User]) {
 	form.Ordering([]string{
 		"Email",
 		"Username",
@@ -484,7 +477,6 @@ func initAuthEditForm(instance attrs.Definer, form modelforms.ModelForm[attrs.De
 		fields.Required(false),
 	))
 
-	var user = instance.(*User)
 	form.SetValidators(func(f forms.Form, cleaned map[string]interface{}) []error {
 
 		var (
@@ -494,7 +486,7 @@ func initAuthEditForm(instance attrs.Definer, form modelforms.ModelForm[attrs.De
 			password2, _ = password2Int.(*Password)
 		)
 		if password2 == nil || password2.Raw == "" {
-			if password1 != nil && password1.Raw == user.Password.Hash {
+			if password1 != nil && password1.Raw == instance.Password.Hash {
 				delete(cleaned, "Password")
 				delete(cleaned, "PasswordConfirm")
 				return nil

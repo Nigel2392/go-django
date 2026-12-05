@@ -86,7 +86,7 @@ func main() {
 		django.Apps(
 			session.NewAppConfig,
 			auth.NewAppConfig,
-			admin.NewAppConfig,
+			admin.AdminSite,
 			messages.NewAppConfig,
 			pages.NewAppConfig,
 			settings.NewAppConfig,

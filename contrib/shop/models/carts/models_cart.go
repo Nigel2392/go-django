@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
@@ -45,7 +45,7 @@ func (m *Cart) BeforeCreate(ctx context.Context) error {
 
 func (m *Cart) EditPanels(ctx context.Context) []panels.Panel {
 	return []panels.Panel{
-		admin.FieldPanel("ID"),
+		panels.FieldPanel("ID"),
 		&admin.ModelFormPanel[*CartItem, modelforms.ModelForm[*CartItem]]{
 			TargetType: &CartItem{},
 			FieldName:  "CartItems",
@@ -55,8 +55,8 @@ func (m *Cart) EditPanels(ctx context.Context) []panels.Panel {
 			DisallowAdd:    true,
 			DisallowRemove: true,
 			Panels: []panels.Panel{
-				admin.FieldPanel("Product"),
-				admin.FieldPanel("Amount"),
+				panels.FieldPanel("Product"),
+				panels.FieldPanel("Amount"),
 			},
 		},
 	}

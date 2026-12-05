@@ -5,7 +5,7 @@ import (
 	"html/template"
 	"iter"
 
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/elliotchance/orderedmap/v2"

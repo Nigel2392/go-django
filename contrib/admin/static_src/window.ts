@@ -1,4 +1,3 @@
-import { AdminSite } from "./app/app";
 import { Application, Controller } from "@hotwired/stimulus";
 import sprintf from "./utils/sprintf";
 
@@ -8,7 +7,6 @@ declare global {
     interface Window {
         Stimulus: Application;
         StimulusController: typeof Controller;
-        AdminSite: AdminSite;
         telepath: {
             register(name: any, constructor: any): void;
             unpack(objData: any): any;

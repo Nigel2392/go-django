@@ -6,7 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -75,9 +75,9 @@ func NewAppConfig() django.AppConfig {
 			),
 		})
 
-		admin.RegisterApp(
-			"chocolaterie",
-			admin.AppOptions{
+		admin.AdminSite.Register(
+			&admin.AppOptions{
+				Name:      "chocolaterie",
 				AppLabel:  trans.S("Chocolaterie"),
 				MenuLabel: trans.S("Chocolaterie"),
 				MenuOrder: 500,
@@ -90,7 +90,7 @@ func NewAppConfig() django.AppConfig {
 				RegisterToAdminMenu: true,
 				FullAdminMenu:       true,
 			},
-			admin.ModelOptions{
+			admin.LegacyModelOptions[*Chocolate]{
 				Name:      "chocolate",
 				Model:     &Chocolate{},
 				MenuLabel: trans.S("Chocolates"),
@@ -111,27 +111,27 @@ func NewAppConfig() django.AppConfig {
 			AddPanels: func(r *http.Request, page pages.Page) []panels.Panel {
 				return []panels.Panel{
 					panels.TitlePanel(
-						admin.FieldPanel("Title"),
+						panels.FieldPanel("Title"),
 					),
 					panels.RowPanel(
-						admin.FieldPanel("UrlPath"),
-						admin.FieldPanel("Slug"),
+						panels.FieldPanel("UrlPath"),
+						panels.FieldPanel("Slug"),
 					),
-					admin.FieldPanel("Description"),
+					panels.FieldPanel("Description"),
 				}
 			},
 			EditPanels: func(r *http.Request, page pages.Page) []panels.Panel {
 				return []panels.Panel{
 					panels.TitlePanel(
-						admin.FieldPanel("Title"),
+						panels.FieldPanel("Title"),
 					),
 					panels.RowPanel(
-						admin.FieldPanel("UrlPath"),
-						admin.FieldPanel("Slug"),
+						panels.FieldPanel("UrlPath"),
+						panels.FieldPanel("Slug"),
 					),
-					admin.FieldPanel("Description"),
-					admin.FieldPanel("CreatedAt"),
-					admin.FieldPanel("UpdatedAt"),
+					panels.FieldPanel("Description"),
+					panels.FieldPanel("CreatedAt"),
+					panels.FieldPanel("UpdatedAt"),
 				}
 			},
 			ParentPageTypes: []string{},

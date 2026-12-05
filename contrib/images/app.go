@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -23,7 +23,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 )
 
@@ -144,13 +143,13 @@ func NewAppConfig(opts *Options) django.AppConfig {
 				FS:      filesystem.Sub(assetsFS, "assets/templates"),
 				Matches: filesystem.MatchPrefix("images/"),
 			},
-			admin.AdminSite.TemplateConfig,
+			admin.AdminSite.Templates(),
 		))
 		static.AddFS(filesystem.Sub(assetsFS, "assets/static"), nil)
 
-		admin.RegisterApp(
-			"images",
-			admin.AppOptions{
+		admin.AdminSite.Register(
+			&admin.AppOptions{
+				Name:                "images",
 				RegisterToAdminMenu: true,
 				MenuOrder:           10,
 				AppLabel:            trans.S("Images"),
@@ -159,7 +158,7 @@ func NewAppConfig(opts *Options) django.AppConfig {
 			AdminImageModelOptions(App),
 		)
 
-		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 1, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
+		admin.HOOK_HOME_DISPLAY_PANELS.RegisterHook(1, func(r *http.Request, a *admin.Admin) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{
 				IconName: "icon-image",
 				Title: func(ctx context.Context, count int64) string {
@@ -169,10 +168,10 @@ func NewAppConfig(opts *Options) django.AppConfig {
 					return queries.GetQuerySet[attrs.Definer](&Image{})
 				},
 				URL: func(r *http.Request) string {
-					return django.Reverse("admin:apps:model", "images", "image")
+					return a.Reverse("images:image")
 				},
 			}}
-		}))
+		})
 
 		if !django.AppInstalled("migrator") {
 			var schemaEditor, err = migrator.GetSchemaEditor(db.Driver())

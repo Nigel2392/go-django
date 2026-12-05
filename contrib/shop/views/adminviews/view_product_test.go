@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -51,7 +51,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/memory"
-	"github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/PuerkitoBio/goquery"
@@ -141,14 +140,14 @@ func (p *testAdminSupplierProduct) FieldDefs(ctx context.Context) attrs.Definiti
 
 func testProductPanels(ctx context.Context) []panels.Panel {
 	return []panels.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Slug"),
-		admin.FieldPanel("Category"),
-		admin.FieldPanel("Price"),
-		admin.FieldPanel("TaxRate"),
-		admin.FieldPanel("DiscountPrice"),
-		admin.FieldPanel("Ranking"),
-		admin.FieldPanel("SKU"),
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Slug"),
+		panels.FieldPanel("Category"),
+		panels.FieldPanel("Price"),
+		panels.FieldPanel("TaxRate"),
+		panels.FieldPanel("DiscountPrice"),
+		panels.FieldPanel("Ranking"),
+		panels.FieldPanel("SKU"),
 	}
 }
 
@@ -189,22 +188,15 @@ func TestAdminProductViews(t *testing.T) {
 	mediafiles.SetDefault("memory")
 	permissions.Tester = users.NewPermissionsBackend()
 
-	admin.ConfigureAuth(admin.AuthConfig{
-		GetLoginForm: func(r *http.Request, formOpts ...func(forms.Form)) admin.LoginForm {
-			return auth.UserLoginForm(r, formOpts...)
+	admin.ConfigureAuthentication(admin.FormAuthentication[*auth.BaseUserForm]{
+		LoginForm: func(r *http.Request) *auth.BaseUserForm {
+			return auth.UserLoginForm(r)
 		},
-		Logout: auth.Logout,
+		LogoutFn: auth.Logout,
 	})
 	autherrors.RegisterHook("index")
 
 	attrs.RegisterModel(&AdminProductTestUser{})
-	admin.RegisterApp(
-		"admin_product_test",
-		admin.AppOptions{
-			EnableIndexView: true,
-		},
-		admin.ModelOptions{Name: "User", Model: &AdminProductTestUser{}},
-	)
 
 	contenttypes.Register(&contenttypes.ContentTypeDefinition{
 		ContentObject:  &AdminProductTestUser{},
@@ -255,6 +247,13 @@ func TestAdminProductViews(t *testing.T) {
 			&testAdminSupplierProduct{},
 		}
 		cfg.Init = func(settings django.Settings, db drivers.Database) error {
+			_ = admin.AdminSite.Register(
+				&admin.AppOptions{
+					Name:            "admin_product_test",
+					EnableIndexView: true,
+				},
+				admin.LegacyModelOptions[attrs.Definer]{Name: "user", Model: &AdminProductTestUser{}},
+			)
 			if ed, err := migrator.GetSchemaEditor(db.Driver()); err == nil {
 				_ = ed.DropTable(context.Background(), migrator.NewModelTable(&auditlogs.Entry{}), true)
 			}
@@ -313,7 +312,7 @@ func TestAdminProductViews(t *testing.T) {
 		Apps: []djester.AppInitFuncOrAppConfig{
 			session.NewAppConfig,
 			messages.NewAppConfig,
-			admin.NewAppConfig,
+			func() django.AppConfig { return admin.AdminSite },
 			setupApp,
 			reports.NewAppConfig,
 			auditlogs.NewAppConfig,
@@ -339,7 +338,7 @@ func TestAdminProductViews(t *testing.T) {
 					LoggedIn:        true,
 					IsAdministrator: false,
 					Perms: map[string]bool{
-						"admin:access_admin": true,
+						admin.AdminSite.Name() + ":access_admin": true,
 					},
 				},
 			},
@@ -419,7 +418,7 @@ func TestAdminProductViews(t *testing.T) {
 						Amount:  1,
 					})
 					require.NoError(t, err)
-					emptyEditURL := django.Reverse("admin:apps:model:edit", "shop", "orders", emptyOrder.ID)
+					emptyEditURL := admin.AdminSite.Reverse("shop:orders:edit", emptyOrder.ID)
 					emptyDoc := getOrderEdit(emptyEditURL)
 					require.Contains(t, emptyDoc.Text(), "Redeemed Coupons")
 					require.Contains(t, emptyDoc.Text(), "No coupons redeemed for this order.")
@@ -494,7 +493,7 @@ func TestAdminProductViews(t *testing.T) {
 					})
 					require.NoError(t, err)
 
-					editURL := django.Reverse("admin:apps:model:edit", "shop", "orders", order.ID)
+					editURL := admin.AdminSite.Reverse("shop:orders:edit", order.ID)
 					doc := getOrderEdit(editURL)
 					require.Contains(t, doc.Text(), "Payment "+payment.ID.String())
 					require.Contains(t, doc.Text(), "<admin-test-payment>")
@@ -552,10 +551,10 @@ func TestAdminProductViews(t *testing.T) {
 					defer d.Logout()
 
 					endpoints := []string{
-						django.Reverse("admin:apps:model", "shop", "products"),
-						django.Reverse("admin:apps:model:add", "shop", "products"),
-						django.Reverse("admin:commerce:new_with_supplier", "alpha_supplier"),
-						django.Reverse("admin:apps:model:edit", "shop", "products", seededProd1.ID.String()),
+						admin.AdminSite.Reverse("shop:products"),
+						admin.AdminSite.Reverse("shop:products:add"),
+						admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier"),
+						admin.AdminSite.Reverse("shop:products:edit", seededProd1.ID.String()),
 					}
 
 					for _, ep := range endpoints {
@@ -580,7 +579,7 @@ func TestAdminProductViews(t *testing.T) {
 					loginResp.Body.Close()
 					defer d.Logout()
 
-					listURL := django.Reverse("admin:apps:model", "shop", "products")
+					listURL := admin.AdminSite.Reverse("shop:products")
 
 					// 1. Full list renders both products, their categories, prices, and edit links
 					resp, err := d.Get(listURL, nil, nil)
@@ -595,7 +594,7 @@ func TestAdminProductViews(t *testing.T) {
 					asserter.Assert(strings.Contains(htmlText, "Computer Hardware"), "Expected Computer Hardware category in list")
 					asserter.Assert(strings.Contains(htmlText, "Studio Audio"), "Expected Studio Audio category in list")
 
-					editHref1 := django.Reverse("admin:apps:model:edit", "shop", "products", seededProd1.ID.String())
+					editHref1 := admin.AdminSite.Reverse("shop:products:edit", seededProd1.ID.String())
 					resp.Assert(t, true).AssertHTML(
 						djester.HasElement(fmt.Sprintf(`a[href="%s"]`, editHref1)),
 					)
@@ -677,7 +676,7 @@ func TestAdminProductViews(t *testing.T) {
 						_, _ = queries.GetQuerySet(&orders.SupplierModel{}).Filter("InternalName", "legacy_unregistered").Delete()
 					}()
 
-					addSupplierURL := django.Reverse("admin:apps:model:add", "shop", "products")
+					addSupplierURL := admin.AdminSite.Reverse("shop:products:add")
 					resp, err := d.Get(addSupplierURL, nil, nil)
 					asserter.Assert(err == nil, "GET supplier selection view failed: %v", err)
 					asserter.AssertEqual(http.StatusOK, resp.StatusCode)
@@ -692,9 +691,9 @@ func TestAdminProductViews(t *testing.T) {
 						}
 					})
 
-					alphaHref := django.Reverse("admin:commerce:new_with_supplier", "alpha_supplier")
-					betaHref := django.Reverse("admin:commerce:new_with_supplier", "beta_supplier")
-					legacyHref := django.Reverse("admin:commerce:new_with_supplier", "legacy_unregistered")
+					alphaHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier")
+					betaHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "beta_supplier")
+					legacyHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "legacy_unregistered")
 
 					asserter.AssertContains(hrefs, alphaHref)
 					asserter.AssertContains(hrefs, betaHref)
@@ -732,14 +731,14 @@ func TestAdminProductViews(t *testing.T) {
 					defer d.Logout()
 
 					// 1. Invalid supplier returns 404 Not Found
-					invalidURL := django.Reverse("admin:commerce:new_with_supplier", "non_existent_supplier")
+					invalidURL := admin.AdminSite.Reverse("commerce:new_with_supplier", "non_existent_supplier")
 					invResp, err := d.Get(invalidURL, nil, nil)
 					asserter.Assert(err == nil, "GET invalid supplier failed: %v", err)
 					asserter.AssertEqual(http.StatusNotFound, invResp.StatusCode)
 					invResp.Body.Close()
 
 					// 2. GET with valid supplier renders the add form with both base and specific fields
-					addURL := django.Reverse("admin:commerce:new_with_supplier", "alpha_supplier")
+					addURL := admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier")
 					getResp, err := d.Get(addURL, nil, nil)
 					asserter.Assert(err == nil, "GET ViewAddProduct failed: %v", err)
 					asserter.AssertEqual(http.StatusOK, getResp.StatusCode)
@@ -808,7 +807,7 @@ func TestAdminProductViews(t *testing.T) {
 					loginResp.Body.Close()
 					defer d.Logout()
 
-					editURL := django.Reverse("admin:apps:model:edit", "shop", "products", seededProd1.ID.String())
+					editURL := admin.AdminSite.Reverse("shop:products:edit", seededProd1.ID.String())
 
 					// 1. GET renders edit form pre-populated with existing base and specific values
 					getResp, err := d.Get(editURL, nil, nil)

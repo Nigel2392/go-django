@@ -29,7 +29,7 @@
                         </svg>
                     {{ end }}
                 </div>
-                <a class="model-list-item-link" href="{{ printf "%s?next=%s" (url "admin:pages:edit" $node.ID) (urlquery (url "admin:pages:delete" $context.Data.page_object.ID)) }}">
+                <a class="model-list-item-link" href="{{ printf "%s?next=%s" (admin_url "pages:edit" $node.ID) (urlquery (admin_url "pages:delete" $context.Data.page_object.ID)) }}">
                     {{ if eq $idx 0 }}
                         <strong>{{ $node.Title }} ({{ $node.ID }})</strong>
                     {{ else }}
@@ -50,7 +50,7 @@
             {{ if $BackURL }}
                 <a class="button secondary" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
-                <a class="button secondary" href="{{ url "admin:pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
+                <a class="button secondary" href="{{ admin_url "pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
             {{ end }}
         </div>
     </form>

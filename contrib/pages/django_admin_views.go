@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -42,7 +42,7 @@ import (
 	"github.com/a-h/templ"
 )
 
-func getListActions(next string) []*columns.ListAction[attrs.Definer] {
+func getListActions(adminSite *admin.Admin, next string) []*columns.ListAction[attrs.Definer] {
 	return []*columns.ListAction[attrs.Definer]{
 		{
 			Show: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
@@ -56,8 +56,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:edit",
+				var u = adminSite.Reverse(
+					"pages:edit",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -77,8 +77,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:revisions",
+				var u = adminSite.Reverse(
+					"pages:revisions",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -110,8 +110,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:type",
+				var u = adminSite.Reverse(
+					"pages:type",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -127,8 +127,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				return trans.T(r.Context(), "History")
 			},
 			URL: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
-				var u = django.Reverse(
-					"admin:auditlogs",
+				var u = adminSite.Reverse(
+					"auditlogs",
 				)
 				var url, err = url.Parse(u)
 				if err != nil {
@@ -153,8 +153,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:move",
+				var u = adminSite.Reverse(
+					"pages:move",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -174,8 +174,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:publish",
+				var u = adminSite.Reverse(
+					"pages:publish",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -195,8 +195,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:unpublish",
+				var u = adminSite.Reverse(
+					"pages:unpublish",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -216,8 +216,8 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 				if primaryField == nil {
 					return ""
 				}
-				var u = django.Reverse(
-					"admin:pages:delete",
+				var u = adminSite.Reverse(
+					"pages:delete",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -228,9 +228,9 @@ func getListActions(next string) []*columns.ListAction[attrs.Definer] {
 	}
 }
 
-func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition) {
+func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer]) {
 	if !permissions.HasPermission(r, "pages:outdated", "pages:list") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -251,7 +251,7 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 
 	cols[0] = cols[1]
 	cols[1] = &columns.ListActionsColumn[attrs.Definer]{
-		Actions: getListActions(""),
+		Actions: getListActions(a.Admin, ""),
 	}
 
 	var filter = filters.NewFilters[*PageNode](
@@ -387,11 +387,11 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 		PageParam:       "page",
 		AmountParam:     "amount",
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/admin_outdated_list.tmpl",
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[attrs.Definer], viewCtx ctx.Context) (ctx.Context, error) {
-			var context = admin.NewContext(
-				req, admin.AdminSite, viewCtx,
+			var context = a.Admin.NewContext(
+				req, viewCtx,
 			)
 
 			context.Set("app", a)
@@ -428,8 +428,8 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 					return ""
 				}
 
-				var u = django.Reverse(
-					"admin:pages:edit",
+				var u = a.Admin.Reverse(
+					"pages:edit",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -442,10 +442,10 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 	views.Invoke(view, w, r)
 }
 
-func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func listPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 
 	if !permissions.HasObjectPermission(r, p, "pages:list") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -457,14 +457,14 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 		))
 	}
 
-	var next = django.Reverse(
-		"admin:pages:list",
+	var next = a.Admin.Reverse(
+		"pages:list",
 		p.ID(),
 	)
 
 	cols[0] = cols[1]
 	cols[1] = &columns.ListActionsColumn[attrs.Definer]{
-		Actions: getListActions(next),
+		Actions: getListActions(a.Admin, next),
 	}
 
 	var amount = m.ListView.PerPage
@@ -492,11 +492,11 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 		Model:         &PageNode{},
 
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/admin_list.tmpl",
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[attrs.Definer], viewCtx ctx.Context) (ctx.Context, error) {
-			var context = admin.NewContext(
-				req, admin.AdminSite, viewCtx,
+			var context = a.Admin.NewContext(
+				req, viewCtx,
 			)
 
 			var contentType *contenttypes.ContentTypeDefinition
@@ -525,13 +525,13 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 				return nil, err
 			}
 
-			breadcrumbs, err := getPageBreadcrumbs(r, p, false)
+			breadcrumbs, err := getPageBreadcrumbs(a.Admin, r, p, false)
 			if err != nil {
 				return nil, err
 			}
 			context.SetPage(admin.PageOptions{
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 				TitleFn: trans.SP(
 					"%s %q (%d child)",
 					"%s %q (%d children)",
@@ -550,7 +550,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return permissions.HasObjectPermission(r, p, "pages:edit")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:edit", p.PK)
+									return a.Admin.Reverse("pages:edit", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -559,7 +559,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return permissions.HasObjectPermission(r, p, "pages:view_revisions")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:revisions", p.PK)
+									return a.Admin.Reverse("pages:revisions", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -568,7 +568,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return permissions.HasObjectPermission(r, p, "pages:add")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:type", p.PK)
+									return a.Admin.Reverse("pages:type", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -577,7 +577,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return p.Depth > 0 && permissions.HasObjectPermission(r, p, "pages:move")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:move", p.PK)
+									return a.Admin.Reverse("pages:move", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -586,7 +586,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return !p.IsPublished() && permissions.HasObjectPermission(r, p, "pages:publish")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:publish", p.PK)
+									return a.Admin.Reverse("pages:publish", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -595,7 +595,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return p.IsPublished() && permissions.HasObjectPermission(r, p, "pages:unpublish")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:unpublish", p.PK)
+									return a.Admin.Reverse("pages:unpublish", p.PK)
 								},
 							},
 							&menu.BaseAction{
@@ -604,7 +604,7 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 									return permissions.HasObjectPermission(r, p, "pages:delete")
 								},
 								URL: func(r *http.Request) string {
-									return django.Reverse("admin:pages:delete", p.PK)
+									return a.Admin.Reverse("pages:delete", p.PK)
 								},
 							},
 						},
@@ -638,8 +638,8 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 					return ""
 				}
 
-				var u = django.Reverse(
-					"admin:pages:edit",
+				var u = a.Admin.Reverse(
+					"pages:edit",
 					primaryField.GetValue(),
 				)
 				return addNextUrl(
@@ -652,10 +652,10 @@ func listPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 	views.Invoke(view, w, r)
 }
 
-func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 
 	if !permissions.HasObjectPermission(r, p, "pages:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -676,10 +676,10 @@ func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 	)
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/choose_page_type.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -691,7 +691,7 @@ func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 				context.Set("BackURL", next)
 			}
 
-			var breadcrumbs, err = getPageBreadcrumbs(r, p, true)
+			var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, true)
 			if err != nil {
 				return nil, err
 			}
@@ -700,7 +700,7 @@ func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 				TitleFn:     trans.S("Choose Page Type"),
 				SubtitleFn:  trans.S("Select the type of page you want to create"),
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 			})
 
 			return context, nil
@@ -710,9 +710,9 @@ func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 	views.Invoke(view, w, r)
 }
 
-func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func addPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -845,10 +845,10 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefiniti
 	var view = &views.FormView[*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
 		BaseView: views.BaseView{
 			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: admin.BASE_KEY,
+			BaseTemplateKey: a.Admin.Name(),
 			TemplateName:    "pages/admin/add_page.tmpl",
 			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var context = admin.NewContext(req, admin.AdminSite, nil)
+				var context = a.Admin.NewContext(req, nil)
 
 				context.Set("app", a)
 				context.Set("model", m)
@@ -859,14 +859,14 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefiniti
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
-				context.Set("PostURL", django.Reverse(
-					"admin:pages:add",
+				context.Set("PostURL", a.Admin.Reverse(
+					"pages:add",
 					p.ID(),
 					cType.AppLabel(),
 					cType.Model(),
 				))
 
-				var breadcrumbs, err = getPageBreadcrumbs(r, p, true)
+				var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, true)
 				if err != nil {
 					return nil, err
 				}
@@ -874,7 +874,7 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefiniti
 				context.SetPage(admin.PageOptions{
 					TitleFn:     trans.S("Add %q", cType.Model()),
 					BreadCrumbs: breadcrumbs,
-					Actions:     getPageActions(r, p),
+					Actions:     getPageActions(a.Admin, r, p),
 				})
 
 				return context, nil
@@ -890,7 +890,7 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefiniti
 			messages.Success(r, "Page created successfully")
 
 			var ref = instance.(Page).Reference()
-			var listViewURL = django.Reverse("admin:pages:list", ref.ID())
+			var listViewURL = a.Admin.Reverse("pages:list", ref.ID())
 			http.Redirect(w, r, listViewURL, http.StatusSeeOther)
 		},
 	}
@@ -901,10 +901,10 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefiniti
 	}
 }
 
-func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func editPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 
 	if !permissions.HasObjectPermission(r, p, "pages:edit") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -1075,10 +1075,10 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer]]{
 		BaseView: views.BaseView{
 			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: admin.BASE_KEY,
+			BaseTemplateKey: a.Admin.Name(),
 			TemplateName:    "pages/admin/edit_page.tmpl",
 			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var context = admin.NewContext(req, admin.AdminSite, nil)
+				var context = a.Admin.NewContext(req, nil)
 
 				context.Set("app", a)
 				context.Set("model", m)
@@ -1089,9 +1089,9 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
-				context.Set("PostURL", django.Reverse("admin:pages:edit", p.Reference().ID()))
+				context.Set("PostURL", a.Admin.Reverse("pages:edit", p.Reference().ID()))
 
-				var breadcrumbs, err = getPageBreadcrumbs(r, p, false)
+				var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, false)
 				if err != nil {
 					return nil, err
 				}
@@ -1099,7 +1099,7 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 				context.SetPage(admin.PageOptions{
 					TitleFn:     trans.S("Edit %q", instance.Reference().Title),
 					BreadCrumbs: breadcrumbs,
-					Actions:     getPageActions(r, p),
+					Actions:     getPageActions(a.Admin, r, p),
 				})
 
 				return context, nil
@@ -1129,9 +1129,9 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 
 			var redirectURL string
 			if unpublishPage && ref.Numchild > 0 && ref.StatusFlags.Is(StatusFlagPublished) {
-				redirectURL = django.Reverse("admin:pages:unpublish", ref.ID())
+				redirectURL = a.Admin.Reverse("pages:unpublish", ref.ID())
 			} else {
-				redirectURL = django.Reverse("admin:pages:list", ref.ID())
+				redirectURL = a.Admin.Reverse("pages:list", ref.ID())
 			}
 			http.Redirect(w, r, redirectURL, http.StatusSeeOther)
 		},
@@ -1143,9 +1143,9 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 	}
 }
 
-func deletePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func deletePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:delete") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -1193,19 +1193,19 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefin
 		messages.Warning(r, "Page deleted successfully")
 
 		if p.Depth > 0 {
-			http.Redirect(w, r, django.Reverse("admin:pages:list", parent.ID()), http.StatusSeeOther)
+			http.Redirect(w, r, a.Admin.Reverse("pages:list", parent.ID()), http.StatusSeeOther)
 			return
 		}
-		http.Redirect(w, r, django.Reverse("admin:pages"), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages"), http.StatusSeeOther)
 		return
 	}
 
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/delete_page.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -1217,7 +1217,7 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefin
 			}
 			context.Set("BackURL", backURL)
 
-			var breadcrumbs, err = getPageBreadcrumbs(r, p, false)
+			var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1236,7 +1236,7 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefin
 				TitleFn:     trans.S("Delete %q", p.Title),
 				SubtitleFn:  trans.S("Are you sure you want to delete this page?"),
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 			})
 
 			return context, nil
@@ -1249,15 +1249,15 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefin
 	}
 }
 
-func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:publish") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
 	if !p.IsPublished() {
 		messages.Warning(r, "Page was already not published")
-		http.Redirect(w, r, django.Reverse("admin:pages:list", p.ID()), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:list", p.ID()), http.StatusSeeOther)
 		return
 	}
 
@@ -1292,16 +1292,16 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 			return
 		}
 
-		http.Redirect(w, r, django.Reverse("admin:pages:list", p.ID()), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:list", p.ID()), http.StatusSeeOther)
 		return
 	}
 
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/unpublish_page.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -1311,7 +1311,7 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 				context.Set("BackURL", q)
 			}
 
-			var breadcrumbs, err = getPageBreadcrumbs(r, p, false)
+			var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1320,7 +1320,7 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 				TitleFn:     trans.S("Unpublish %q", p.Title),
 				SubtitleFn:  trans.S("Unpublishing a page will remove it from the live site"),
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 			})
 
 			return context, nil
@@ -1333,15 +1333,15 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDe
 	}
 }
 
-func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func publishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:publish") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
 	if p.IsPublished() {
 		messages.Warning(r, "Page was already published")
-		http.Redirect(w, r, django.Reverse("admin:pages:list", p.ID()), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:list", p.ID()), http.StatusSeeOther)
 		return
 	}
 
@@ -1354,7 +1354,7 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 		var publishNode = r.FormValue("publish-node") == "publish-node"
 		if !publishNode {
 			messages.Warning(r, "No action taken, something has went wrong with the submission.")
-			http.Redirect(w, r, django.Reverse("admin:pages:publish", p.ID()), http.StatusSeeOther)
+			http.Redirect(w, r, a.Admin.Reverse("pages:publish", p.ID()), http.StatusSeeOther)
 			return
 		}
 
@@ -1377,16 +1377,16 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 			return
 		}
 
-		http.Redirect(w, r, django.Reverse("admin:pages:list", p.ID()), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:list", p.ID()), http.StatusSeeOther)
 		return
 	}
 
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/publish_page.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -1396,7 +1396,7 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 				context.Set("BackURL", q)
 			}
 
-			var breadcrumbs, err = getPageBreadcrumbs(r, p, false)
+			var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1405,7 +1405,7 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 				TitleFn:     trans.S("Publish %q", p.Title),
 				SubtitleFn:  trans.S("Publishing a page will make it live on the site"),
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 			})
 
 			return context, nil
@@ -1418,9 +1418,9 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 	}
 }
 
-func movePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func movePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:move") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -1456,7 +1456,7 @@ func movePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 			return
 		}
 
-		http.Redirect(w, r, django.Reverse("admin:pages:list", p.ID()), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:list", p.ID()), http.StatusSeeOther)
 		return
 	}
 
@@ -1475,10 +1475,10 @@ func movePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 renderView:
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/move_page.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -1489,7 +1489,7 @@ renderView:
 				context.Set("BackURL", q)
 			}
 
-			var breadcrumbs, err = getPageBreadcrumbs(r, p, false)
+			var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, false)
 			if err != nil {
 				return nil, err
 			}
@@ -1498,7 +1498,7 @@ renderView:
 				TitleFn:     trans.S("Move %q", p.Title),
 				SubtitleFn:  trans.S("Moving a page will change its position in the hierarchy"),
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 			})
 
 			return context, nil

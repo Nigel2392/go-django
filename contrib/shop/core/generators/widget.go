@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -41,7 +42,7 @@ func (b *CouponGeneratorWidget) GetContextData(c context.Context, id string, nam
 	base := b.BaseWidget.GetContextData(c, id, name, value, attrs)
 	time := time.Now()
 	base.Set("generator", map[string]any{
-		"url": django.Reverse("admin:ext:shop:generate_coupon"),
+		"url": admin.AdminSite.Reverse("shop:api:generate_coupon"),
 		"time": map[string]int{
 			"year":    time.Year(),
 			"month":   int(time.Month()),

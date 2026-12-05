@@ -257,23 +257,16 @@ func registerTestSettings() {
 }
 
 func initAdminApp() django.AppConfig {
-	admin.ConfigureAuth(admin.AuthConfig{
-		GetLoginForm: func(r *http.Request, formOpts ...func(forms.Form)) admin.LoginForm {
-			return auth.UserLoginForm(r, formOpts...)
+	admin.ConfigureAuthentication(admin.FormAuthentication[*auth.BaseUserForm]{
+		LoginForm: func(r *http.Request) *auth.BaseUserForm {
+			return auth.UserLoginForm(r)
 		},
-		Logout: auth.Logout,
+		LogoutFn: auth.Logout,
 	})
 
 	attrs.RegisterModel(&User{})
-	admin.RegisterApp(
-		"settings_test",
-		admin.AppOptions{
-			EnableIndexView: true,
-		},
-		admin.ModelOptions{Name: "User", Model: &User{}},
-	)
 	autherrors.RegisterHook("index")
-	return admin.NewAppConfig()
+	return admin.AdminSite
 }
 
 // assertGroupHasSettingInHTML checks the rendered StructBlock telepath arguments on the page

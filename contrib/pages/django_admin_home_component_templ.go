@@ -14,7 +14,6 @@ import "bytes"
 import "net/http"
 import "github.com/Nigel2392/go-django/src/views/list"
 import "github.com/Nigel2392/go-django/src/core/attrs"
-import "github.com/Nigel2392/go-django/src"
 import "github.com/Nigel2392/go-django/src/core/trans"
 import "github.com/Nigel2392/go-django/src/forms/media"
 import "github.com/Nigel2392/go-django/contrib/admin/components/columns"
@@ -24,9 +23,10 @@ var (
 )
 
 type PagesAdminHomeComponent struct {
-	ListFields       []string
-	AdminApplication *admin.AdminApplication
-	Request          *http.Request
+	ListFields []string
+	AdminSite  *admin.Admin
+	App        *PagesAdminApp
+	Request    *http.Request
 }
 
 func (p *PagesAdminHomeComponent) html(upper *list.List[attrs.Definer]) templ.Component {
@@ -57,7 +57,7 @@ func (p *PagesAdminHomeComponent) html(upper *list.List[attrs.Definer]) templ.Co
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(trans.T(ctx, "Pages"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/pages/django_admin_home_component.templ`, Line: 27, Col: 39}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `django_admin_home_component.templ`, Line: 27, Col: 39}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
@@ -96,24 +96,42 @@ func (p *PagesAdminHomeComponent) HTML() template.HTML {
 		return template.HTML("")
 	}
 
-	var app, ok = admin.AdminSite.Apps.Get(AdminPagesAppName)
-	if !ok {
-		return template.HTML("")
+	var adminSite = p.AdminSite
+	if adminSite == nil {
+		adminSite = admin.AdminSite
 	}
 
-	model, ok := app.Models.Get(AdminPagesModelPath)
-	if !ok {
+	var model *admin.ModelDefinition[attrs.Definer]
+	if p.App != nil {
+		model = p.App.Model
+	}
+
+	var listable admin.ListableModel[attrs.Definer]
+	if model == nil {
+		if def := adminSite.FindDefinition(&PageNode{}, AdminPagesAppName); def != nil {
+			if md, ok := def.(*admin.ModelDefinition[attrs.Definer]); ok {
+				model = md
+			} else if lm, ok := def.(admin.ListableModel[attrs.Definer]); ok {
+				listable = lm
+			}
+		}
+	}
+	if model == nil && listable == nil {
 		return template.HTML("")
 	}
 
 	var cols = make([]list.ListColumn[attrs.Definer], len(p.ListFields)+1)
 	for i, field := range p.ListFields {
-		cols[i+1] = model.GetColumn(p.Request.Context(), model.ListView, field)
+		if model != nil {
+			cols[i+1] = model.GetColumn(p.Request.Context(), model.ListView, field)
+		} else {
+			cols[i+1] = listable.ListColumn(p.Request.Context(), field)
+		}
 	}
 
 	cols[0] = cols[1]
 	cols[1] = &columns.ListActionsColumn[attrs.Definer]{
-		Actions: getListActions(django.Reverse("admin")),
+		Actions: getListActions(adminSite, adminSite.Reverse("home")),
 	}
 
 	var pagesList = make([]attrs.Definer, len(pages))

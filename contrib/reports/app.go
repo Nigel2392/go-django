@@ -3,10 +3,9 @@ package reports
 import (
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -29,12 +28,7 @@ var Reports *ReportsApp = &ReportsApp{
 func NewAppConfig() django.AppConfig {
 	Reports.Init = func(settings django.Settings) error {
 
-		goldcrest.Register(
-			admin.RegisterMenuItemHook, 0,
-			admin.RegisterMenuItemHookFunc(RegisterAdminMenuItem),
-		)
-
-		admin2.HOOK_TPL_MAIN_MENU.RegisterHook(0, func(a *admin2.Admin, r *http.Request, i components.Items[menu.MenuItem]) {
+		admin.HOOK_TPL_MAIN_MENU.RegisterHook(0, func(a *admin.Admin, r *http.Request, i components.Items[menu.MenuItem]) {
 			RegisterAdminMenuItem(r, a, i)
 		})
 

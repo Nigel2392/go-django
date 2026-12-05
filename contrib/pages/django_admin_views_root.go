@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
@@ -32,14 +32,14 @@ import (
 	"github.com/a-h/templ"
 )
 
-func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition) {
+func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer]) {
 	if !permissions.HasPermission(r, "pages:list") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
-	var next = django.Reverse(
-		"admin:pages",
+	var next = a.Admin.Reverse(
+		"pages",
 	)
 
 	var sortBuilder = columns.NewSortableColumnBuilder(m.Model)
@@ -52,7 +52,7 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 
 	cols[0] = cols[1]
 	cols[1] = &columns.ListActionsColumn[attrs.Definer]{
-		Actions: getListActions(next),
+		Actions: getListActions(a.Admin, next),
 	}
 
 	var amount = m.ListView.PerPage
@@ -67,11 +67,11 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 		AmountParam:     "amount",
 		PageParam:       "page",
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/admin_root_list.tmpl",
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[attrs.Definer], viewCtx ctx.Context) (ctx.Context, error) {
-			var context = admin.NewContext(
-				req, admin.AdminSite, viewCtx,
+			var context = a.Admin.NewContext(
+				req, viewCtx,
 			)
 
 			var paginator = list.PaginatorFromContext[attrs.Definer](req.Context())
@@ -93,7 +93,7 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 							Text: trans.S("Add Root Page"),
 							Type: components.ClassTypeSecondary,
 						}, func() string {
-							return django.Reverse("admin:pages:root_type")
+							return a.Admin.Reverse("pages:root_type")
 						}),
 					),
 				},
@@ -124,8 +124,8 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 					return ""
 				}
 
-				return django.Reverse(
-					"admin:pages:edit",
+				return a.Admin.Reverse(
+					"pages:edit",
 					primaryField.GetValue(),
 				)
 			})
@@ -140,10 +140,10 @@ func listRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 	}
 }
 
-func chooseRootPageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition) {
+func chooseRootPageTypeHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer]) {
 
 	if !permissions.HasPermission(r, "pages:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -153,10 +153,10 @@ func chooseRootPageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.
 	)
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/choose_root_page_type.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 
 			context.Set("app", a)
 			context.Set("model", m)
@@ -179,9 +179,9 @@ func chooseRootPageTypeHandler(w http.ResponseWriter, r *http.Request, a *admin.
 	views.Invoke(view, w, r)
 }
 
-func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition) {
+func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer]) {
 	if !permissions.HasPermission(r, "pages:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -213,13 +213,13 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 	if definition.DisallowRoot {
 		// except.Fail(http.StatusBadRequest, "this page type cannot be a root page")
 		messages.Error(r, trans.T(r.Context(), "This page type cannot be a root page"))
-		http.Redirect(w, r, django.Reverse("admin:pages:root_type"), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:root_type"), http.StatusSeeOther)
 		return
 	}
 
 	if definition.DisallowCreate {
 		messages.Error(r, trans.T(r.Context(), "Creation of this page type is disallowed"))
-		http.Redirect(w, r, django.Reverse("admin:pages:root_type"), http.StatusSeeOther)
+		http.Redirect(w, r, a.Admin.Reverse("pages:root_type"), http.StatusSeeOther)
 		return
 	}
 
@@ -319,10 +319,10 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 	var view = &views.FormView[*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
 		BaseView: views.BaseView{
 			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: admin.BASE_KEY,
+			BaseTemplateKey: a.Admin.Name(),
 			TemplateName:    "pages/admin/add_root_page.tmpl",
 			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var context = admin.NewContext(req, admin.AdminSite, nil)
+				var context = a.Admin.NewContext(req, nil)
 
 				context.Set("app", a)
 				context.Set("model", m)
@@ -332,8 +332,8 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
-				context.Set("PostURL", django.Reverse(
-					"admin:pages:root_add",
+				context.Set("PostURL", a.Admin.Reverse(
+					"pages:root_add",
 					cType.AppLabel(),
 					cType.Model(),
 				))
@@ -362,7 +362,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 			messages.Success(r, "Root page created successfully")
 
 			var ref = instance.(Page).Reference()
-			var listViewURL = django.Reverse("admin:pages:list", ref.ID())
+			var listViewURL = a.Admin.Reverse("pages:list", ref.ID())
 			http.Redirect(w, r, listViewURL, http.StatusSeeOther)
 		},
 	}

@@ -31,7 +31,7 @@
             {{ if $BackURL }}
                 <a class="button warning" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
-                <a class="button warning" href="{{ url "admin:pages:root_type" }}">{{ T "Back" }}</a>
+                <a class="button warning" href="{{ admin_url "pages:root_type" }}">{{ T "Back" }}</a>
             {{ end }}
         </div>
     </form>

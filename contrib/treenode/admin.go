@@ -10,7 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -47,7 +47,7 @@ var (
 	registeredAdminHooks   sync.Map
 )
 
-func registerTreeAssets(adminSite *admin2.Admin) {
+func registerTreeAssets(adminSite *admin.Admin) {
 	registerTreeStaticOnce.Do(func() {
 		static.AddFS(filesystem.Sub(treeMenuAssets, "assets"), filesystem.MatchPrefix("treenode/"))
 	})
@@ -58,7 +58,7 @@ func registerTreeAssets(adminSite *admin2.Admin) {
 
 	registeredAdmins.Store(adminSite, struct{}{})
 	if _, loaded := registeredAdminHooks.LoadOrStore(adminSite, struct{}{}); !loaded {
-		admin2.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin2.Admin) media.Media {
+		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin.Admin) media.Media {
 			if a != adminSite {
 				return nil
 			}
@@ -71,7 +71,7 @@ func registerTreeAssets(adminSite *admin2.Admin) {
 }
 
 type TreeNodeListOptions[T Model] struct {
-	admin2.FieldsView
+	admin.FieldsView
 
 	PerPage           uint64
 	Ordering          []string
@@ -79,41 +79,41 @@ type TreeNodeListOptions[T Model] struct {
 	Columns           map[string]list.ListColumn[T]
 	Format            map[string]func(v any) any
 	Filters           []filters.FilterSpec[T]
-	BulkActions       []admin2.BulkAction[T]
-	GetQuerySet       func(r *http.Request, adminSite *admin2.Admin, model admin2.Model, parent T) *queries.QuerySet[T]
-	GetList           func(r *http.Request, adminSite *admin2.Admin, model admin2.Model, results []T) (list.StringRenderer, error)
+	BulkActions       []admin.BulkAction[T]
+	GetQuerySet       func(r *http.Request, adminSite *admin.Admin, model admin.Model, parent T) *queries.QuerySet[T]
+	GetList           func(r *http.Request, adminSite *admin.Admin, model admin.Model, results []T) (list.StringRenderer, error)
 	RowActions        func(r *http.Request, next string) []*columns.ListAction[T]
 	NodeHeaderActions func(r *http.Request, node T) []menu.Action
 }
 
 type AddChildModel interface {
-	admin2.Model
-	AddChildView(*admin2.Admin, admin2.Model) admin2.CreateView
+	admin.Model
+	AddChildView(*admin.Admin, admin.Model) admin.CreateView
 }
 
 type MoveableModel interface {
-	admin2.Model
-	MoveView(*admin2.Admin, admin2.Model) admin2.AdminView
+	admin.Model
+	MoveView(*admin.Admin, admin.Model) admin.AdminView
 }
 
 type TreeNodeModelOptions[T Model] struct {
-	admin2.ModelOptions[T]
+	admin.ModelOptions[T]
 
 	List               TreeNodeListOptions[T]
-	BindModel          func(adminSite *admin2.Admin, app admin2.App, base *TreeNodeModel[T]) (admin2.Model, error)
-	ListViewFn         func(*admin2.Admin, *TreeNodeModel[T]) admin2.ListView
-	ChildrenListViewFn func(*admin2.Admin, *TreeNodeModel[T]) admin2.ListView
-	Routing            func(mux.Multiplexer, *admin2.Admin, *TreeNodeModel[T])
+	BindModel          func(adminSite *admin.Admin, app admin.App, base *TreeNodeModel[T]) (admin.Model, error)
+	ListViewFn         func(*admin.Admin, *TreeNodeModel[T]) admin.ListView
+	ChildrenListViewFn func(*admin.Admin, *TreeNodeModel[T]) admin.ListView
+	Routing            func(mux.Multiplexer, *admin.Admin, *TreeNodeModel[T])
 }
 
-func (m TreeNodeModelOptions[T]) Bind(adminSite *admin2.Admin, app admin2.App) (admin2.Model, error) {
+func (m TreeNodeModelOptions[T]) Bind(adminSite *admin.Admin, app admin.App) (admin.Model, error) {
 	registerTreeAssets(adminSite)
 
 	opts := m.ModelOptions
 	userModelBind := opts.BindModel
 	treeBind := m.BindModel
 
-	opts.BindModel = func(a *admin2.Admin, ap admin2.App, base *admin2.OptionsModel[T]) (admin2.Model, error) {
+	opts.BindModel = func(a *admin.Admin, ap admin.App, base *admin.OptionsModel[T]) (admin.Model, error) {
 		tree := &TreeNodeModel[T]{
 			OptionsModel: base,
 			Options:      m,
@@ -148,22 +148,22 @@ func (m TreeNodeModelOptions[T]) Bind(adminSite *admin2.Admin, app admin2.App) (
 }
 
 var (
-	_ admin2.Model                = (*TreeNodeModel[Model])(nil)
-	_ admin2.ListableModel[Model] = (*TreeNodeModel[Model])(nil)
+	_ admin.Model                = (*TreeNodeModel[Model])(nil)
+	_ admin.ListableModel[Model] = (*TreeNodeModel[Model])(nil)
 )
 
 type TreeNodeModel[T Model] struct {
-	*admin2.OptionsModel[T]
+	*admin.OptionsModel[T]
 	Options TreeNodeModelOptions[T]
-	admin   *admin2.Admin
-	this    admin2.Model
+	admin   *admin.Admin
+	this    admin.Model
 }
 
-func (m *TreeNodeModel[T]) Admin() *admin2.Admin {
+func (m *TreeNodeModel[T]) Admin() *admin.Admin {
 	return m.admin
 }
 
-func (m *TreeNodeModel[T]) self() admin2.Model {
+func (m *TreeNodeModel[T]) self() admin.Model {
 	if m.this != nil {
 		return m.this
 	}
@@ -192,7 +192,7 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 		return nil
 	}
 
-	rootURL, rootImpl, err := m.admin.ModelURL(m.self(), admin2.URL_INDEX)
+	rootURL, rootImpl, err := m.admin.ModelURL(m.self(), admin.URL_INDEX)
 	if err != nil || !rootImpl {
 		if err != nil {
 			logger.Errorf(
@@ -205,7 +205,7 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 
 	itemURL, itemImpl, err := m.admin.ModelURL(m.self(), URL_CHILDREN, "__NODE_ID__")
 	if err != nil || !itemImpl {
-		itemURL, itemImpl, err = m.admin.ModelURL(m.self(), admin2.URL_EDIT, "__NODE_ID__")
+		itemURL, itemImpl, err = m.admin.ModelURL(m.self(), admin.URL_EDIT, "__NODE_ID__")
 		if err != nil || !itemImpl {
 			itemURL = ""
 		}
@@ -239,7 +239,7 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 
 func (m *TreeNodeModel[T]) CanBuildModelURL(model any, viewName string) bool {
 	switch viewName {
-	case admin2.URL_INDEX, URL_CHILDREN, URL_MENU:
+	case admin.URL_INDEX, URL_CHILDREN, URL_MENU:
 		return true
 	case URL_ADD_CHILD:
 		_, ok := m.self().(AddChildModel)
@@ -258,7 +258,7 @@ func (m *TreeNodeModel[T]) BuildModelURL(sb builder.Builder, model any, viewName
 	}
 
 	switch viewName {
-	case admin2.URL_INDEX:
+	case admin.URL_INDEX:
 		sb.WriteString(m.GetName())
 	case URL_MENU:
 		sb.WriteString(m.GetName() + mux.NAME_SEPARATOR + URL_MENU)
@@ -275,7 +275,7 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 
 	self := m.self()
 	var listHandler http.Handler
-	if listable, ok := self.(admin2.ListableModel[T]); ok {
+	if listable, ok := self.(admin.ListableModel[T]); ok {
 		listHandler = views.Serve(listable.ListView(m.admin, self))
 	} else {
 		listHandler = views.Serve(m.ListView(m.admin, self))
@@ -290,8 +290,8 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 
 	modelRoute.Get("menu/", http.HandlerFunc(m.menuHandler), URL_MENU)
 
-	if creatable, ok := self.(admin2.CreateableModel); ok {
-		modelRoute.Get("add/", views.Serve(creatable.CreateView(m.admin, self)), admin2.URL_ADD)
+	if creatable, ok := self.(admin.CreateableModel); ok {
+		modelRoute.Get("add/", views.Serve(creatable.CreateView(m.admin, self)), admin.URL_ADD)
 		modelRoute.Post("add/", views.Serve(creatable.CreateView(m.admin, self)))
 	}
 
@@ -300,8 +300,8 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post(fmt.Sprintf("add/<<%s>>/", TreeNodeIDVariableName), views.Serve(addChild.AddChildView(m.admin, self)))
 	}
 
-	if editable, ok := self.(admin2.EditableModel[T]); ok {
-		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)), admin2.URL_EDIT)
+	if editable, ok := self.(admin.EditableModel[T]); ok {
+		modelRoute.Get("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)), admin.URL_EDIT)
 		modelRoute.Post("edit/<<model_id>>/", views.Serve(editable.EditView(m.admin, self)))
 	}
 
@@ -310,13 +310,13 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post(fmt.Sprintf("move/<<%s>>/", TreeNodeIDVariableName), views.Serve(moveable.MoveView(m.admin, self)))
 	}
 
-	if deletable, ok := self.(admin2.DeleteableModel[T]); ok {
-		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)), admin2.URL_DELETE)
+	if deletable, ok := self.(admin.DeleteableModel[T]); ok {
+		modelRoute.Get("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)), admin.URL_DELETE)
 		modelRoute.Post("delete/<<model_id>>/", views.Serve(deletable.DeleteView(m.admin, self)))
 	}
 
-	if bulkDeletable, ok := self.(admin2.BulkDeleteableModel); ok {
-		modelRoute.Get("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)), admin2.URL_BULK_DELETE)
+	if bulkDeletable, ok := self.(admin.BulkDeleteableModel); ok {
+		modelRoute.Get("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)), admin.URL_BULK_DELETE)
 		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)))
 	}
 
@@ -367,7 +367,7 @@ func (m *TreeNodeModel[T]) ListColumn(ctx context.Context, field string) list.Li
 	return list.FieldColumn[T](labelFn, field)
 }
 
-func (m *TreeNodeModel[T]) ListView(adminSite *admin2.Admin, model admin2.Model) admin2.ListView {
+func (m *TreeNodeModel[T]) ListView(adminSite *admin.Admin, model admin.Model) admin.ListView {
 	if m.Options.ListViewFn != nil {
 		return m.Options.ListViewFn(adminSite, m)
 	}
@@ -377,7 +377,7 @@ func (m *TreeNodeModel[T]) ListView(adminSite *admin2.Admin, model admin2.Model)
 	}
 }
 
-func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin2.Admin, model admin2.Model) admin2.ListView {
+func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin.Admin, model admin.Model) admin.ListView {
 	if m.Options.ChildrenListViewFn != nil {
 		return m.Options.ChildrenListViewFn(adminSite, m)
 	}

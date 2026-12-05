@@ -22,9 +22,6 @@
 {{ end }}
 
 {{ define "extra_js" }}
-
-    <script src="{{ static "shop/admin/js/index.js" }}"></script>
-
     {{ if .Data.filter_form }}
         {{ $Media := .Data.filter_form.Media }}
         {{ range $js := $Media.JS }}
@@ -41,7 +38,7 @@
 {{ end }}
 
 {{ if or (len .Data.actions) .Data.view_list_form }}
-    <form action="{{ url "admin:apps:model" .Data.app.Name .Data.model.GetName }}" method="post" data-controller="bulk-actions">
+    <form action="{{ model_url .Data.model "index" }}" method="post" data-controller="bulk-actions">
         {{ csrf_field }}
         <div id="content__header">
             {{ template "header" . }}

@@ -2,8 +2,8 @@ package pages
 
 import (
     "github.com/Nigel2392/go-django/contrib/admin/components/menu"
+    "github.com/Nigel2392/go-django/contrib/admin"
     "github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/go-django/src"
     "strings"
 	"strconv"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
@@ -12,15 +12,24 @@ import (
 
 type PagesMenuItem struct {
     menu.BaseItem
+    Admin *admin.Admin
+}
+
+func (p *PagesMenuItem) adminSite() *admin.Admin {
+    if p != nil && p.Admin != nil {
+        return p.Admin
+    }
+    return admin.AdminSite
 }
 
 templ (p *PagesMenuItem) Component() {
-	{{ var editURL = templ.SafeURL(django.Reverse(
-		"admin:pages:list",
+	{{ var adminSite = p.adminSite() }}
+	{{ var editURL = templ.SafeURL(adminSite.Reverse(
+		"pages:list",
 		"__PAGE_ID__",
 	)) }}
 
-	<div data-controller="pagemenu" data-pagemenu-url-value={ django.Reverse("admin:pages:api:menu") } data-pagemenu-urlquery-value={ PageIDVariableName } class={ strings.Join(p.Classes, " "), "pages-menu-wrapper pages-menu-item submenu-menu-item menu-item" }>
+	<div data-controller="pagemenu" data-pagemenu-url-value={ adminSite.Reverse("pages:api:menu") } data-pagemenu-urlquery-value={ PageIDVariableName } class={ strings.Join(p.Classes, " "), "pages-menu-wrapper pages-menu-item submenu-menu-item menu-item" }>
 
 		<div class="menu-item-content" data-action="click->pagemenu#toggle" data-depth={ strconv.FormatInt(menu.GetMenuDepthValue(ctx), 10) }>
 			<div class="submenu-item-text">
@@ -47,7 +56,7 @@ templ (p *PagesMenuItem) Component() {
 		</div>
         <div class="pages-submenu-wrapper">
 			<div class="menu-item pages-root-menu-item header-menu-item">
-				<a class="menu-item-content menu-item-link" href={ templ.SafeURL(django.Reverse("admin:pages")) }>
+				<a class="menu-item-content menu-item-link" href={ templ.SafeURL(adminSite.Reverse("pages")) }>
 					<div class="menu-item-label">
 						{ trans.T(ctx, "Root Pages") }
 					</div>

@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -40,7 +40,7 @@ func TestTreeNodeMenuHandlerPagesParity(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 				Label:        trans.S("Section"),
@@ -293,9 +293,9 @@ func TestTreeNodeMenuHandlerStringPK(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		[]attrs.Definer{&AdminTreeSlugNode{}},
-		[]admin2.ModelConfigOrModel{
+		[]admin.ModelConfigOrModel{
 			treenode.TreeNodeModelOptions[*AdminTreeSlugNode]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSlugNode]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSlugNode]{
 					Model:        &AdminTreeSlugNode{},
 					NameOverride: "slugnode",
 					Label:        trans.S("Slug Node"),
@@ -352,7 +352,7 @@ func TestTreeNodeMenuHandlerEmptyTreeAndMutations(t *testing.T) {
 		&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 		newTestPermTester(true),
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 			},
@@ -431,7 +431,7 @@ func TestTreeNodeMenuHandlerObjectPermissions(t *testing.T) {
 		&testAdminUser{ID: 2, Username: "editor", LoggedIn: true, IsAdministrator: false},
 		perms,
 		treenode.TreeNodeModelOptions[*AdminTreeSection]{
-			ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+			ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 				Model:        &AdminTreeSection{},
 				NameOverride: "section",
 			},
@@ -487,18 +487,18 @@ func TestTreeNodeSidebarMenuComponent(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			perms,
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("Sections"),
-					Menu: admin2.ModelMenuOptions{
+					Menu: admin.ModelMenuOptions{
 						Label: trans.S("Tree Explorer"),
 						Icon:  func(context.Context) string { return `<svg class="custom-tree-icon"></svg>` },
 						Order: 3,
 					},
 				},
-				BindModel: func(_ *admin2.Admin, _ admin2.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin2.Model, error) {
+				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSection]) (admin.Model, error) {
 					return &testFullTreeModel[*AdminTreeSection]{TreeNodeModel: base}, nil
 				},
 			},
@@ -555,7 +555,7 @@ func TestTreeNodeSidebarMenuComponent(t *testing.T) {
 			user,
 			perms,
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
@@ -580,7 +580,7 @@ func TestTreeNodeSidebarMenuComponent(t *testing.T) {
 			&testAdminUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
 			newTestPermTester(true),
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
@@ -608,12 +608,12 @@ func TestTreeNodeSidebarMenuComponent(t *testing.T) {
 			user,
 			perms,
 			treenode.TreeNodeModelOptions[*AdminTreeSection]{
-				ModelOptions: admin2.ModelOptions[*AdminTreeSection]{
+				ModelOptions: admin.ModelOptions[*AdminTreeSection]{
 					Model:        &AdminTreeSection{},
 					NameOverride: "section",
 					Label:        trans.S("Section"),
 					PluralLabel:  trans.S("All Sections"),
-					GetMenuItem: func(_ *http.Request, m admin2.Model) menu.MenuItem {
+					GetMenuItem: func(_ *http.Request, m admin.Model) menu.MenuItem {
 						overrideCalled = true
 						return &menu.Item{
 							BaseItem: menu.BaseItem{

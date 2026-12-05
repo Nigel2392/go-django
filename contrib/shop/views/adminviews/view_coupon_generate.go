@@ -21,7 +21,7 @@ type CouponGenerationResponse struct {
 
 func GenerateCouponCode(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &coupons.Coupon{}, "coupons:generate") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 

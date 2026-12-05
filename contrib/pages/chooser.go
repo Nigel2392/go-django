@@ -177,24 +177,26 @@ var ChooseAllPageNodes = chooser.ChooserDefinition[*PageNode]{
 	},
 }
 
-var ChooseRootNodes = func() chooser.ChooserDefinition[*PageNode] {
-	rootNodes := ChooseAllPageNodes // is safe as lock is unused yet...
-	rootNodesListPage := *ChooseAllPageNodes.ListPage
-	rootNodes.ListPage = &rootNodesListPage
-	rootNodes.ListPage.Template = ""
-	rootNodes.ListPage.NewList = nil
-	rootNodes.ListPage.QuerySet = func(r *http.Request, model *PageNode) (*queries.QuerySet[*PageNode], error) {
-		return NewPageQuerySet().RootPages().Base(), nil
-	}
-	rootNodes.ListPage.Fields = []string{
-		"Title",
-		"Slug",
-		"ContentType",
-		"CreatedAt",
-		"UpdatedAt",
-	}
-	return rootNodes
-}()
+var ChooseRootNodes = chooser.ChooserDefinition[*PageNode]{
+	Title:         ChooseAllPageNodes.Title,
+	Model:         ChooseAllPageNodes.Model,
+	MediaFn:       ChooseAllPageNodes.MediaFn,
+	PreviewString: ChooseAllPageNodes.PreviewString,
+	ListPage: &chooser.ChooserListPage[*PageNode]{
+		PerPage: ChooseAllPageNodes.ListPage.PerPage,
+		Fields: []string{
+			"Title",
+			"Slug",
+			"ContentType",
+			"CreatedAt",
+			"UpdatedAt",
+		},
+		QuerySet: func(r *http.Request, model *PageNode) (*queries.QuerySet[*PageNode], error) {
+			return NewPageQuerySet().RootPages().Base(), nil
+		},
+		SearchFields: ChooseAllPageNodes.ListPage.SearchFields,
+	},
+}
 
 var ChoosePageRevisions = chooser.ChooserDefinition[*revisions.Revision]{
 	Model: &revisions.Revision{},
@@ -202,6 +204,11 @@ var ChoosePageRevisions = chooser.ChooserDefinition[*revisions.Revision]{
 	ListPage: &chooser.ChooserListPage[*revisions.Revision]{
 		PerPage: 20,
 		Fields:  []string{"ID", "Model", "CreatedAt"},
+		Labels: map[string]func(ctx context.Context) string{
+			"ID":        trans.S("ID"),
+			"Model":     trans.S("Model"),
+			"CreatedAt": trans.S("Created At"),
+		},
 		QuerySet: func(r *http.Request, model *revisions.Revision) (*queries.QuerySet[*revisions.Revision], error) {
 			var pks = r.URL.Query().Get("page-id")
 			if pks == "" {

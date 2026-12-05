@@ -6,7 +6,7 @@
     <div class="admin-list">
         {{ $request := .Request }} 
         {{ range $index, $page := (.Get "definitions") }}
-            <a href="{{ url "admin:pages:root_add" $page.AppLabel $page.Model }}" class="admin-list-item">
+            <a href="{{ admin_url "pages:root_add" $page.AppLabel $page.Model }}" class="admin-list-item">
                 <div class="header">
                     <div class="icon">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="icon-plus-circle" viewBox="0 0 16 16">
@@ -33,7 +33,7 @@
         {{ if $BackURL }}
             <a class="button lg warning hollow" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
         {{ else }}
-            <a class="button lg warning hollow" href="{{ url "admin:pages" }}">{{ T "Back" }}</a>
+            <a class="button lg warning hollow" href="{{ admin_url "pages" }}">{{ T "Back" }}</a>
         {{ end }}
     </div>
 {{ end }}

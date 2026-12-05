@@ -23,10 +23,6 @@
       "contrib/admin/static_src/**/*.ts",
       "contrib/admin/static_src/**/*.tsx",
 
-      "contrib/admin2/static_src/**/*.js",
-      "contrib/admin2/static_src/**/*.ts",
-      "contrib/admin2/static_src/**/*.tsx",
-
       "contrib/shop/assets/static_src/**/*.js",
       "contrib/shop/assets/static_src/**/*.ts",
       "contrib/shop/assets/static_src/**/*.tsx",
@@ -69,11 +65,7 @@
       "contrib/admin/static_src/**/*.test.js",
       "contrib/admin/static_src/**/*.test.ts",
       "contrib/admin/static_src/**/*.test.tsx",
-
-      "contrib/admin2/static_src/**/*.test.js",
-      "contrib/admin2/static_src/**/*.test.ts",
-      "contrib/admin2/static_src/**/*.test.tsx",
-      "contrib/admin2/static_src/jsx/types.d.ts",
+      "contrib/admin/static_src/jsx/types.d.ts",
 
       "contrib/shop/assets/static_src/**/*.test.js",
       "contrib/shop/assets/static_src/**/*.test.ts",

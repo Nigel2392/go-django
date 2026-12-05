@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -67,7 +67,7 @@ func (l ListViewConfig[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
 
 func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _ views.View) {
 	if !permissions.HasObjectPermission(r, l.Model, l.Permissions...) {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -152,9 +152,7 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/admin/models/list.tmpl",
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[T], viewCtx ctx.Context) (ctx.Context, error) {
-			var context = admin.NewContext(
-				req, admin.AdminSite, viewCtx,
-			)
+			var context = admin.AdminSite.NewContext(req, viewCtx)
 
 			var panel = l.getPageSidePanels(r)
 			if l.UsePanelFilters && len(l.Filters) > 0 {

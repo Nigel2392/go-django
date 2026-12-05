@@ -39,11 +39,11 @@
             {{ if $BackURL }}
                 <a class="button warning form-buttons__ending" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
-                <a class="button warning form-buttons__ending" href="{{ url "admin:pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
+                <a class="button warning form-buttons__ending" href="{{ admin_url "pages:list" (.Get "page_object").Reference.ID }}">{{ T "Back" }}</a>
             {{ end }}
 
             {{ if (has_perm  "pages:delete") }}
-                <a href="{{ url "admin:pages:delete" .Data.page_object.Reference.ID }}?next={{ urlquery (url "admin:pages:edit" .Data.page_object.Reference.ID) }}" class="button danger">{{ T "Delete Page" }}</a>
+                <a href="{{ admin_url "pages:delete" .Data.page_object.Reference.ID }}?next={{ urlquery (admin_url "pages:edit" .Data.page_object.Reference.ID) }}" class="button danger">{{ T "Delete Page" }}</a>
             {{ end }}
         </div>
     </form>

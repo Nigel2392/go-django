@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
@@ -62,10 +62,10 @@ func pageRevisionData(fieldName string) func(*http.Request, attrs.Definitions, *
 	}
 }
 
-func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 
 	if !permissions.HasObjectPermission(r, p, "pages:list_revisions") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -104,12 +104,12 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 						return trans.T(r.Context(), "Compare to current")
 					},
 					URL: func(r *http.Request, defs attrs.Definitions, row *revisions.Revision) string {
-						var next = django.Reverse(
-							"admin:pages:revisions",
+						var next = a.Admin.Reverse(
+							"pages:revisions",
 							p.PK,
 						)
 						return addNextUrl(
-							django.Reverse("admin:pages:revisions:compare", p.PK, row.ID),
+							a.Admin.Reverse("pages:revisions:compare", p.PK, row.ID),
 							next,
 						)
 					},
@@ -123,17 +123,12 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 						m["data-controller"] = "pages-revision-compare"
 						m["data-pages-revision-compare-list-url-value"] = fmt.Sprintf(
 							"%s?page-id=%d",
-							django.Reverse(
-								"admin:apps:model:chooser:list",
-								"revisions",
-								"revision",
-								CHOOSER_PAGE_REVISIONS_KEY,
-							),
+							a.Admin.Reverse("pages:api:choosers:revisions:chooser:list"),
 							p.PK,
 						)
 						m["data-pages-revision-compare-current-id-value"] = row.ID
 						m["data-pages-revision-compare-url-value"] = addNextUrl(
-							django.Reverse("admin:pages:revisions:compare_to", p.PK, "__OLD_ID__", "__NEW_ID__"),
+							a.Admin.Reverse("pages:revisions:compare_to", p.PK, "__OLD_ID__", "__NEW_ID__"),
 							r.URL.String(),
 						)
 						return m
@@ -144,7 +139,7 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 						return trans.T(r.Context(), "Preview")
 					},
 					URL: func(r *http.Request, defs attrs.Definitions, row *revisions.Revision) string {
-						return django.Reverse("admin:pages:revisions:revision_preview", p.PK, row.ID)
+						return a.Admin.Reverse("pages:revisions:revision_preview", p.PK, row.ID)
 					},
 					Attrs: func(r *http.Request, defs attrs.Definitions, row *revisions.Revision) templ.Attributes {
 						var m = make(templ.Attributes)
@@ -162,8 +157,8 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 		),
 	}
 
-	var next = django.Reverse(
-		"admin:pages:revisions",
+	var next = a.Admin.Reverse(
+		"pages:revisions",
 		p.ID(),
 	)
 
@@ -173,7 +168,7 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 		Model:           &revisions.Revision{},
 		PageParam:       "page",
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/revisions/list.tmpl",
 		QuerySet: func(r *http.Request) *queries.QuerySet[*revisions.Revision] {
 			return revisions.NewRevisionQuerySet().
@@ -184,8 +179,8 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 				SelectRelated("User")
 		},
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[*revisions.Revision], viewCtx ctx.Context) (ctx.Context, error) {
-			var context = admin.NewContext(
-				req, admin.AdminSite, viewCtx,
+			var context = a.Admin.NewContext(
+				req, viewCtx,
 			)
 
 			var contentType *contenttypes.ContentTypeDefinition
@@ -213,7 +208,7 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 				return nil, err
 			}
 
-			breadcrumbs, err := getPageBreadcrumbs(r, p, true)
+			breadcrumbs, err := getPageBreadcrumbs(a.Admin, r, p, true)
 			if err != nil {
 				return nil, err
 			}
@@ -225,7 +220,7 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 
 			context.SetPage(admin.PageOptions{
 				BreadCrumbs: breadcrumbs,
-				Actions:     getPageActions(r, p),
+				Actions:     getPageActions(a.Admin, r, p),
 				TitleFn: trans.SP(
 					"%s %q (%d revision)",
 					"%s %q (%d revisions)",
@@ -244,8 +239,8 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 					if row.CreatedAt.Equal(p.PublishedAt) {
 						return ""
 					}
-					return addNextUrl(django.Reverse(
-						"admin:pages:revisions:detail",
+					return addNextUrl(a.Admin.Reverse(
+						"pages:revisions:detail",
 						p.PK, row.ID),
 						next,
 					)
@@ -257,9 +252,9 @@ func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDef
 	views.Invoke(view, w, r)
 }
 
-func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:edit") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -373,10 +368,10 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer]]{
 		BaseView: views.BaseView{
 			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: admin.BASE_KEY,
+			BaseTemplateKey: a.Admin.Name(),
 			TemplateName:    "pages/admin/revisions/edit.tmpl",
 			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var context = admin.NewContext(req, admin.AdminSite, nil)
+				var context = a.Admin.NewContext(req, nil)
 				context.Set("app", a)
 				context.Set("model", m)
 				context.Set("page_object", instance)
@@ -387,11 +382,11 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
-				context.Set("PostURL", django.Reverse(
-					"admin:pages:revisions:detail", p.ID(), chosenRevision.ID,
+				context.Set("PostURL", a.Admin.Reverse(
+					"pages:revisions:detail", p.ID(), chosenRevision.ID,
 				))
 
-				var breadcrumbs, err = getPageBreadcrumbs(r, p, true)
+				var breadcrumbs, err = getPageBreadcrumbs(a.Admin, r, p, true)
 				if err != nil {
 					return nil, err
 				}
@@ -399,7 +394,7 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 				breadcrumbs = append(breadcrumbs,
 					admin.BreadCrumb{
 						Title: trans.T(r.Context(), "Revisions"),
-						URL:   django.Reverse("admin:pages:revisions", p.ID()),
+						URL:   a.Admin.Reverse("pages:revisions", p.ID()),
 					},
 					admin.BreadCrumb{
 						Title: trans.T(r.Context(), "Edit revision for %q", instance.Reference().Title),
@@ -410,7 +405,7 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 				context.SetPage(admin.PageOptions{
 					TitleFn:     trans.S("Edit revision for %q", instance.Reference().Title),
 					BreadCrumbs: breadcrumbs,
-					Actions:     getPageActions(r, p),
+					Actions:     getPageActions(a.Admin, r, p),
 				})
 
 				return context, nil
@@ -435,7 +430,7 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 
 			messages.Success(r, "Revision restored successfully")
 
-			http.Redirect(w, r, django.Reverse("admin:pages:list", ref.ID()), http.StatusSeeOther)
+			http.Redirect(w, r, a.Admin.Reverse("pages:list", ref.ID()), http.StatusSeeOther)
 		},
 	}
 
@@ -445,9 +440,9 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *admin.AppD
 	}
 }
 
-func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinition, m *admin.ModelDefinition, p *PageNode) {
+func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 	if !permissions.HasObjectPermission(r, p, "pages:edit") {
-		admin.ReLogin(w, r, r.URL.Path)
+		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -533,10 +528,10 @@ func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *admin.App
 
 	var view = &views.BaseView{
 		AllowedMethods:  []string{http.MethodGet},
-		BaseTemplateKey: admin.BASE_KEY,
+		BaseTemplateKey: a.Admin.Name(),
 		TemplateName:    "pages/admin/revisions/compare.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = a.Admin.NewContext(req, nil)
 			context.Set("app", a)
 			context.Set("model", m)
 			context.Set("old_instance", oldInstance)
@@ -558,7 +553,7 @@ func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *admin.App
 					trans.Time(r.Context(), newChangedTime, trans.LONG_TIME_FORMAT),
 				),
 				BreadCrumbs: func() []admin.BreadCrumb {
-					breadcrumbs, err := getPageBreadcrumbs(r, p, true)
+					breadcrumbs, err := getPageBreadcrumbs(a.Admin, r, p, true)
 					if err != nil {
 						except.Fail(http.StatusInternalServerError, err)
 						return nil
@@ -566,7 +561,7 @@ func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *admin.App
 					return append(breadcrumbs,
 						admin.BreadCrumb{
 							Title: trans.T(r.Context(), "Revisions"),
-							URL:   django.Reverse("admin:pages:revisions", p.PK),
+							URL:   a.Admin.Reverse("pages:revisions", p.PK),
 						},
 						admin.BreadCrumb{
 							Title: trans.T(r.Context(), "Comparing revisions for %q", p.Title),
@@ -574,7 +569,7 @@ func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *admin.App
 						},
 					)
 				}(),
-				Actions: getPageActions(r, p),
+				Actions: getPageActions(a.Admin, r, p),
 			})
 			return context, nil
 		},

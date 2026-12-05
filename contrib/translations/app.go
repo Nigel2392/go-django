@@ -83,13 +83,13 @@ func NewAppConfig() django.AppConfig {
 
 	cfg.Init = func(settings django.Settings) error {
 
-		admin.RegisterGlobalMedia(admin.RegisterMediaHookFunc(func(adminSite *admin.AdminApplication) media.Media {
+		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(adminSite *admin.Admin) media.Media {
 			var m = media.NewMedia()
 			m.AddJS(media.JS(
 				django.Reverse("translations.js"),
 			))
 			return m
-		}))
+		})
 
 		cfg.finders = []Finder{
 			&templateTranslationsFinder{

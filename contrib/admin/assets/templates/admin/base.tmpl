@@ -5,14 +5,15 @@
     <div id="main">
 
         <section id="sidebar-wrapper">
-            <div id="sidebar"{{ if not (eq (getCookie "admin_sidebar_collapsed") "true") }} class="collapsed"{{ end }} data-controller="sidebar" data-sidebar-cookie-name-value="admin_sidebar_collapsed">
+            {{ $sidebarCookie := printf "%s_sidebar_collapsed" .Site.Name }}
+            <div id="sidebar"{{ if not (eq (getCookie $sidebarCookie) "true") }} class="collapsed"{{ end }} data-controller="sidebar" data-sidebar-cookie-name-value="{{ $sidebarCookie }}">
                 <div id="sidebar-controls">
                     <button id="sidebar-toggle" data-action="click->sidebar#toggle" aria-label={{ T "Toggle sidebar" }}>
                         {{ icon "icon-arrow-right" "class" "menu-item-toggle-icon" }}
                     </button>
                 </div>
                 <div id="sidebar-logo-wrapper">
-                    <a id="sidebar-logo" href="{{ url "admin:home" }}">
+                    <a id="sidebar-logo" href="{{ admin_url "home" }}">
                         <img src="{{ static "admin/images/logo.png" }}" alt="Logo" id="sidebar-logo-img" />
                     </a>
                 </div>

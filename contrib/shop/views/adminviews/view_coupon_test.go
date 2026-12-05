@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
@@ -19,7 +20,6 @@ import (
 	"github.com/Nigel2392/go-django/djester"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/forms/formsets"
 	"github.com/PuerkitoBio/goquery"
 	"github.com/shopspring/decimal"
@@ -156,8 +156,8 @@ func adminCouponUITests() []djester.Test {
 				loginResp.Body.Close()
 				defer d.Logout()
 
-				addURL := django.Reverse("admin:apps:model:add", "shop", "coupons")
-				listURL := django.Reverse("admin:apps:model", "shop", "coupons")
+				addURL := admin.AdminSite.Reverse("shop:coupons:add")
+				listURL := admin.AdminSite.Reverse("shop:coupons")
 				expectedChooserURL, err := products.ProductChooser.FindUrl(t.Context(), "list")
 
 				// 1. GET Add view renders inline formset, management inputs, empty template, and product chooser widget.
@@ -300,7 +300,7 @@ func adminCouponUITests() []djester.Test {
 				}
 
 				// 6. GET Edit view renders both products pre-selected in chooser widgets and blank dates cleanly.
-				editURL := django.Reverse("admin:apps:model:edit", "shop", "coupons", savedCoupon.ID)
+				editURL := admin.AdminSite.Reverse("shop:coupons:edit", savedCoupon.ID)
 				getEditResp, err := d.Get(editURL, nil, nil)
 				asserter.Assert(err == nil, "GET coupon edit failed: %v", err)
 				asserter.AssertEqual(http.StatusOK, getEditResp.StatusCode)

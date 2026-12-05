@@ -2,153 +2,90 @@ package admin
 
 import (
 	"fmt"
+	"iter"
 	"net/http"
+	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 )
 
-const (
-	// RegisterAppMenuItemHook    = "admin:register_menu_item:<app_name>"
-	RegisterMenuItemHook       = "admin:register_menu_item"
-	RegisterFooterMenuItemHook = "admin:register_footer_menu_item"
-	RegisterGlobalMediaHook    = "admin:register_global_media"
-	RegisterNavBreadCrumbHook  = "admin:register_breadcrumb"
-	RegisterNavActionHook      = "admin:register_nav_action"
-	RegisterSearchHook         = "admin:register_search"
-	RegisterRouteHook          = "admin:register_route"
-
-	RegisterHomePageBreadcrumbHook   = "admin:home:register_breadcrumb"
-	RegisterHomePageActionHook       = "admin:home:register_action"
-	RegisterHomePageComponentHook    = "admin:home:register_component"
-	RegisterHomePageDisplayPanelHook = "admin:home:register_display_panel"
-
-	AdminModelHookBulkActions   = "admin:model:bulk_actions"
-	AdminModelHookAdd           = "admin:model:add"
-	AdminModelHookEdit          = "admin:model:edit"
-	AdminModelHookDelete        = "admin:model:delete"
-	AdminModelHookRegisterRoute = "admin:model:register_route"
-)
-
-var (
-	// Register a custom component for an app registered to the admin.
-	// The app name is used to identify the app.
-	// It should be formatted as "admin:<app_name>:register_admin_page_component"
-	// This will then return a string which can be used to register the component to the app.
-	RegisterAdminPageComponentHook = func(appname string) string {
-		return fmt.Sprintf("admin:%s:register_component", appname)
-	}
-)
-
 type (
-	RegisterMenuItemHookFunc       = func(r *http.Request, adminSite *AdminApplication, items components.Items[menu.MenuItem])
-	RegisterAppMenuItemHookFunc    func(r *http.Request, adminSite *AdminApplication, app *AppDefinition) []menu.MenuItem
-	RegisterFooterMenuItemHookFunc = func(r *http.Request, adminSite *AdminApplication, items components.Items[menu.MenuItem])
-	RegisterMediaHookFunc          = func(adminSite *AdminApplication) media.Media
-	RegisterBreadCrumbHookFunc     = func(r *http.Request, adminSite *AdminApplication) []BreadCrumb
-	RegisterNavActionHookFunc      = func(r *http.Request, adminSite *AdminApplication) []Action
-	RegisterSearchHookFunc         = func(r *http.Request, adminSite *AdminApplication) searches.SearchOptions
-
-	RegisterHomePageBreadcrumbHookFunc   = func(*http.Request, *AdminApplication, []BreadCrumb) []BreadCrumb
-	RegisterHomePageActionHookFunc       = func(*http.Request, *AdminApplication, []Action) []Action
-	RegisterHomePageDisplayPanelHookFunc = func(*http.Request, *AdminApplication) []DisplayPanel
-	RegisterHomePageComponentHookFunc    = func(*http.Request, *AdminApplication) AdminPageComponent
-
-	RegisterAdminAppPageComponentHookFunc = func(r *http.Request, adminSite *AdminApplication, app *AppDefinition) AdminPageComponent
-
-	AdminModelHookFunc        = func(r *http.Request, adminSite *AdminApplication, model *ModelDefinition, instance attrs.Definer)
-	AdminModelBulkActionsFunc = func(r *http.Request, adminSite *AdminApplication, model *ModelDefinition, queryset *queries.QuerySet[attrs.Definer]) []BulkAction
-	AdminModelDeleteFunc      = func(r *http.Request, adminSite *AdminApplication, model *ModelDefinition, instances []attrs.Definer)
-	RegisterRouteHookFunc     = func(adminSite *AdminApplication, route mux.Multiplexer)
+	HookAdminInitialized      = func(*Admin)
+	HookAdminCheck            = func(*Admin) []checks.Message
+	HookAdminRoute            = func(*Admin, mux.Multiplexer)
+	HookAdminRouteContext     = func(*Admin, http.ResponseWriter, *http.Request, http.Handler) (w http.ResponseWriter, r *http.Request, next http.Handler)
+	HookAdminAppRegistered    = func(*Admin, App) error
+	HookAdminModelRegistered  = func(*Admin, App, Model) error
+	HookHomeBreadcrumbs       = func(*http.Request, *Admin, []BreadCrumb) []BreadCrumb
+	HookHomeActions           = func(*http.Request, *Admin, []Action) []Action
+	HookHomeComponents        = func(*http.Request, *Admin) AdminPageComponent
+	HookHomeDisplayPanels     = func(*http.Request, *Admin) []DisplayPanel
+	HookPageBreadCrumbs       = func(*Admin, *http.Request) []BreadCrumb
+	HookPageActions           = func(*Admin, *http.Request) []Action
+	HookTemplateAppMenu       = func(*Admin, *http.Request, App) []menu.MenuItem
+	HookTemplateAppComponents = func(*Admin, *http.Request, App) AdminPageComponent
+	HookTemplateMainMenu      = func(*Admin, *http.Request, components.Items[menu.MenuItem])
+	HookTemplateFooterMenu    = func(*Admin, *http.Request, components.Items[menu.MenuItem])
+	HookTemplateMedia         = func(*Admin) media.Media
+	HookModelAdd              = func(*Admin, *http.Request, Model, attrs.Definer)
+	HookModelEdit             = func(*Admin, *http.Request, Model, attrs.Definer)
+	HookModelDelete           = func(*Admin, *http.Request, Model, []attrs.Definer)
 )
 
-// Register an item to the django admin menu (sidebar).
-func RegisterGlobalMenuItem(fn RegisterMenuItemHookFunc) {
-	goldcrest.Register(RegisterMenuItemHook, 0, fn)
+const (
+	HOOK_ADMIN_INIT             hook[HookAdminInitialized]      = "core:initialized"         // `admin:hooks:core:initialized`
+	HOOK_ADMIN_CHECK            hook[HookAdminCheck]            = "core:checks"              // `admin:hooks:core:checks`
+	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]            = "core:route"               // `admin:hooks:core:route`
+	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]     = "core:route_context"       // `admin:hooks:core:route_context`
+	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]    = "core:app_registered"      // `admin:hooks:core:app_registered`
+	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered]  = "core:model_registered"    // `admin:hooks:core:model_registered`
+	HOOK_PAGE_BREADCRUMBS       hook[HookPageBreadCrumbs]       = "context:page:breadcrumbs" // `admin:hooks:context:page:breadcrumbs`
+	HOOK_PAGE_ACTIONS           hook[HookPageActions]           = "context:page:actions"     // `admin:hooks:context:page:actions`
+	HOOK_HOME_BREADCRUMBS       hook[HookHomeBreadcrumbs]       = "home:page:breadcrumbs"    // `admin:hooks:home:page:breadcrumbs`
+	HOOK_HOME_ACTIONS           hook[HookHomeActions]           = "home:page:actions"        // `admin:hooks:home:page:actions`
+	HOOK_HOME_COMPONENTS        hook[HookHomeComponents]        = "home:page:components"     // `admin:hooks:home:page:components`
+	HOOK_HOME_DISPLAY_PANELS    hook[HookHomeDisplayPanels]     = "home:page:display_panels" // `admin:hooks:home:page:display_panels`
+	HOOK_TPL_APP_MENU           hook[HookTemplateAppMenu]       = "tpl:app:menu"             // `admin:hooks:tpl:app:menu:...` [VARIABLE]
+	HOOK_TPL_APP_COMPONENTS     hook[HookTemplateAppComponents] = "tpl:app:components"       // `admin:hooks:tpl:app:components:...` [VARIABLE]
+	HOOK_TPL_MAIN_MENU          hook[HookTemplateMainMenu]      = "tpl:main_menu"            // `admin:hooks:tpl:main_menu`
+	HOOK_TPL_FOOTER_MENU        hook[HookTemplateFooterMenu]    = "tpl:footer_menu"          // `admin:hooks:tpl:footer_menu`
+	HOOK_TPL_MEDIA              hook[HookTemplateMedia]         = "tpl:media"                // `admin:hooks:tpl:media`
+	HOOK_MODEL_ADD              hook[HookModelAdd]              = "model:add"                // `admin:hooks:model:add`
+	HOOK_MODEL_EDIT             hook[HookModelEdit]             = "model:edit"               // `admin:hooks:model:edit`
+	HOOK_MODEL_DELETE           hook[HookModelDelete]           = "model:delete"             // `admin:hooks:model:delete`
+)
+
+var adminHooks = make(goldcrest.HookRegistry)
+
+type hook[T any] string
+
+func variableHook[T any](h hook[T], extra ...string) hook[T] {
+	return hook[T](strings.Join(append([]string{string(h)}, extra...), ":"))
 }
 
-// Register an item to the django admin menu (sidebar) for a specific app.
-func RegisterAppMenuItem(appName string, fn RegisterAppMenuItemHookFunc) {
-	var b = fmt.Sprintf("%s:%s", RegisterMenuItemHook, appName)
-	goldcrest.Register(b, 0, fn)
+func hookName[T ~string](name T) string {
+	return fmt.Sprintf("admin:hooks:%s", name)
 }
 
-// Register an item to the django admin menu's footer.
-func RegisterGlobalFooterMenuItem(fn RegisterFooterMenuItemHookFunc) {
-	goldcrest.Register(RegisterFooterMenuItemHook, 0, fn)
+func (h hook[T]) RegisterHook(ordering int, fn T) {
+	adminHooks.Register(hookName(h), ordering, fn)
 }
 
-// Register a media hook to the admin site.
-//
-// This is used to add custom CSS & JS to the admin site.
-func RegisterGlobalMedia(fn RegisterMediaHookFunc) {
-	goldcrest.Register(RegisterGlobalMediaHook, 0, fn)
+func (h hook[T]) RegisterVariableHook(extra []string, ordering int, fn T) {
+	adminHooks.Register(hookName(variableHook(h, extra...)), ordering, fn)
 }
 
-// Register a breadcrumb to the admin site.
-func RegisterGlobalNavBreadCrumb(fn RegisterBreadCrumbHookFunc) {
-	goldcrest.Register(RegisterNavBreadCrumbHook, 0, fn)
+func (h hook[T]) Iter(yield func(T) bool) {
+	_, i := adminHooks.GetIter[T](hookName(h))
+	i(yield)
 }
 
-// Register a navigation action to the admin site.
-func RegisterGlobalNavAction(fn RegisterNavActionHookFunc) {
-	goldcrest.Register(RegisterNavActionHook, 0, fn)
-}
-
-// Register a breadcrumb for the home page.
-func RegisterHomePageBreadcrumb(f RegisterHomePageBreadcrumbHookFunc) {
-	goldcrest.Register(RegisterHomePageBreadcrumbHook, 0, f)
-}
-
-// Register an action item for the home page.
-func RegisterHomePageAction(f RegisterHomePageActionHookFunc) {
-	goldcrest.Register(RegisterHomePageActionHook, 0, f)
-}
-
-// Register a custom component for the home page.
-func RegisterHomePageComponent(f RegisterHomePageComponentHookFunc) {
-	goldcrest.Register(RegisterHomePageComponentHook, 0, f)
-}
-
-// Register a hook to be called when a a models' list bulk actions are requested.
-func RegisterModelBulkActions(f AdminModelBulkActionsFunc) {
-	goldcrest.Register(AdminModelHookAdd, 0, f)
-}
-
-// Register a hook to be called when a model is added.
-func RegisterModelAddHook(f AdminModelHookFunc) {
-	goldcrest.Register(AdminModelHookAdd, 0, f)
-}
-
-// Register a hook to be called when a model is edited.
-func RegisterModelEditHook(f AdminModelHookFunc) {
-	goldcrest.Register(AdminModelHookEdit, 0, f)
-}
-
-// Register a hook to be called when a model is deleted.
-func RegisterModelDeleteHook(f AdminModelDeleteFunc) {
-	goldcrest.Register(AdminModelHookDelete, 0, f)
-}
-
-// Register a hook to register a route for models.
-func RegisterRoute(f RegisterRouteHookFunc) {
-	goldcrest.Register(RegisterRouteHook, 0, f)
-}
-
-// Register a hook to register a route for models.
-func RegisterModelsRouteHook(f RegisterRouteHookFunc) {
-	goldcrest.Register(AdminModelHookRegisterRoute, 0, f)
-}
-
-// Register a custom component for an app registered to the admin.
-func RegisterAdminAppPageComponent(appname string, f RegisterAdminAppPageComponentHookFunc) {
-	goldcrest.Register(
-		RegisterAdminPageComponentHook(appname), 0, f,
-	)
+func (h hook[T]) VariableIter(extra ...string) iter.Seq[T] {
+	return variableHook(h, extra...).Iter
 }

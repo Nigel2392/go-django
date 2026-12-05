@@ -467,7 +467,7 @@ func TestOpenAuth2AppConfig_Check_AndHandlerGuards(t *testing.T) {
 
 	t.Run("ProviderComponentMediaAndOrdering", func(t *testing.T) {
 		compFn := newProviderComponent(App)
-		comp := compFn(httptest.NewRequest(http.MethodGet, "/", nil), nil, nil)
+		comp := compFn(nil, httptest.NewRequest(http.MethodGet, "/", nil), nil)
 		if comp.Ordering() != 0 {
 			t.Errorf("Ordering() = %d, want 0", comp.Ordering())
 		}

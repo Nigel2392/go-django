@@ -46,9 +46,9 @@
                 <a class="button secondary" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
             {{ else }}
                 {{ if (gt (len .Data.pk_list) 1) }}
-                    <a class="button secondary" href="{{ url "admin:apps:model" (.Get "app").Name (.Get "model").GetName }}">{{ T "Cancel" }}</a>
+                    <a class="button secondary" href="{{ model_url (.Get "model") "index" }}">{{ T "Cancel" }}</a>
                 {{ else }}
-                    <a class="button secondary" href="{{ url "admin:apps:model:edit" (.Get "app").Name (.Get "model").GetName (index .Data.pk_list 0) }}">{{ T "Cancel" }}</a>
+                    <a class="button secondary" href="{{ model_url (.Get "model") "edit" (index .Data.pk_list 0) }}">{{ T "Cancel" }}</a>
                 {{ end }}
             {{ end }}
         </div>

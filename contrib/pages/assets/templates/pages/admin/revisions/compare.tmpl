@@ -27,7 +27,7 @@
             {{ if $BackURL }}
                 <a class="button warning form-buttons__ending" href="{{ $BackURL }}">{{ T "Back" }}</a>
             {{ else }}
-                <a class="button warning form-buttons__ending" href="{{ url "admin:pages:list" .Data.page_object.PK }}">{{ T "Back" }}</a>
+                <a class="button warning form-buttons__ending" href="{{ admin_url "pages:list" .Data.page_object.PK }}">{{ T "Back" }}</a>
             {{ end }}
         </div>
     </div>

@@ -8,10 +8,9 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
@@ -65,11 +64,9 @@ type ShopAppConfig struct {
 }
 
 func (a *ShopAppConfig) BuildRouting(m mux.Multiplexer) {
-	if a.ADMIN_ROUTE == nil {
-		panic(fmt.Sprintf("admin route not set for %T", a))
+	if a.ADMIN_ROUTE != nil && a.Routing != nil {
+		a.Routing(a.ADMIN_ROUTE)
 	}
-
-	a.Routing(a.ADMIN_ROUTE)
 }
 
 func (a *ShopAppConfig) OnReady() error {
@@ -86,9 +83,6 @@ func (a *ShopAppConfig) TranslationsFS(settings django.Settings) []fs.FS {
 
 var SHOP = &ShopAppConfig{
 	DBRequiredAppConfig: apps.NewDBAppConfig("shop"),
-	ADMIN_ROUTE: admin.AdminSite.Route.Any(
-		"shop/", nil, "shop",
-	),
 }
 
 func NewAppConfig() (django.AppConfig, error) {
@@ -111,7 +105,7 @@ func NewAppConfig() (django.AppConfig, error) {
 	}
 
 	SHOP.Deps = []string{
-		"session", "admin", "editor",
+		"session", admin.AdminSite.Name(), "editor",
 		"blocks", "revisions", "settings",
 	}
 
@@ -196,77 +190,78 @@ func NewAppConfig() (django.AppConfig, error) {
 				),
 			),
 		},
-		admin.AdminSite.TemplateConfig,
+		admin.AdminSite.Templates(),
 	)
 
 	SHOP.ADMIN_MENU = func(r *http.Request) []menu.MenuItem {
+		listPerm := fmt.Sprintf("%s:view_list", admin.AdminSite.Name())
 		items := []menu.MenuItem{
 			&menu.Item{
 				ItemName: "index",
 				Label:    trans.T(r.Context(), "Home"),
 				Link: func() string {
-					return django.Reverse("admin:apps", "shop")
+					return admin.AdminSite.Reverse("shop")
 				},
 			},
 			&menu.Item{
 				ItemName: "products",
 				Label:    trans.T(r.Context(), "Products"),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "products")
+					return admin.AdminSite.Reverse("shop:products")
 				},
 			},
 			&menu.Item{
 				ItemName: "orders",
 				Label:    trans.T(r.Context(), "Orders"),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "orders")
+					return admin.AdminSite.Reverse("shop:orders")
 				},
 			},
 			&menu.Item{
 				ItemName: "coupons",
 				Label:    trans.T(r.Context(), "Coupons"),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "coupons")
+					return admin.AdminSite.Reverse("shop:coupons")
 				},
 			},
 			&menu.Item{
 				ItemName: "customers",
 				Label:    trans.T(r.Context(), "Customers"),
-				Hidden:   !permissions.HasObjectPermission(r, &customers.Customer{}, "admin:list"),
+				Hidden:   !permissions.HasObjectPermission(r, &customers.Customer{}, listPerm),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "customers")
+					return admin.AdminSite.Reverse("shop:customers")
 				},
 			},
 			&menu.Item{
 				ItemName: "payments",
 				Label:    trans.T(r.Context(), "Payments"),
-				Hidden:   !permissions.HasObjectPermission(r, &payments.Payment{}, "admin:list"),
+				Hidden:   !permissions.HasObjectPermission(r, &payments.Payment{}, listPerm),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "payments")
+					return admin.AdminSite.Reverse("shop:payments")
 				},
 			},
 			&menu.Item{
 				ItemName: "carts",
 				Label:    trans.T(r.Context(), "Carts"),
-				Hidden:   !permissions.HasObjectPermission(r, &carts.Cart{}, "admin:list"),
+				Hidden:   !permissions.HasObjectPermission(r, &carts.Cart{}, listPerm),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "carts")
+					return admin.AdminSite.Reverse("shop:carts")
 				},
 			},
 			&menu.Item{
 				ItemName: "redemptions",
 				Label:    trans.T(r.Context(), "Coupon redemptions"),
-				Hidden:   !permissions.HasObjectPermission(r, &coupons.Redemption{}, "admin:list"),
+				Hidden:   !permissions.HasObjectPermission(r, &coupons.Redemption{}, listPerm),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "redemptions")
+					return admin.AdminSite.Reverse("shop:redemptions")
 				},
 			},
 			&menu.Item{
 				ItemName: "order_states",
 				Label:    trans.T(r.Context(), "Order states"),
-				Hidden:   !permissions.HasObjectPermission(r, &orders.OrderState{}, "admin:list"),
+				Hidden:   !permissions.HasObjectPermission(r, &orders.OrderState{}, listPerm),
 				Link: func() string {
-					return django.Reverse("admin:apps:model", "shop", "order_states")
+					return admin.AdminSite.Reverse("shop:order_states")
 				},
 			},
 		}
@@ -280,7 +275,7 @@ func NewAppConfig() (django.AppConfig, error) {
 
 	SHOP.Init = func(djangoSettings django.Settings, db drivers.Database) error {
 
-		goldcrest.Register(admin.RegisterRouteHook, 0, admin.RegisterRouteHookFunc(func(adminSite *admin.AdminApplication, route mux.Multiplexer) {
+		admin.HOOK_ADMIN_ROUTE.RegisterHook(0, func(adminSite *admin.Admin, route mux.Multiplexer) {
 			sub := route.Any("commerce/", nil, "commerce")
 			sub.Handle(
 				mux.ANY, "products/add/<<supplier>>",
@@ -289,9 +284,9 @@ func NewAppConfig() (django.AppConfig, error) {
 				}),
 				"new_with_supplier",
 			)
-		}))
+		})
 
-		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 2, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
+		admin.HOOK_HOME_DISPLAY_PANELS.RegisterHook(2, func(r *http.Request, a *admin.Admin) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{
 				IconName: "icon-file-document",
 				Title: func(ctx context.Context, count int64) string {
@@ -301,39 +296,30 @@ func NewAppConfig() (django.AppConfig, error) {
 					return queries.GetQuerySet[attrs.Definer](&products.Product{})
 				},
 				URL: func(r *http.Request) string {
-					return django.Reverse("admin:apps:model", "shop", "products")
+					return a.Reverse("shop:products")
 				},
 			}}
-		}))
+		})
 
-		app := admin.RegisterApp(
-			"shop",
-			admin.AppOptions{
-				AppLabel:            trans.S("Shop"),
-				MenuLabel:           trans.S("Commerce"),
-				FullAdminMenu:       true,
-				RegisterToAdminMenu: true,
-				EnableIndexView:     true,
-				AppDescription:      trans.S("The commerce module is intended to manage your webshop, such as product stock, orders, refunds, etc."),
-				MenuIcon: func() string {
-					return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-cart4" viewBox="0 0 16 16">
-  	<path d="M0 2.5A.5.5 0 0 1 .5 2H2a.5.5 0 0 1 .485.379L2.89 4H14.5a.5.5 0 0 1 .485.621l-1.5 6A.5.5 0 0 1 13 11H4a.5.5 0 0 1-.485-.379L1.61 3H.5a.5.5 0 0 1-.5-.5M3.14 5l.5 2H5V5zM6 5v2h2V5zm3 0v2h2V5zm3 0v2h1.36l.5-2zm1.11 3H12v2h.61zM11 8H9v2h2zM8 8H6v2h2zM5 8H3.89l.5 2H5zm0 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m-2 1a2 2 0 1 1 4 0 2 2 0 0 1-4 0m9-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2m-2 1a2 2 0 1 1 4 0 2 2 0 0 1-4 0"/>
-</svg>`
-				},
-			},
-			// adminsite.CategoryAdmin,
-		)
-
-		admin2.AdminSite.Register(
-			&admin2.Application{
-				Name:        "shop",
-				Label:       trans.S("Commerce"),
-				Description: trans.S("The commerce module is intended to manage your webshop, such as product stock, orders, refunds, etc."),
+		admin.AdminSite.Register(
+			&admin.Application{
+				Name:            "shop",
+				Label:           trans.S("Commerce"),
+				Description:     trans.S("The commerce module is intended to manage your webshop, such as product stock, orders, refunds, etc."),
+				EnableIndexView: true,
 				MenuIcon: func(ctx context.Context, w io.Writer) error {
 					w.Write([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-cart4" viewBox="0 0 16 16">
 						  	<path d="M0 2.5A.5.5 0 0 1 .5 2H2a.5.5 0 0 1 .485.379L2.89 4H14.5a.5.5 0 0 1 .485.621l-1.5 6A.5.5 0 0 1 13 11H4a.5.5 0 0 1-.485-.379L1.61 3H.5a.5.5 0 0 1-.5-.5M3.14 5l.5 2H5V5zM6 5v2h2V5zm3 0v2h2V5zm3 0v2h1.36l.5-2zm1.11 3H12v2h.61zM11 8H9v2h2zM8 8H6v2h2zM5 8H3.89l.5 2H5zm0 5a1 1 0 1 0 0 2 1 1 0 0 0 0-2m-2 1a2 2 0 1 1 4 0 2 2 0 0 1-4 0m9-1a1 1 0 1 0 0 2 1 1 0 0 0 0-2m-2 1a2 2 0 1 1 4 0 2 2 0 0 1-4 0"/>
 						</svg>`))
 					return nil
+				},
+				Routing: func(m mux.Multiplexer, _ admin.App) {
+					// admin:shop:api
+					shopAdminApi := m.Any("/shop", nil, "api")
+					SHOP.ADMIN_ROUTE = shopAdminApi
+
+					// admin:shop:api:generate_coupon
+					shopAdminApi.Post("/coupon/generate", http.HandlerFunc(adminviews.GenerateCouponCode), "generate_coupon")
 				},
 			},
 			adminsite.ProductAdmin,
@@ -413,31 +399,23 @@ func NewAppConfig() (django.AppConfig, error) {
 		// 		ViewOptions:  admin.ViewOptions{Fields: []string{"ID", "Label", "Action", "WorkflowID"}},
 		// 		SaveInstance: createModel,
 		// 		Panels: []panels.Panel{
-		// 			admin.FieldPanel("ID"),
-		// 			admin.FieldPanel("Label"),
-		// 			admin.FieldPanel("Action"),
-		// 			admin.FieldPanel("WorkflowID"),
+		// 			panels.FieldPanel("ID"),
+		// 			panels.FieldPanel("Label"),
+		// 			panels.FieldPanel("Action"),
+		// 			panels.FieldPanel("WorkflowID"),
 		// 		},
 		// 	},
 		// 	EditView: admin.FormViewOptions{
 		// 		ViewOptions:  admin.ViewOptions{Fields: []string{"Label", "Action", "WorkflowID"}},
 		// 		SaveInstance: updateModel,
 		// 		Panels: []panels.Panel{
-		// 			admin.FieldPanel("Label"),
-		// 			admin.FieldPanel("Action"),
-		// 			admin.FieldPanel("WorkflowID"),
+		// 			panels.FieldPanel("Label"),
+		// 			panels.FieldPanel("Action"),
+		// 			panels.FieldPanel("WorkflowID"),
 		// 		},
 		// 	},
 		// 	DeleteView: admin.DeleteViewOptions{DeleteInstances: deleteModels},
 		// })
-
-		app.Routing = func(m mux.Multiplexer) {
-			// admin:ext:shop
-			shopAdminApi := m.Any("/shop", nil, "shop")
-
-			// admin:ext:shop:generate_coupon
-			shopAdminApi.Post("/coupon/generate", http.HandlerFunc(adminviews.GenerateCouponCode), "generate_coupon")
-		}
 
 		return nil
 	}

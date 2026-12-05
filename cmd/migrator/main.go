@@ -124,7 +124,7 @@ func main() {
 			documents.NewAppConfig(&documents.Options{
 				MediaDir: "documents/blogpages",
 			}),
-			admin.NewAppConfig,
+			admin.AdminSite,
 			reports.NewAppConfig,
 			auditlogs.NewAppConfig,
 			auth.NewAppConfig,

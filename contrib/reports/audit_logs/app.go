@@ -12,10 +12,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/reports"
@@ -43,7 +42,6 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/go-signals"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/hosts"
 	"github.com/a-h/templ"
@@ -100,14 +98,14 @@ func NewAppConfig() django.AppConfig {
 					Label: trans.T(r.Context(), "Audit Logs"),
 				},
 				Link: func() string {
-					return django.Reverse("admin:auditlogs")
+					return admin.AdminSite.Reverse("auditlogs")
 				},
 			}
 
 			return []menu.MenuItem{auditLogItem}
 		})
 
-		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 4, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
+		admin.HOOK_HOME_DISPLAY_PANELS.RegisterHook(4, func(r *http.Request, a *admin.Admin) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{
 				IconName: "icon-pulse",
 				IsShown: func(r *http.Request) bool {
@@ -120,10 +118,10 @@ func NewAppConfig() django.AppConfig {
 					return queries.GetQuerySet[attrs.Definer](&Entry{})
 				},
 				URL: func(r *http.Request) string {
-					return django.Reverse("admin:auditlogs")
+					return a.Reverse("auditlogs")
 				},
 			}}
-		}))
+		})
 
 		if contenttypes.DefinitionForObject(&Entry{}) == nil {
 			contenttypes.Register(&contenttypes.ContentTypeDefinition{
@@ -134,13 +132,15 @@ func NewAppConfig() django.AppConfig {
 			})
 		}
 
-		err := admin2.AdminSite.Register(&admin2.Application{
-			Name:  "auditlogs",
-			Label: trans.S("Audit Logs"),
+		err := admin.AdminSite.Register(&auditLogsAdminApp{
+			Application: &admin.Application{
+				Name:  "auditlogs",
+				Label: trans.S("Audit Logs"),
+			},
 		}, EntryAdmin)
 
 		if err != nil {
-			logger.Warnf("auditlogs: admin2 registration skipped: %v", err)
+			logger.Warnf("auditlogs: admin registration skipped: %v", err)
 		}
 
 		return nil
@@ -166,46 +166,6 @@ func NewAppConfig() django.AppConfig {
 		),
 	)
 
-	var hookNames = []string{
-		admin.AdminModelHookAdd,
-		admin.AdminModelHookEdit,
-	}
-
-	var hookFunc = func(hookName string, r *http.Request, _ *admin.AdminApplication, model *admin.ModelDefinition, instance attrs.Definer) {
-		if !Logs.IsReady() {
-			return
-		}
-
-		var data = make(map[string]interface{})
-		var level logger.LogLevel = logger.DBG
-		switch hookName {
-		case admin.AdminModelHookAdd:
-			level = logger.INF
-		case admin.AdminModelHookEdit:
-			level = logger.INF
-		case admin.AdminModelHookDelete:
-			level = logger.WRN
-		}
-
-		data["model_name"] = model.Name
-		data["instance_id"] = attrs.PrimaryKey(r.Context(), instance)
-		var cTypeDef = contenttypes.DefinitionForObject(instance)
-		if cTypeDef != nil {
-			data["content_type"] = cTypeDef.ContentType()
-		}
-
-		if _, err := Log(r.Context(), hookName, level, instance, data); err != nil {
-			logger.Warn(err)
-		}
-	}
-
-	for _, hookName := range hookNames {
-		var hookName = hookName
-		goldcrest.Register(hookName, 0, admin.AdminModelHookFunc(func(r *http.Request, adminSite *admin.AdminApplication, model *admin.ModelDefinition, instance attrs.Definer) {
-			hookFunc(hookName, r, adminSite, model, instance)
-		}))
-	}
-
 	core.SIGNAL_LOGIN_FAILED.Listen(context.Background(), func(ctx context.Context, s signals.Signal[*http.Request], r *http.Request) error {
 		var logData = make(map[string]interface{})
 		var newData = make(url.Values, len(r.Form))
@@ -228,17 +188,11 @@ func NewAppConfig() django.AppConfig {
 		return nil
 	})
 
-	goldcrest.Register(admin.AdminModelHookDelete, 0, admin.AdminModelDeleteFunc(func(r *http.Request, adminSite *admin.AdminApplication, model *admin.ModelDefinition, instances []attrs.Definer) {
-		for _, instance := range instances {
-			hookFunc(admin.AdminModelHookDelete, r, adminSite, model, instance)
-		}
-	}))
-
-	registerAdmin2Hooks()
+	registerAdminHooks()
 
 	RegisterDefinition("auth.login_failed", &loginFailedDefinition{})
 
-	if admin.AdminSite.TemplateConfig != nil {
+	if adminTpl := admin.AdminSite.Templates(); adminTpl != nil {
 		Logs.TemplateConfig = &tpl.Config{
 			AppName: "auditlogs",
 			FS: filesystem.NewMultiFS(
@@ -252,26 +206,16 @@ func NewAppConfig() django.AppConfig {
 					),
 				),
 				filesystem.NewMatchFS(
-					admin.AdminSite.TemplateConfig.FS,
-					admin.AdminSite.TemplateConfig.Matches,
+					adminTpl.FS,
+					adminTpl.Matches,
 				),
 			),
-			Bases: admin.AdminSite.TemplateConfig.Bases,
-			Funcs: admin.AdminSite.TemplateConfig.Funcs,
+			Bases: adminTpl.Bases,
+			Funcs: adminTpl.Funcs,
 		}
 	}
 
 	Logs.Ready = func() error {
-		admin.AdminSite.Route.Handle(
-			mux.ANY, "/auditlogs", http.HandlerFunc(auditLogView),
-			"auditlogs",
-		)
-
-		admin2.AdminSite.Route().Handle(
-			mux.ANY, "/auditlogs", http.HandlerFunc(auditLogView),
-			"auditlogs",
-		)
-
 		return nil
 	}
 
@@ -280,6 +224,39 @@ func NewAppConfig() django.AppConfig {
 		MigrationFS: filesystem.Sub(
 			migrationFileSys, "migrations/auditlogs",
 		),
+	}
+}
+
+type auditLogsAdminApp struct {
+	*admin.Application
+	models []admin.Model
+}
+
+func (a *auditLogsAdminApp) GetMenuItem(r *http.Request) menu.MenuItem {
+	return nil
+}
+
+func (a *auditLogsAdminApp) Register(opts admin.ModelConfigOrModel) (admin.Model, error) {
+	m, err := a.Application.Register(opts)
+	if err != nil {
+		return nil, err
+	}
+	a.models = append(a.models, m)
+	return m, nil
+}
+
+func (a *auditLogsAdminApp) BuildRouting(rt mux.Multiplexer) {
+	appRoute := rt.Handle(
+		mux.ANY,
+		"/auditlogs",
+		http.HandlerFunc(auditLogView),
+		a.GetName(),
+	)
+	for _, m := range a.models {
+		m.BuildRouting(appRoute)
+	}
+	if a.Routing != nil {
+		a.Routing(appRoute, a)
 	}
 }
 
@@ -293,7 +270,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var adminCtx = admin.NewContext(r, admin.AdminSite, nil)
+	var adminCtx = admin.AdminSite.NewContext(r, nil)
 
 	var filter = filters.NewFilters[*Entry](
 		r.Context(), "filters",
@@ -597,15 +574,15 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 	adminCtx.Set("form", filter.Form())
 	adminCtx.Set(
 		"actionURL",
-		django.Reverse(
-			"admin:auditlogs",
+		admin.AdminSite.Reverse(
+			"auditlogs",
 		),
 	)
 
 	var query = r.URL.Query()
 	query.Set("_export", "1")
 	var downloadURL = fmt.Sprintf("%s?%s",
-		django.Reverse("admin:auditlogs"),
+		admin.AdminSite.Reverse("auditlogs"),
 		query.Encode(),
 	)
 
@@ -632,7 +609,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 				q.Del("amount")
 
 				w.Write([]byte(`<form method="GET" action="`))
-				w.Write([]byte(django.Reverse("admin:auditlogs")))
+				w.Write([]byte(admin.AdminSite.Reverse("auditlogs")))
 				w.Write([]byte("?"))
 				w.Write([]byte(q.Encode()))
 				w.Write([]byte(`" class="auditlogs-amount-form form-field">`))
@@ -663,7 +640,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
-	if err := tpl.FRender(w, adminCtx, "admin", "auditlogs/views/logs.tmpl"); err != nil {
+	if err := tpl.FRender(w, adminCtx, admin.AdminSite.Name(), "auditlogs/views/logs.tmpl"); err != nil {
 		logger.Errorf("Failed to render audit logs template: %v", err)
 		return
 	}

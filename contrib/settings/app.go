@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	django "github.com/Nigel2392/go-django/src"
@@ -98,14 +98,14 @@ func NewAppConfig() django.AppConfig {
 				ItemName: "menu_settings",
 				Ordering: 1000,
 				Link: func() string {
-					return django.Reverse("admin:settings")
+					return admin.AdminSite.Reverse("settings")
 				},
 			}}
 		}))
 
-		goldcrest.Register(
-			admin.RegisterMenuItemHook, 0,
-			admin.RegisterMenuItemHookFunc(func(r *http.Request, adminSite *admin.AdminApplication, items components.Items[menu.MenuItem]) {
+		admin.HOOK_TPL_MAIN_MENU.RegisterHook(
+			0,
+			func(adminSite *admin.Admin, r *http.Request, items components.Items[menu.MenuItem]) {
 				var menuLogo = icons.Icon("icon-toggles", map[string]string{
 					"width":  "16",
 					"height": "16",
@@ -140,7 +140,7 @@ func NewAppConfig() django.AppConfig {
 						Items: menuItems,
 					},
 				})
-			}),
+			},
 		)
 
 		return nil
@@ -149,7 +149,7 @@ func NewAppConfig() django.AppConfig {
 	AppConfig.Ready = func() error {
 		reg.lock()
 
-		settingsRoute := admin.AdminSite.Route.Get(
+		settingsRoute := admin.AdminSite.Route().Get(
 			"/settings",
 			http.HandlerFunc(viewSettings),
 			"settings",

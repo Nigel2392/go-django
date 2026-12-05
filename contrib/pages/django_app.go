@@ -11,15 +11,12 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/reports"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
-	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
-	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -34,8 +31,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
-	"github.com/Nigel2392/go-django/src/views"
-	"github.com/Nigel2392/goldcrest"
+	"github.com/elliotchance/orderedmap/v2"
 )
 
 type PageAppConfig struct {
@@ -117,7 +113,7 @@ func NewAppConfig() django.AppConfig {
 	var routePrefixSet = false
 
 	pageApp.Deps = []string{
-		"admin",
+		admin.AdminSite.Name(),
 		"settings",
 	}
 
@@ -208,7 +204,7 @@ func NewAppConfig() django.AppConfig {
 
 		// Return if the admin app is not installed
 		// This is used to prevent the pages app's admin setup from running
-		if !django.AppInstalled("admin") {
+		if !django.AppInstalled(admin.AdminSite.Name()) {
 			return nil
 		}
 
@@ -220,36 +216,22 @@ func NewAppConfig() django.AppConfig {
 						Label:    trans.T(r.Context(), "Outdated Pages"),
 					},
 					Link: func() string {
-						return django.Reverse("admin:pages:outdated")
+						return admin.AdminSite.Reverse("pages:outdated")
 					},
 				},
 			}
 		})
 
-		admin.RegisterGlobalMenuItem(admin.RegisterMenuItemHookFunc(func(r *http.Request, site *admin.AdminApplication, items components.Items[menu.MenuItem]) {
-			items.Append(&PagesMenuItem{
-				BaseItem: menu.BaseItem{
-					Label:    trans.T(r.Context(), "Pages"),
-					ItemName: "pages",
-					Ordering: 5,
-					Hidden:   !permissions.HasPermission(r, "pages:list"),
-				},
-			})
-		}))
-
-		admin.RegisterHomePageComponent(admin.RegisterHomePageComponentHookFunc(func(r *http.Request, a *admin.AdminApplication) admin.AdminPageComponent {
-			return &PagesAdminHomeComponent{
-				ListFields:       []string{"Title", "ContentType", "Live", "UrlPath", "UpdatedAt", "Children"},
-				AdminApplication: a,
-				Request:          r,
-			}
-		}))
-
-		admin.RegisterApp(
-			AdminPagesAppName,
-			pageAdminAppOptions,
+		err := admin.AdminSite.Register(
+			&PagesAdminApp{
+				Options: pageAdminAppOptions,
+				models:  orderedmap.NewOrderedMap[string, admin.Model](),
+			},
 			pageAdminModelOptions,
 		)
+		if err != nil {
+			return err
+		}
 
 		auditlogs.RegisterDefinition("pages:add", newPageLogDefinition())
 		auditlogs.RegisterDefinition("pages:add_child", newPageLogDefinition())
@@ -263,7 +245,7 @@ func NewAppConfig() django.AppConfig {
 	}
 
 	// Only register static & templates if the admin app is installed
-	if django.AppInstalled("admin") {
+	if django.AppInstalled(admin.AdminSite.Name()) {
 		var assetFileSys, err = fs.Sub(assetsFS, "assets/static")
 		if err != nil {
 			panic(err)
@@ -283,21 +265,6 @@ func NewAppConfig() django.AppConfig {
 				),
 			),
 		)
-
-		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 1, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
-			return []admin.DisplayPanel{{
-				IconName: "icon-file-earmark",
-				Title: func(ctx context.Context, count int64) string {
-					return trans.P(ctx, "Page", "Pages", count)
-				},
-				QuerySet: func(r *http.Request) *queries.QuerySet[attrs.Definer] {
-					return queries.GetQuerySet[attrs.Definer](&PageNode{})
-				},
-				URL: func(r *http.Request) string {
-					return django.Reverse("admin:pages")
-				},
-			}}
-		}))
 
 		tpl.RequestFuncs(func(r *http.Request) template.FuncMap {
 			return template.FuncMap{
@@ -322,7 +289,7 @@ func NewAppConfig() django.AppConfig {
 					),
 				),
 			},
-			admin.AdminSite.TemplateConfig,
+			admin.AdminSite.Templates(),
 		)
 	}
 
@@ -334,7 +301,7 @@ func NewAppConfig() django.AppConfig {
 
 		// If the admin app is not installed we don't need to register the pages app's
 		// routes and handlers
-		if !django.AppInstalled("admin") {
+		if !django.AppInstalled(admin.AdminSite.Name()) {
 			return nil
 		}
 
@@ -353,159 +320,6 @@ func NewAppConfig() django.AppConfig {
 			fmt.Sprintf("%s/*", pageApp.routePrefix),
 			&pageRouteResolver{handler}, "pages",
 		)
-
-		var pagesRoute = admin.AdminSite.Route.Get(
-			"/pages", pageAdminAppHandler(listRootPageHandler), "pages",
-		)
-
-		// Add outdated pages handler
-		pagesRoute.Get(
-			"/outdated", pageAdminAppHandler(outdatedPagesHandler), "outdated",
-		)
-
-		// Choose new root page type
-		pagesRoute.Any(
-			"/type", pageAdminAppHandler(chooseRootPageTypeHandler), "root_type",
-		)
-
-		// Add new root page
-		pagesRoute.Any(
-			"/<<app_name>>/<<model_name>>/add", pageAdminAppHandler(addRootPageHandler), "root_add",
-		)
-
-		// List all pages
-		// Deliberately after the add page route
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>", PageIDVariableName),
-			pageHandler(listPageHandler), "list",
-		)
-
-		// List page revisions
-		var revisionsRoute = pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/revisions", PageIDVariableName),
-			pageHandler(listRevisionHandler), "revisions",
-		)
-
-		// Preview revision
-		revisionsRoute.Get(
-			"/preview",
-			views.Serve(PagePreviewHandler),
-			"preview",
-		)
-
-		// Revision preview
-		revisionsRoute.Get(
-			"/latest/preview",
-			views.Serve(PageRevisionPreviewHandler),
-			"latest_revision_preview",
-		)
-
-		// Revision detail
-		revisionsRoute.Any(
-			"/<<revision_id>>",
-			pageHandler(revisionDetailHandler), "detail",
-		)
-
-		revisionsRoute.Get(
-			"/<<revision_id>>/preview",
-			views.Serve(PageRevisionPreviewHandler),
-			"revision_preview",
-		)
-
-		// Compare revisions to current page state
-		revisionsRoute.Get(
-			"/<<revision_id>>/compare",
-			pageHandler(revisionCompareHandler), "compare",
-		)
-
-		// Compare two revisions
-		revisionsRoute.Get(
-			"/<<revision_id>>/compare/<<other_revision_id>>",
-			pageHandler(revisionCompareHandler), "compare_to",
-		)
-
-		// Choose page type
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/type", PageIDVariableName),
-			pageHandler(choosePageTypeHandler), "type",
-		)
-
-		//	// Preview page
-		//	pagesRoute.Get(
-		//		fmt.Sprintf("/<<%s>>/preview", PageIDVariableName),
-		//		pageHandler(previewPageHandler), "preview",
-		//	)
-
-		// Delete page
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/delete", PageIDVariableName),
-			pageHandler(deletePageHandler), "delete",
-		)
-		pagesRoute.Post(
-			fmt.Sprintf("/<<%s>>/delete", PageIDVariableName),
-			pageHandler(deletePageHandler), "delete",
-		)
-
-		// Add new page type to a parent page
-		pagesRoute.Any(
-			fmt.Sprintf("/<<%s>>/<<app_name>>/<<model_name>>/add", PageIDVariableName),
-			pageHandler(addPageHandler), "add",
-		)
-
-		// Edit page
-		pagesRoute.Any(
-			fmt.Sprintf("/<<%s>>/edit", PageIDVariableName),
-			pageHandler(editPageHandler), "edit",
-		)
-
-		// Publish page
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/publish", PageIDVariableName),
-			pageHandler(publishPageHandler), "publish",
-		)
-		pagesRoute.Post(
-			fmt.Sprintf("/<<%s>>/publish", PageIDVariableName),
-			pageHandler(publishPageHandler), "publish",
-		)
-
-		// Unpublish page
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/unpublish", PageIDVariableName),
-			pageHandler(unpublishPageHandler), "unpublish",
-		)
-		pagesRoute.Post(
-			fmt.Sprintf("/<<%s>>/unpublish", PageIDVariableName),
-			pageHandler(unpublishPageHandler), "unpublish",
-		)
-
-		// Move page
-		pagesRoute.Get(
-			fmt.Sprintf("/<<%s>>/move", PageIDVariableName),
-			pageHandler(movePageHandler), "move",
-		)
-		pagesRoute.Post(
-			fmt.Sprintf("/<<%s>>/move", PageIDVariableName),
-			pageHandler(movePageHandler), "move",
-		)
-
-		var pagesAPI = pagesRoute.Get(
-			"/api", nil, "api",
-		)
-
-		pagesAPI.Get(
-			"/menu", http.HandlerFunc(pageMenuHandler), "menu",
-		)
-
-		choosersRoute := pagesAPI.Get("/choosers", nil, "choosers")
-		if err := ChooseAllPageNodes.BuildRouting(choosersRoute.Get("all", nil, "all")); err != nil {
-			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChooseAllPageNodes")
-		}
-		if err := ChooseRootNodes.BuildRouting(choosersRoute.Get("root", nil, "root")); err != nil {
-			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChooseRootNodes")
-		}
-		if err := ChoosePageRevisions.BuildRouting(choosersRoute.Get("revisions", nil, "revisions")); err != nil {
-			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChoosePageRevisions")
-		}
 
 		var djangoMux = django.Global.Mux
 		djangoMux.Get(
@@ -630,7 +444,7 @@ func (p *pageLogDefinition) GetActions(r *http.Request, l auditlogs.LogEntry) []
 		actions = append(actions, &auditlogs.BaseAction{
 			DisplayLabel: trans.T(r.Context(), "Edit Live Page"),
 			ActionURL: fmt.Sprintf("%s?%s=%s",
-				django.Reverse("admin:pages:edit", id),
+				admin.AdminSite.Reverse("pages:edit", id),
 				"next",
 				r.URL.Path,
 			),
@@ -642,7 +456,7 @@ func (p *pageLogDefinition) GetActions(r *http.Request, l auditlogs.LogEntry) []
 			actions = append(actions, &auditlogs.BaseAction{
 				DisplayLabel: trans.T(r.Context(), "View Revision"),
 				ActionURL: addNextUrl(
-					django.Reverse("admin:pages:revisions:detail", id, revId),
+					admin.AdminSite.Reverse("pages:revisions:detail", id, revId),
 					nextURL,
 				),
 			})

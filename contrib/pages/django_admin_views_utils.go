@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -21,25 +21,18 @@ import (
 	"github.com/Nigel2392/mux/v2"
 )
 
-func pageAdminAppHandler(fn func(http.ResponseWriter, *http.Request, *admin.AppDefinition, *admin.ModelDefinition)) http.Handler {
+func (a *PagesAdminApp) pageAdminAppHandler(fn func(http.ResponseWriter, *http.Request, *PagesAdminApp, *admin.ModelDefinition[attrs.Definer])) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		var app, ok = admin.AdminSite.Apps.Get(AdminPagesAppName)
-		if !ok {
-			except.Fail(http.StatusBadRequest, "App not found")
+		if a == nil || a.Model == nil {
+			except.Fail(http.StatusBadRequest, "Model %q not found in pages admin app", AdminPagesModelPath)
 			return
 		}
 
-		model, ok := app.Models.Get(AdminPagesModelPath)
-		if !ok {
-			except.Fail(http.StatusBadRequest, "Model %q not found in %v", AdminPagesModelPath, app.Models.Keys())
-			return
-		}
-
-		fn(w, req, app, model)
+		fn(w, req, a, a.Model)
 	})
 }
 
-func pageHandler(fn func(http.ResponseWriter, *http.Request, *admin.AppDefinition, *admin.ModelDefinition, *PageNode)) http.Handler {
+func (a *PagesAdminApp) pageHandler(fn func(http.ResponseWriter, *http.Request, *PagesAdminApp, *admin.ModelDefinition[attrs.Definer], *PageNode)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 
 		var (
@@ -74,7 +67,7 @@ func pageHandler(fn func(http.ResponseWriter, *http.Request, *admin.AppDefinitio
 			req.Context(), app,
 		))
 
-		var handler = pageAdminAppHandler(func(w http.ResponseWriter, req *http.Request, app *admin.AppDefinition, model *admin.ModelDefinition) {
+		var handler = a.pageAdminAppHandler(func(w http.ResponseWriter, req *http.Request, app *PagesAdminApp, model *admin.ModelDefinition[attrs.Definer]) {
 			fn(w, req, app, model, page)
 		})
 
@@ -82,7 +75,7 @@ func pageHandler(fn func(http.ResponseWriter, *http.Request, *admin.AppDefinitio
 	})
 }
 
-func getPageBreadcrumbs(r *http.Request, p *PageNode, urlForLast bool) ([]admin.BreadCrumb, error) {
+func getPageBreadcrumbs(adminSite *admin.Admin, r *http.Request, p *PageNode, urlForLast bool) ([]admin.BreadCrumb, error) {
 	var breadcrumbs = make([]admin.BreadCrumb, 0, p.Depth+2)
 	var qs = NewPageQuerySet().WithContext(r.Context())
 	if p.Depth > 0 {
@@ -105,7 +98,7 @@ func getPageBreadcrumbs(r *http.Request, p *PageNode, urlForLast bool) ([]admin.
 		for _, a := range ancestors {
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: a.Title,
-				URL:   django.Reverse("admin:pages:list", a.ID()),
+				URL:   adminSite.Reverse("pages:list", a.ID()),
 			})
 		}
 
@@ -114,27 +107,27 @@ func getPageBreadcrumbs(r *http.Request, p *PageNode, urlForLast bool) ([]admin.
 		}
 
 		if urlForLast && p.ID() != 0 {
-			b.URL = django.Reverse("admin:pages:list", p.ID())
+			b.URL = adminSite.Reverse("pages:list", p.ID())
 		}
 
 		breadcrumbs = append(breadcrumbs, b)
 	} else {
 		breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 			Title: trans.T(r.Context(), "Root Pages"),
-			URL:   django.Reverse("admin:pages"),
+			URL:   adminSite.Reverse("pages"),
 		})
 
 		if urlForLast && p.ID() != 0 {
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: p.Title,
-				URL:   django.Reverse("admin:pages:list", p.ID()),
+				URL:   adminSite.Reverse("pages:list", p.ID()),
 			})
 		}
 	}
 	return breadcrumbs, nil
 }
 
-func getPageActions(rq *http.Request, p *PageNode) []admin.Action {
+func getPageActions(adminSite *admin.Admin, rq *http.Request, p *PageNode) []admin.Action {
 	var actions = make([]admin.Action, 0)
 	if p.ID() == 0 {
 		return actions
@@ -153,13 +146,13 @@ func getPageActions(rq *http.Request, p *PageNode) []admin.Action {
 		actions = append(actions, admin.Action{
 			Icon:  "icon-history",
 			Title: trans.T(rq.Context(), "Revisions"),
-			URL:   django.Reverse("admin:pages:revisions", p.ID()),
+			URL:   adminSite.Reverse("pages:revisions", p.ID()),
 		})
 	}
 
 	if django.AppInstalled("auditlogs") && permissions.HasPermission(rq, "auditlogs:list") {
-		var u = django.Reverse(
-			"admin:auditlogs",
+		var u = adminSite.Reverse(
+			"auditlogs",
 		)
 
 		var url, err = url.Parse(u)

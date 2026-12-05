@@ -11,7 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -40,7 +40,7 @@ func treeParentFromContext[T Model](c context.Context) (T, bool) {
 }
 
 type TreeNodeListView[T Model] struct {
-	Admin       *admin2.Admin
+	Admin       *admin.Admin
 	Model       *TreeNodeModel[T]
 	ForChildren bool
 }
@@ -67,7 +67,7 @@ func (v TreeNodeListView[T]) Setup(w http.ResponseWriter, req *http.Request) (ht
 		}
 	}
 
-	if v.Admin.CanModelURL(v.Model.self(), admin2.URL_EDIT) &&
+	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
 		permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
@@ -159,13 +159,13 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 		DefaultAmount:   int(amount),
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: v.Admin.Name(),
-		TemplateName:    "admin2/views/models/list.tmpl",
+		TemplateName:    "admin/views/models/list.tmpl",
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
 			var mixins = make([]views.View, 0)
 			if len(opts.BulkActions) > 0 {
-				mixins = append(mixins, &admin2.BulkActionsMixin[T]{
+				mixins = append(mixins, &admin.BulkActionsMixin[T]{
 					Admin:       v.Admin,
 					BulkActions: opts.BulkActions,
 					Model:       v.Model.self(),
@@ -203,11 +203,11 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 
 			buttons := v.headerButtons(r, parent, count, baseCtx)
 
-			var actions = make([]admin2.Action, 0)
+			var actions = make([]admin.Action, 0)
 			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {
 				query := r.URL.Query()
 				query.Set("_export", "1")
-				actions = append(actions, admin2.Action{
+				actions = append(actions, admin.Action{
 					Icon:  "icon-download",
 					Title: trans.T(r.Context(), "Export %s", v.Model.GetPluralLabel(r.Context())),
 					URL:   fmt.Sprintf("%s?%s", currentURL, query.Encode()),
@@ -215,7 +215,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 			}
 
 			var titleFn func(context.Context) string
-			var breadCrumbs []admin2.BreadCrumb
+			var breadCrumbs []admin.BreadCrumb
 			if v.ForChildren {
 				titleFn = trans.SP(
 					"%s %q (%d child)",
@@ -238,14 +238,14 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 			}
 
 			var context = v.Admin.NewContext(r, baseCtx)
-			context.SetPage(admin2.PageOptions{
+			context.SetPage(admin.PageOptions{
 				TitleFn:       titleFn,
 				BreadCrumbs:   breadCrumbs,
 				HeaderActions: buttons,
 				Actions:       actions,
 				SidePanels: &menu.SidePanels{
 					Panels: []menu.SidePanel{
-						admin2.SidePanelFilters(
+						admin.SidePanelFilters(
 							r, filterForm, list.PageFromContext[T](r.Context()), func(p *menu.BaseSidePanel, r *http.Request) bool {
 								return len(opts.Filters) == 0
 							},
@@ -261,7 +261,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 				context.Set("form_action", currentURL)
 			}
 
-			var boundBulkActions = admin2.BulkActionsFromContext[T](r.Context())
+			var boundBulkActions = admin.BulkActionsFromContext[T](r.Context())
 			if boundBulkActions != nil && len(boundBulkActions.Actions) > 0 {
 				context.Set("bulk_actions", boundBulkActions.Actions)
 			}
@@ -294,7 +294,7 @@ func (v TreeNodeListView[T]) currentURL(req *http.Request, parent T) string {
 		return req.URL.Path
 	}
 
-	u, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_INDEX)
+	u, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_INDEX)
 	if impl && err == nil {
 		return u
 	}
@@ -305,7 +305,7 @@ func (v TreeNodeListView[T]) getListColumns(r *http.Request, currentURL string) 
 	opts := v.Model.Options.List
 	fields := opts.Fields
 	if len(fields) == 0 {
-		fv := admin2.FieldsViewDefaults(opts.FieldsView, v.Model.GetObject(), func(fd attrs.FieldDefinition, _ attrs.Definer) bool {
+		fv := admin.FieldsViewDefaults(opts.FieldsView, v.Model.GetObject(), func(fd attrs.FieldDefinition, _ attrs.Definer) bool {
 			switch fd.Name() {
 			case "Path", "Depth", "Numchild":
 				return false
@@ -392,11 +392,11 @@ func (v TreeNodeListView[T]) titleFieldColumn(lc list.ListColumn[T], currentURL 
 		}
 
 		pk := primaryField.GetValue()
-		if v.Admin.CanModelURL(v.Model.self(), admin2.URL_EDIT) {
+		if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) {
 			if !permissions.HasObjectPermission(r, instance, fmt.Sprintf("%s:edit", v.Admin.Name())) {
 				return ""
 			}
-			if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_EDIT, pk); impl && err == nil {
+			if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, pk); impl && err == nil {
 				if v.ForChildren {
 					return addNextURL(editURL, currentURL)
 				}
@@ -455,7 +455,7 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, parent T, count int,
 	var buttons []templ.Component
 
 	if !v.ForChildren {
-		if addURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_ADD); impl && err == nil &&
+		if addURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_ADD); impl && err == nil &&
 			permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.Name())) {
 			buttons = append(buttons, components.Link(components.ButtonConfig{
 				Text: trans.S("Add Root %s", v.Model.GetLabel(r.Context())),
@@ -474,12 +474,12 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, parent T, count int,
 		}
 	}
 
-	boundBulkActions := admin2.BulkActionsFromContext[T](r.Context())
+	boundBulkActions := admin.BulkActionsFromContext[T](r.Context())
 	if count > 0 && boundBulkActions != nil &&
 		baseCtx.Get("view_list_form") != nil &&
-		v.Admin.CanModelURL(v.Model.self(), admin2.URL_EDIT) &&
+		v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
 		permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
-		buttons = append(buttons, admin2.BulkActionButton(
+		buttons = append(buttons, admin.BulkActionButton(
 			trans.S("Change"),
 			components.ClassTypeWarning|components.ClassTypeHollow,
 			"",
@@ -502,7 +502,7 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, parent T, count int,
 func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns.ListAction[T] {
 	var actions []*columns.ListAction[T]
 
-	if v.Admin.CanModelURL(v.Model.self(), admin2.URL_EDIT) {
+	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) {
 		editPerm := fmt.Sprintf("%s:edit", v.Admin.Name())
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
@@ -516,7 +516,7 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
-				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_EDIT, primaryField.GetValue())
+				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
@@ -571,7 +571,7 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 		})
 	}
 
-	if v.Admin.CanModelURL(v.Model.self(), admin2.URL_DELETE) {
+	if v.Admin.CanModelURL(v.Model.self(), admin.URL_DELETE) {
 		delPerm := fmt.Sprintf("%s:delete", v.Admin.Name())
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
@@ -585,7 +585,7 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
-				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_DELETE, primaryField.GetValue())
+				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_DELETE, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
@@ -605,7 +605,7 @@ func (v TreeNodeListView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 	var actions []menu.Action
 	pk := node.TreeNodeObject().ID()
 
-	if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_EDIT, pk); impl && err == nil {
+	if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, pk); impl && err == nil {
 		editPerm := fmt.Sprintf("%s:edit", v.Admin.Name())
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Edit"),
@@ -646,7 +646,7 @@ func (v TreeNodeListView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 		}
 	}
 
-	if deleteURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_DELETE, pk); impl && err == nil {
+	if deleteURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_DELETE, pk); impl && err == nil {
 		delPerm := fmt.Sprintf("%s:delete", v.Admin.Name())
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Delete"),
@@ -666,14 +666,14 @@ func (v TreeNodeListView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 	return actions
 }
 
-func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast bool) ([]admin2.BreadCrumb, error) {
+func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast bool) ([]admin.BreadCrumb, error) {
 	tn := node.TreeNodeObject()
-	breadcrumbs := make([]admin2.BreadCrumb, 0, tn.Depth+2)
+	breadcrumbs := make([]admin.BreadCrumb, 0, tn.Depth+2)
 
-	rootCrumb := admin2.BreadCrumb{
+	rootCrumb := admin.BreadCrumb{
 		Title: trans.T(r.Context(), "Root %s", v.Model.GetPluralLabel(r.Context())),
 	}
-	if rootURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin2.URL_INDEX); err == nil && impl {
+	if rootURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_INDEX); err == nil && impl {
 		rootCrumb.URL = rootURL
 	}
 	breadcrumbs = append(breadcrumbs, rootCrumb)
@@ -703,14 +703,14 @@ func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast
 			if err != nil || !impl {
 				ancURL = ""
 			}
-			breadcrumbs = append(breadcrumbs, admin2.BreadCrumb{
+			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: attrs.ToString(anc),
 				URL:   ancURL,
 			})
 		}
 	}
 
-	last := admin2.BreadCrumb{
+	last := admin.BreadCrumb{
 		Title: attrs.ToString(node),
 	}
 	if urlForLast && !attrs.IsZero(tn.ID()) {

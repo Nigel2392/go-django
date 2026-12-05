@@ -1,7 +1,6 @@
 package images
 
 import (
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
@@ -10,9 +9,10 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/media"
+	"github.com/Nigel2392/go-django/src/views/list"
 )
 
-var _ admin.StringRenderer = &SearchComponent{}
+var _ list.StringRenderer = &SearchComponent{}
 
 type SearchComponent struct {
 	View    *searches.BoundSearchView

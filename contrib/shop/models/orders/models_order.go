@@ -5,7 +5,7 @@ import (
 	"html/template"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/paystate"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"

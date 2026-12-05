@@ -9,26 +9,26 @@ import (
 	"github.com/Nigel2392/go-django/src/views"
 )
 
-var OrdersAdmin = admin.ModelOptions{
+var OrdersAdmin = admin.LegacyModelOptions[attrs.Definer]{
 	Name:                "orders",
 	MenuOrder:           300,
 	Model:               &orders.Order{},
 	MenuLabel:           trans.S("Orders"),
 	RegisterToAdminMenu: true,
-	ListView: admin.ListViewOptions{
-		GetHandler: func(adminSite *admin.AdminApplication, adminApp *admin.AppDefinition, model *admin.ModelDefinition) views.View {
+	ListView: admin.ListViewOptions[attrs.Definer]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer]) views.View {
 			return adminviews.ViewOrderList
 		},
 	},
-	AddView: admin.FormViewOptions{
-		GetHandler: func(adminSite *admin.AdminApplication, adminApp *admin.AppDefinition, model *admin.ModelDefinition, instance attrs.Definer) views.View {
+	AddView: admin.FormViewOptions[attrs.Definer]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer], instance attrs.Definer) views.View {
 			return ShopHandler{
 				Handle: adminviews.ViewAddOrder,
 			}
 		},
 	},
-	EditView: admin.FormViewOptions{
-		GetHandler: func(adminSite *admin.AdminApplication, adminApp *admin.AppDefinition, model *admin.ModelDefinition, instance attrs.Definer) views.View {
+	EditView: admin.FormViewOptions[attrs.Definer]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer], instance attrs.Definer) views.View {
 			return ShopHandler{
 				Handle: adminviews.ViewEditOrder,
 			}

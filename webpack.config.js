@@ -90,32 +90,10 @@ module.exports = [
         ...baseConfig(),
     },
     {
+        name: 'admin',
         entry: './contrib/admin/static_src/index.ts',
         output: {
             'path': path.resolve(__dirname, 'contrib/admin/assets/static/admin/js/'),
-            'filename': 'index.js'
-        },
-        ...baseConfig([
-            {
-                test: /\.css$/i,
-                use: [
-                    'style-loader',
-                    'css-loader',
-                ]
-            },
-            {
-                test: /\.ts$/i,
-                use: [
-                    "ts-loader",
-                ]
-            }
-        ]),
-    },
-    {
-        name: 'admin2',
-        entry: './contrib/admin2/static_src/index.ts',
-        output: {
-            'path': path.resolve(__dirname, 'contrib/admin2/assets/static/admin2/js/'),
             'filename': 'index.js'
         },
         ...baseConfig([

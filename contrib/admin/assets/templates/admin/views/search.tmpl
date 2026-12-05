@@ -23,7 +23,7 @@
         {{ $data := .Data }}
         {{ $req := .Request }}
 
-        <form action="{{ url "admin:search" }}" method="get" class="searchable-models__form">
+        <form action="{{ admin_url "search" }}" method="get" class="searchable-models__form">
             <div class="form-field">
                 <input type="text" name="global-search" value="{{ $searchQuery }}" placeholder="{{ T "Search..." }}">
             </div>
@@ -40,7 +40,7 @@
                 {{ end }}
                 
                 {{ $isActive := (eq $model.ContentType.ShortTypeName $data.ctype) }}
-                <a class="link {{ if $isActive }}secondary{{ else }}warning{{ end }}" href="{{ url "admin:search" }}?global-search={{ $searchQuery|urlquery }}&content_type={{ $model.ContentType.ShortTypeName|urlquery }}">
+                <a class="link {{ if $isActive }}secondary{{ else }}warning{{ end }}" href="{{ admin_url "search" }}?global-search={{ $searchQuery|urlquery }}&content_type={{ $model.ContentType.ShortTypeName|urlquery }}">
                     {{ call $model.PluralLabel $req.Context }}
                 </a>
             {{ end }}

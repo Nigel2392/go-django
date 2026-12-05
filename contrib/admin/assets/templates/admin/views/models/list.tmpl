@@ -1,6 +1,6 @@
 {{ template "base" . }}
 
-{{ define "title" }}{{ T "List %s" (.Get "model").PluralLabel }}{{ end }}
+{{ define "title" }}{{ T "List %s" ((.Get "model").GetPluralLabel .Request.Context) }}{{ end }}
 
 {{ define "extra_css" }}
     {{ if .Data.filter_form }}
@@ -34,8 +34,8 @@
 {{ end }}
 
 {{ define "content_root" }}
-    {{ if or (len .Data.actions) .Data.view_list_form }}
-        <form action="{{ url "admin:apps:model" .Data.app.Name .Data.model.GetName }}" method="post" data-controller="bulk-actions">
+    {{ if or .Data.bulk_actions .Data.view_list_form }}
+        <form action="{{ if .Data.form_action }}{{ .Data.form_action }}{{ else }}{{ model_url .Data.model "index" }}{{ end }}" method="post" data-controller="bulk-actions">
             {{ csrf_field }}
             <div id="content__header">
                 {{ template "header" . }}

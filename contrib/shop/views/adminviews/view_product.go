@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
@@ -22,7 +22,6 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -47,7 +46,7 @@ var ViewProductList = generic.ListViewConfig[*products.Product]{
 		"products:list",
 	},
 	GetEditLink: func(r *http.Request, v *products.Product) string {
-		return django.Reverse("admin:apps:model:edit", "shop", "products", v.ID)
+		return admin.AdminSite.Reverse("shop:products:edit", v.ID)
 	},
 	GetQuerySet: func(r *http.Request) *queries.QuerySet[*products.Product] {
 		return queries.GetQuerySet(&products.Product{}).SelectRelated("Category")
@@ -84,7 +83,7 @@ var ViewProductList = generic.ListViewConfig[*products.Product]{
 
 		var actions = make([]templ.Component, 0)
 		actions = append(actions, generic.AmountHeaderAction(
-			r, amount, "admin:apps:model", nil, "shop", "products",
+			r, amount, admin.AdminSite.Name()+":shop:products", nil,
 		))
 
 		actions = append(actions, components.LinkConfig{
@@ -92,7 +91,8 @@ var ViewProductList = generic.ListViewConfig[*products.Product]{
 			Icon: icons.Icon("icon-plus", map[string]string{}),
 			Type: components.ClassTypeSecondary,
 			URL: func(ctx context.Context) string {
-				return admin.ModelURL(&products.Product{}, []string{"add"}) // django.Reverse("admin:apps:model:add", "shop", "products")
+				u, _, _ := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
+				return u
 			},
 		})
 
@@ -132,7 +132,7 @@ var ViewProductList = generic.ListViewConfig[*products.Product]{
 
 func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -184,8 +184,8 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 	})
 
 	var (
-		backURL = django.Reverse("admin:apps:model", "shop", "products")
-		data    = admin.NewContext(r, admin.AdminSite, nil)
+		backURL = admin.AdminSite.Reverse("shop:products")
+		data    = admin.AdminSite.NewContext(r, nil)
 	)
 
 	if q := r.URL.Query().Get("next"); q != "" {
@@ -200,7 +200,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		BreadCrumbs: []admin.BreadCrumb{
 			{
 				Title: trans.T(r.Context(), "Products"),
-				URL:   django.Reverse("admin:apps:model", "shop", "products"),
+				URL:   admin.AdminSite.Reverse("shop:products"),
 			},
 		},
 	})
@@ -215,7 +215,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 
 func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -275,7 +275,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/products/admin/add.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = admin.AdminSite.NewContext(req, nil)
 			var backURL string
 			if q := req.URL.Query().Get("next"); q != "" {
 				backURL = q
@@ -283,7 +283,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 			context.Set("supplier", supplierVal)
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", django.Reverse("admin:commerce:new_with_supplier", supplierVal.InternalName()))
+			context.Set("PostURL", admin.AdminSite.Reverse("commerce:new_with_supplier", supplierVal.InternalName()))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Add new product"),
 			})
@@ -338,7 +338,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 			messages.Success(r, "Product added")
 
-			http.Redirect(w, r, django.Reverse("admin:apps:model", "shop", "products"), http.StatusSeeOther)
+			http.Redirect(w, r, admin.AdminSite.Reverse("shop:products"), http.StatusSeeOther)
 
 		},
 	}
@@ -351,7 +351,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.Product) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:edit") {
-		admin.ReLogin(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
@@ -447,7 +447,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/products/admin/edit.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
-			var context = admin.NewContext(req, admin.AdminSite, nil)
+			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
 			if q := req.URL.Query().Get("next"); q != "" {
@@ -456,7 +456,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 
 			context.Set("supplier", instance.Supplier)
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", django.Reverse("admin:apps:model:edit", "shop", "products", instance.ID))
+			context.Set("PostURL", admin.AdminSite.Reverse("shop:products:edit", instance.ID))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Change product"),
 			})
@@ -519,7 +519,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 
 			messages.Success(r, "Product changed")
 
-			http.Redirect(w, r, django.Reverse("admin:apps:model", "shop", "products"), http.StatusSeeOther)
+			http.Redirect(w, r, admin.AdminSite.Reverse("shop:products"), http.StatusSeeOther)
 		},
 	}
 

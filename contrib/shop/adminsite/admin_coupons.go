@@ -3,16 +3,17 @@ package adminsite
 import (
 	"context"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin2/panels"
+	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 )
 
-var CouponsAdmin = admin.ModelOptions{
+var CouponsAdmin = admin.LegacyModelOptions[attrs.Definer]{
 	Name:                "coupons",
 	MenuOrder:           900,
 	Model:               &coupons.Coupon{},
@@ -27,7 +28,7 @@ var CouponsAdmin = admin.ModelOptions{
 		"ValidUntil":       trans.S("Valid Until"),
 		"CreatedAt":        trans.S("Created"),
 	},
-	ListView: admin.ListViewOptions{
+	ListView: admin.ListViewOptions[attrs.Definer]{
 		Fields: []string{
 			"ID",
 			"Code",
@@ -48,7 +49,7 @@ var CouponsAdmin = admin.ModelOptions{
 			},
 		},
 	},
-	AddView: admin.FormViewOptions{
+	AddView: admin.FormViewOptions[attrs.Definer]{
 		Panels: []panels.Panel{
 			panels.TabbedPanel(
 				panels.PanelTab(
@@ -83,7 +84,7 @@ var CouponsAdmin = admin.ModelOptions{
 			),
 		},
 	},
-	EditView: admin.FormViewOptions{
+	EditView: admin.FormViewOptions[attrs.Definer]{
 		Panels: []panels.Panel{
 			panels.TabbedPanel(
 				panels.PanelTab(
