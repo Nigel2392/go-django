@@ -5,9 +5,9 @@ go 1.27.3
 require (
 	github.com/Nigel2392/errors v1.0.4
 	github.com/Nigel2392/go-signals v1.1.9
-	github.com/Nigel2392/goldcrest v1.0.7
-	github.com/Nigel2392/mux/v2 v2.0.2
-	github.com/Nigel2392/versatile v1.1.0
+	github.com/Nigel2392/goldcrest v1.0.8
+	github.com/Nigel2392/mux/v2 v2.0.4
+	github.com/Nigel2392/versatile v1.1.1
 	github.com/elliotchance/orderedmap/v2 v2.7.0
 	github.com/go-sql-driver/mysql v1.9.3
 	github.com/google/uuid v1.6.0
