@@ -7,9 +7,9 @@ require (
 	github.com/Nigel2392/go-signals v1.1.9
 	github.com/Nigel2392/go-telepath v1.4.3
 	github.com/Nigel2392/goldcrest v1.0.7
-	github.com/Nigel2392/mux/v2 v2.0.3
+	github.com/Nigel2392/mux/v2 v2.0.4
 	github.com/Nigel2392/tags v1.0.0
-	github.com/Nigel2392/versatile v1.1.0
+	github.com/Nigel2392/versatile v1.1.1
 	github.com/PuerkitoBio/goquery v1.10.3
 	github.com/a-h/templ v0.3.1020
 	github.com/alexedwards/scs/v2 v2.9.0

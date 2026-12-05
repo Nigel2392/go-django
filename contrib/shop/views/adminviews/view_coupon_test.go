@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
@@ -158,7 +158,7 @@ func adminCouponUITests() []djester.Test {
 
 				addURL := django.Reverse("admin:apps:model:add", "shop", "coupons")
 				listURL := django.Reverse("admin:apps:model", "shop", "coupons")
-				expectedChooserURL := django.Reverse("admin:apps:model:chooser:list", "shop", "products", chooser.DEFAULT_KEY)
+				expectedChooserURL, err := products.ProductChooser.FindUrl(t.Context(), "list")
 
 				// 1. GET Add view renders inline formset, management inputs, empty template, and product chooser widget.
 				getAddResp, err := d.Get(addURL, nil, nil)

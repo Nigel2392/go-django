@@ -283,5 +283,8 @@ func AdminDocumentModelOptions(app *AppConfig) admin.ModelOptions {
 				},
 			},
 		},
+		URLBuilders: []any{
+			&DocumentChooser,
+		},
 	}
 }

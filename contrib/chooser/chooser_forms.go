@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -30,9 +29,8 @@ var (
 type ChooserFormPage[T attrs.Definer] struct {
 	Template       string
 	AllowedMethods []string
-	Options        admin.FormViewOptions
-
-	_Definition *ChooserDefinition[T]
+	CreateView     func(r *http.Request, d *ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]]
+	_Definition    *ChooserDefinition[T]
 }
 
 func (v *ChooserFormPage[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {
@@ -50,23 +48,17 @@ func (v *ChooserFormPage[T]) GetTemplate(req *http.Request) string {
 	return "chooser/views/create.tmpl"
 }
 
-//go:linkname newInstanceView github.com/Nigel2392/go-django/contrib/admin.newInstanceView
-func newInstanceView(tpl string, instance attrs.Definer, opts admin.FormViewOptions, app *admin.AppDefinition, model *admin.ModelDefinition, r *http.Request, p *admin.PageOptions) *views.FormView[*admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]
-
 func (v *ChooserFormPage[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
 	var modelObj = attrs.NewObject[T](
 		req.Context(), reflect.TypeOf(v._Definition.Model),
 	)
+
+	var view = v.CreateView(
+		req, v._Definition,
+	)
+
 	var base = &BoundChooserFormPage[T]{
-		FormView: newInstanceView(
-			"add",
-			modelObj,
-			v.Options,
-			v._Definition.AdminApp,
-			v._Definition.AdminModel,
-			req,
-			nil,
-		),
+		FormView:       view,
 		View:           v,
 		ResponseWriter: w,
 		Request:        req,
@@ -77,13 +69,13 @@ func (v *ChooserFormPage[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 	return base, nil
 }
 
-func (v *ChooserFormPage[T]) GetContext(req *http.Request, bound *BoundChooserFormPage[T]) *ModalContext {
+func (v *ChooserFormPage[T]) GetContext(req *http.Request, bound *BoundChooserFormPage[T]) *ModalContext[T] {
 	var c = v._Definition.GetContext(req, v, bound)
 	return c
 }
 
 type BoundChooserFormPage[T attrs.Definer] struct {
-	*views.FormView[*admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]
+	*views.FormView[modelforms.ModelForm[T]]
 	View           *ChooserFormPage[T]
 	ResponseWriter http.ResponseWriter
 	Request        *http.Request
@@ -111,7 +103,7 @@ func (v *BoundChooserFormPage[T]) Setup(w http.ResponseWriter, req *http.Request
 func (v *BoundChooserFormPage[T]) Render(w http.ResponseWriter, req *http.Request, context ctx.Context) error {
 	var writer = hut.NewFakeWriter(new(bytes.Buffer))
 
-	v.FormView.SuccessFn = func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {
+	v.FormView.SuccessFn = func(w http.ResponseWriter, req *http.Request, form modelforms.ModelForm[T]) {
 
 		// Set isValidFlag to true
 		// This function will run inside of v.FormView.Render if the form is
@@ -121,8 +113,8 @@ func (v *BoundChooserFormPage[T]) Render(w http.ResponseWriter, req *http.Reques
 		v.isValid = true
 
 		var instance = form.Instance()
-		for _, hook := range goldcrest.Get[admin.AdminModelHookFunc]("admin:model:add") {
-			hook(req, admin.AdminSite, v.View._Definition.AdminModel, instance)
+		for _, hook := range goldcrest.Get[ChooserModelHookFunc[T]]("chooser:model:add") {
+			hook(req, v.View._Definition, instance)
 		}
 
 		var pk = attrs.PrimaryKey(req.Context(), instance)

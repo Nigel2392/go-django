@@ -2,14 +2,18 @@ package products
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	_ "github.com/Nigel2392/go-django/contrib/editor/features"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
+	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/queries/src/specific"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -92,6 +96,23 @@ type Product struct {
 	Category      *categories.Category           `json:"category,omitempty"`
 	Editor        *editor.EditorJSBlockData      `json:"editor,omitempty"`
 	Coupons       *queries.RelM2M[attrs.Definer, attrs.Definer]
+}
+
+var ProductChooser = chooser.ChooserDefinition[*Product]{
+	Model: &Product{},
+	Title: trans.S("Product Chooser"),
+	PreviewString: func(ctx context.Context, instance *Product) string {
+		return instance.Title
+	},
+	ListPage: &chooser.ChooserListPage[*Product]{
+		Fields: []string{"Title", "Supplier", "Price", "TaxRate", "DiscountPrice"},
+		QuerySet: func(r *http.Request, model *Product) (*queries.QuerySet[*Product], error) {
+			return queries.GetQuerySet(model).OrderBy("Title", "-Price"), nil
+		},
+		SearchFields: []searches.SearchField{
+			{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
+		},
+	},
 }
 
 func (m *Product) ActualPrice() decimal.Decimal {

@@ -14,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/versatile/embedders"
@@ -48,6 +49,7 @@ type ModelOptions[T attrs.Definer] struct {
 	PluralLabel  any
 	Menu         ModelMenuOptions
 	GetMenuItem  func(*http.Request, Model) menu.MenuItem
+	URLBuilders  httputils.URLBuilders // See [httputils.URLBuilders] interface
 	BindModel    func(admin *Admin, app App, base *OptionsModel[T]) (Model, error)
 }
 
@@ -236,7 +238,7 @@ const (
 	URL_BULK_DELETE = "bulk_delete"
 )
 
-var modelViewEmbedders = embedders.Registry[func(*Admin, Model, mux.Multiplexer) error](
+var modelViewEmbedders = embedders.Registry[func(*Admin, mux.Multiplexer) error](
 	embedders.Names("RegisterAdminViews"),
 	embedders.OnlyDirectEmbedders(true),
 	embedders.Arg(false, reflect.TypeFor[*Admin]()),
@@ -325,5 +327,11 @@ func (o *OptionsModel[T]) BuildRouting(rt mux.Multiplexer) {
 	if bulkDeletable, ok := this.(BulkDeleteableModel); ok {
 		modelRoute.Get("delete/", views.Serve(bulkDeletable.BulkDeleteView(o.admin, this)), URL_BULK_DELETE)
 		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(o.admin, this)))
+	}
+
+	if o.Options.URLBuilders != nil {
+		if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, o.Options.URLBuilders, o); err != nil {
+			panic(fmt.Errorf("failed to build routes for chooser of %T: %w", o.Options.Model, err))
+		}
 	}
 }

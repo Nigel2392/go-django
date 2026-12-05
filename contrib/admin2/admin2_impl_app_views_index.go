@@ -22,15 +22,13 @@ func (AdminAppIndexView) ServeXXX(http.ResponseWriter, *http.Request) {}
 
 func (v AdminAppIndexView) Bind(http.ResponseWriter, *http.Request) (views.View, error) {
 	return &adminAppIndexView{
-		BaseView: views.BaseView{
-			AllowedMethods:  []string{http.MethodGet},
-			BaseTemplateKey: v.Admin.name,
-			TemplateName:    "admin2/views/apps/index.tmpl",
-		},
-		permissions: v.Permissions,
-		adminSite:   v.Admin,
-		handle:      v.Handle,
-		app:         v.App,
+		AllowedMethods:  []string{http.MethodGet},
+		BaseTemplateKey: v.Admin.name,
+		TemplateName:    "admin2/views/apps/index.tmpl",
+		permissions:     v.Permissions,
+		adminSite:       v.Admin,
+		handle:          v.Handle,
+		app:             v.App,
 	}, nil
 }
 

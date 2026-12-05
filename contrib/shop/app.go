@@ -9,10 +9,8 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin2"
 	"github.com/Nigel2392/go-django/contrib/admin2/compat"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
@@ -29,7 +27,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/views/public"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
-	"github.com/Nigel2392/go-django/queries/src/expr"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -281,23 +278,6 @@ func NewAppConfig() (django.AppConfig, error) {
 	SHOP.Routing = func(m mux.Multiplexer) {
 
 	}
-
-	chooser.Register(&chooser.ChooserDefinition[*products.Product]{
-		Model: &products.Product{},
-		Title: trans.S("Product Chooser"),
-		PreviewString: func(ctx context.Context, instance *products.Product) string {
-			return instance.Title
-		},
-		ListPage: &chooser.ChooserListPage[*products.Product]{
-			Fields: []string{"Title", "Supplier", "Price", "TaxRate", "DiscountPrice"},
-			QuerySet: func(r *http.Request, model *products.Product) (*queries.QuerySet[*products.Product], error) {
-				return queries.GetQuerySet(model).OrderBy("Title", "-Price"), nil
-			},
-			SearchFields: []searches.SearchField{
-				{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
-			},
-		},
-	})
 
 	SHOP.Init = func(djangoSettings django.Settings, db drivers.Database) error {
 

@@ -15,6 +15,9 @@ var ProductAdmin = admin.ModelOptions{
 	Model:               &products.Product{},
 	MenuLabel:           trans.S("Products"),
 	RegisterToAdminMenu: true,
+	URLBuilders: []any{
+		&products.ProductChooser,
+	},
 	ListView: admin.ListViewOptions{
 		GetHandler: func(adminSite *admin.AdminApplication, adminApp *admin.AppDefinition, model *admin.ModelDefinition) views.View {
 			return adminviews.ViewProductList

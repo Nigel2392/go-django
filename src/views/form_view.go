@@ -22,6 +22,8 @@ type FormView[T forms.Form] struct {
 	FailsPermissions func(w http.ResponseWriter, req *http.Request, err error)
 }
 
+type GenericFormView = FormView[forms.Form]
+
 type form[T forms.Form] struct {
 	f T
 }

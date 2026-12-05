@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/pages/validators"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -183,8 +182,8 @@ func (n *Site) Fields(d attrs.Definer) []attrs.Field {
 				&PageNode{}, "", nil,
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
-				return chooser.NewChooserWidget(
-					fc.RelForeignKey.Model(), fc.WidgetAttrs, "pages.nodes.root",
+				return ChooseRootNodes.NewChooserWidget(
+					fc.WidgetAttrs,
 				)
 			},
 		}),

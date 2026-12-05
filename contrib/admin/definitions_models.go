@@ -23,6 +23,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
@@ -311,6 +312,8 @@ type ModelOptions struct {
 
 	// Model is the object that the above- defined options are for.
 	Model attrs.Definer
+
+	URLBuilders httputils.URLBuilders
 }
 
 func (m ModelOptions) Bind(ad *AdminApplication, app *AppDefinition) (Model, error) {

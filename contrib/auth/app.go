@@ -7,11 +7,11 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin2"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -50,6 +50,46 @@ var Auth *AuthApplication = &AuthApplication{}
 
 //go:embed migrations/*
 var migrationFS embed.FS
+
+var ChooseUser = func() *chooser.ChooserDefinition[users.User] {
+	users.UserChooser = &chooser.ChooserDefinition[users.User]{
+		Title: trans.S("User Chooser"),
+		Model: &User{},
+		PreviewString: func(ctx context.Context, instance users.User) string {
+			return instance.(*User).Email.Address
+		},
+		ListPage: &chooser.ChooserListPage[users.User]{
+			SearchFields: []searches.SearchField{
+				{
+					Name:   "Username",
+					Lookup: expr.LOOKUP_ICONTANS,
+				},
+				{
+					Name:   "Email",
+					Lookup: expr.LOOKUP_ICONTANS,
+				},
+				{
+					Name:   "FirstName",
+					Lookup: expr.LOOKUP_ICONTANS,
+				},
+				{
+					Name:   "LastName",
+					Lookup: expr.LOOKUP_ICONTANS,
+				},
+			},
+			QuerySet: func(r *http.Request, model users.User) (*queries.QuerySet[users.User], error) {
+				var currentUser = authentication.Retrieve(r)
+				var user = currentUser.(*User)
+				return queries.GetQuerySet[users.User](&User{}).
+					Filter(expr.Q("ID", user.ID).Not(true)).
+					OrderBy("Email"), nil
+			},
+		},
+		CreatePage: &chooser.ChooserFormPage[users.User]{},
+	}
+
+	return users.UserChooser
+}()
 
 func NewAppConfig() django.AppConfig {
 	var app = &AuthApplication{
@@ -202,6 +242,9 @@ func NewAppConfig() django.AppConfig {
 				Model:               &User{},
 				MenuLabel:           trans.S("Users"),
 				RegisterToAdminMenu: true,
+				URLBuilders: []any{
+					ChooseUser,
+				},
 				Labels: map[string]func(ctx context.Context) string{
 					"ID":              trans.S("ID"),
 					"Email":           trans.S("Email"),
@@ -352,42 +395,6 @@ func NewAppConfig() django.AppConfig {
 				MenuOrder:           3,
 			},
 		)
-
-		chooser.Register(&chooser.ChooserDefinition[*User]{
-			Title: trans.S("User Chooser"),
-			Model: &User{},
-			PreviewString: func(ctx context.Context, instance *User) string {
-				return instance.Email.Address
-			},
-			ListPage: &chooser.ChooserListPage[*User]{
-				SearchFields: []searches.SearchField{
-					{
-						Name:   "Username",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "Email",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "FirstName",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "LastName",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-				},
-				QuerySet: func(r *http.Request, model *User) (*queries.QuerySet[*User], error) {
-					var currentUser = authentication.Retrieve(r)
-					var user = currentUser.(*User)
-					return queries.GetQuerySet(&User{}).
-						Filter(expr.Q("ID", user.ID).Not(true)).
-						OrderBy("Email"), nil
-				},
-			},
-			CreatePage: &chooser.ChooserFormPage[*User]{},
-		})
 
 		// Register the auth apps' password field with go-django.
 		attrs.RegisterFormFieldType(NewPassword(""), func(opts ...func(fields.Field)) fields.Field {

@@ -1,11 +1,11 @@
 package links
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	"github.com/Nigel2392/go-django/contrib/editor/features"
 	"github.com/Nigel2392/go-django/contrib/pages"
@@ -33,12 +33,8 @@ type PageLinkFeatureBlock features.InlineFeature
 
 func (i *PageLinkFeatureBlock) Config(widgetContext ctx.Context) map[string]interface{} {
 	var cfg = (*features.InlineFeature)(i).Config(widgetContext)
-	cfg["pageListURL"] = django.Reverse(
-		"admin:apps:model:chooser:list",
-		pages.AdminPagesAppName,
-		pages.AdminPagesModelPath,
-		chooser.DEFAULT_KEY,
-	)
+	var url, _ = pages.ChooseAllPageNodes.FindUrl(context.Background(), "list")
+	cfg["pageListURL"] = url
 	cfg["pageViewURL"] = django.Reverse("pages_redirect", "<<id>>")
 	return cfg
 }

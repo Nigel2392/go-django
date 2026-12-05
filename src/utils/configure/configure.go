@@ -21,22 +21,12 @@ type (
 	}
 	finderObj interface {
 		key() ConfigKey
-		matches(ret any) bool
 		findForObj(obj any) (any, bool)
 	}
 )
 
 func (f finder[T]) key() ConfigKey {
 	return f.cnfKey
-}
-
-func (f finder[T]) matches(ret any) bool {
-	if ret == nil {
-		return false
-	}
-
-	_, ok := ret.(T)
-	return ok
 }
 
 func (f finder[T]) findForObj(obj any) (any, bool) {
@@ -137,10 +127,6 @@ func (r *registry) makeReady() {
 		for _, info := range found {
 			fn, ok := finder.findForObj(info.obj)
 			if !ok {
-				continue foundloop
-			}
-
-			if !finder.matches(fn) {
 				continue foundloop
 			}
 

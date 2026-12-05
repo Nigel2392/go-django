@@ -8,8 +8,8 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -57,6 +57,50 @@ type imageResult struct {
 	*Image
 	PreviewHTML string
 	ExtraData   string
+}
+
+var ImageChooser = chooser.ChooserDefinition[*Image]{
+	Model: &Image{},
+	Title: trans.S("Image Chooser"),
+	PreviewString: func(ctx context.Context, instance *Image) string {
+		return fmt.Sprintf(`<img src="%s" alt="%s">`,
+			django.Reverse("images:serve", instance.Path), instance.Title,
+		)
+	},
+	ExtraData: func(ctx context.Context, instance *Image) map[string]any {
+		return map[string]any{
+			"caption":  instance.Title,
+			"filesize": instance.FileSize.Int32,
+		}
+	},
+	ListPage: &chooser.ChooserListPage[*Image]{
+		Template: "images/images_chooser_list.tmpl",
+		SearchFields: []searches.SearchField{
+			{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
+			{Name: "Path", Lookup: expr.LOOKUP_ICONTANS},
+		},
+		NewList: func(req *http.Request, results []*Image, def *chooser.ChooserDefinition[*Image]) any {
+			var resultList = make([]imageResult, len(results))
+			for i, img := range results {
+
+				var dataBytes []byte
+				var data = def.GetExtraData(req.Context(), img)
+				if data != nil {
+					dataBytes, _ = json.Marshal(data)
+				}
+
+				resultList[i] = imageResult{
+					Image: img,
+					PreviewHTML: fmt.Sprintf(`<img src="%s" alt="%s">`,
+						django.Reverse("images:serve", img.Path), img.Title,
+					),
+					ExtraData: string(dataBytes),
+				}
+			}
+			return resultList
+		},
+	},
+	CreatePage: &chooser.ChooserFormPage[*Image]{},
 }
 
 func NewAppConfig(opts *Options) django.AppConfig {
@@ -114,50 +158,6 @@ func NewAppConfig(opts *Options) django.AppConfig {
 			},
 			AdminImageModelOptions(App),
 		)
-
-		chooser.Register(&chooser.ChooserDefinition[*Image]{
-			Model: &Image{},
-			Title: trans.S("Image Chooser"),
-			PreviewString: func(ctx context.Context, instance *Image) string {
-				return fmt.Sprintf(`<img src="%s" alt="%s">`,
-					django.Reverse("images:serve", instance.Path), instance.Title,
-				)
-			},
-			ExtraData: func(ctx context.Context, instance *Image) map[string]any {
-				return map[string]any{
-					"caption":  instance.Title,
-					"filesize": instance.FileSize.Int32,
-				}
-			},
-			ListPage: &chooser.ChooserListPage[*Image]{
-				Template: "images/images_chooser_list.tmpl",
-				SearchFields: []searches.SearchField{
-					{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
-					{Name: "Path", Lookup: expr.LOOKUP_ICONTANS},
-				},
-				NewList: func(req *http.Request, results []*Image, def *chooser.ChooserDefinition[*Image]) any {
-					var resultList = make([]imageResult, len(results))
-					for i, img := range results {
-
-						var dataBytes []byte
-						var data = def.GetExtraData(req.Context(), img)
-						if data != nil {
-							dataBytes, _ = json.Marshal(data)
-						}
-
-						resultList[i] = imageResult{
-							Image: img,
-							PreviewHTML: fmt.Sprintf(`<img src="%s" alt="%s">`,
-								django.Reverse("images:serve", img.Path), img.Title,
-							),
-							ExtraData: string(dataBytes),
-						}
-					}
-					return resultList
-				},
-			},
-			CreatePage: &chooser.ChooserFormPage[*Image]{},
-		})
 
 		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 1, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{

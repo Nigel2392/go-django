@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/documents"
@@ -174,9 +173,7 @@ func (b *BlogImage) FieldDefs(ctx context.Context) attrs.Definitions {
 				&images.Image{}, "", nil,
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
-				return chooser.NewChooserWidget(
-					fc.RelForeignKey.Model(), fc.WidgetAttrs,
-				)
+				return images.ImageChooser.NewChooserWidget(fc.WidgetAttrs)
 			},
 			Label:    trans.S("Image"),
 			HelpText: trans.S("The image for this blog post."),
@@ -340,9 +337,7 @@ func (n *BlogPage) FieldDefs(ctx context.Context) attrs.Definitions {
 				&images.Image{}, "", nil,
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
-				return chooser.NewChooserWidget(
-					fc.RelForeignKey.Model(), fc.WidgetAttrs,
-				)
+				return images.ImageChooser.NewChooserWidget(fc.WidgetAttrs)
 			},
 		}),
 		attrs.NewField(n, "Document", &attrs.Config{
@@ -353,9 +348,7 @@ func (n *BlogPage) FieldDefs(ctx context.Context) attrs.Definitions {
 				&documents.Document{}, "", nil,
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
-				return chooser.NewChooserWidget(
-					fc.RelForeignKey.Model(), fc.WidgetAttrs,
-				)
+				return documents.DocumentChooser.NewChooserWidget(fc.WidgetAttrs)
 			},
 		}),
 		editor.NewField(n, "Editor", editor.FieldConfig{
@@ -383,9 +376,7 @@ func (n *BlogPage) FieldDefs(ctx context.Context) attrs.Definitions {
 				"", nil,
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
-				return chooser.NewChooserWidget(
-					fc.RelForeignKey.Model(), fc.WidgetAttrs,
-				)
+				return users.UserChooser.NewChooserWidget(fc.WidgetAttrs)
 			},
 		}),
 		attrs.NewField(n.Page, "CreatedAt", &attrs.Config{

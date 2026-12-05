@@ -7,8 +7,8 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -52,9 +52,32 @@ var (
 	app *AppConfig
 )
 
-type documentResult struct {
-	*Document
-	PreviewHTML string
+var DocumentChooser = chooser.ChooserDefinition[*Document]{
+	Model: &Document{},
+	Title: trans.S("Document Chooser"),
+	PreviewString: func(ctx context.Context, instance *Document) string {
+		return fmt.Sprintf(`<a href="%s" target="_blank">%s</a>`,
+			django.Reverse("documents:serve", instance.Path), instance.Title,
+		)
+	},
+	ExtraData: func(ctx context.Context, instance *Document) map[string]any {
+		return map[string]any{
+			"caption":  instance.Title,
+			"filesize": instance.FileSize.Int32,
+		}
+	},
+	ListPage: &chooser.ChooserListPage[*Document]{
+		QuerySet: func(r *http.Request, model *Document) (*queries.QuerySet[*Document], error) {
+			return queries.GetQuerySet(model).OrderBy("-CreatedAt"), nil
+		},
+		SearchFields: []searches.SearchField{
+			{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
+			{Name: "Path", Lookup: expr.LOOKUP_ICONTANS},
+		},
+	},
+	CreatePage: &chooser.ChooserFormPage[*Document]{
+		CreateView: admin.ChooserFormCreateView[*Document],
+	},
 }
 
 func NewAppConfig(opts *Options) django.AppConfig {
@@ -119,32 +142,6 @@ func NewAppConfig(opts *Options) django.AppConfig {
 			},
 			AdminDocumentModelOptions(app),
 		)
-
-		chooser.Register(&chooser.ChooserDefinition[*Document]{
-			Model: &Document{},
-			Title: trans.S("Document Chooser"),
-			PreviewString: func(ctx context.Context, instance *Document) string {
-				return fmt.Sprintf(`<a href="%s" target="_blank">%s</a>`,
-					django.Reverse("documents:serve", instance.Path), instance.Title,
-				)
-			},
-			ExtraData: func(ctx context.Context, instance *Document) map[string]any {
-				return map[string]any{
-					"caption":  instance.Title,
-					"filesize": instance.FileSize.Int32,
-				}
-			},
-			ListPage: &chooser.ChooserListPage[*Document]{
-				QuerySet: func(r *http.Request, model *Document) (*queries.QuerySet[*Document], error) {
-					return queries.GetQuerySet(model).OrderBy("-CreatedAt"), nil
-				},
-				SearchFields: []searches.SearchField{
-					{Name: "Title", Lookup: expr.LOOKUP_ICONTANS},
-					{Name: "Path", Lookup: expr.LOOKUP_ICONTANS},
-				},
-			},
-			CreatePage: &chooser.ChooserFormPage[*Document]{},
-		})
 
 		goldcrest.Register(admin.RegisterHomePageDisplayPanelHook, 2, admin.RegisterHomePageDisplayPanelHookFunc(func(*http.Request, *admin.AdminApplication) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{

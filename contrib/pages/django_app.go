@@ -4,26 +4,22 @@ import (
 	"context"
 	"embed"
 	"fmt"
-	"html"
 	"io/fs"
 	"net/http"
 	"path"
 	"reflect"
-	"strconv"
 	"strings"
 	"text/template"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/reports"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
-	"github.com/Nigel2392/go-django/contrib/revisions"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
-	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -36,12 +32,9 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
-	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/goldcrest"
 )
 
@@ -265,229 +258,6 @@ func NewAppConfig() django.AppConfig {
 		auditlogs.RegisterDefinition("pages:publish", newPageLogDefinition())
 		auditlogs.RegisterDefinition("pages:unpublish", newPageLogDefinition())
 		auditlogs.RegisterDefinition("pages:delete", auditlogs.SimpleDefinition())
-
-		var chooserDefinitionAllNodes = chooser.ChooserDefinition[*PageNode]{
-			Title: trans.S("Page Chooser"),
-			Model: &PageNode{},
-			MediaFn: func() media.Media {
-				var m = media.NewMedia()
-				m.AddCSS(media.CSS(django.Static("pages/admin/css/chooser.css")))
-				return m
-			},
-			PreviewString: func(ctx context.Context, instance *PageNode) string {
-				if !instance.IsPublished() {
-					return html.EscapeString(instance.Title)
-				}
-
-				var _, site, err = SiteForRequest(ctx)
-				if err != nil {
-					return html.EscapeString(instance.Title)
-				}
-
-				if site.Root == nil || !strings.HasPrefix(instance.Path, site.Root.Path) {
-					return html.EscapeString(instance.Title)
-				}
-
-				return fmt.Sprintf(
-					"<a href=\"%s\" target=\"_blank\">%s</a>",
-					URLPath(instance),
-					html.EscapeString(instance.Title),
-				)
-			},
-			ListPage: &chooser.ChooserListPage[*PageNode]{
-				PerPage:  20,
-				Template: "pages/chooser/list.tmpl",
-				Fields: []string{
-					"Title",
-					"Slug",
-					"ContentType",
-					"CreatedAt",
-					"UpdatedAt",
-					// "ChooserChildren",
-				},
-				QuerySet: func(r *http.Request, model *PageNode) (*queries.QuerySet[*PageNode], error) {
-					var parent = r.URL.Query().Get("parent")
-					var depth int64 = 0
-					var exprs = make([]expr.Expression, 0, 2)
-					var parentObj *PageNode
-					if parent != "" {
-						var n, err = NewPageQuerySet().
-							WithContext(r.Context()).
-							Filter("PK", parent).
-							Get()
-						if err != nil {
-							return nil, err
-						}
-
-						if r.URL.Query().Get("back") == "1" {
-							if !n.Object.IsRoot() {
-								n.Object, err = n.Object.Parent(r.Context())
-								if err != nil {
-									return nil, err
-								}
-							} else {
-								parentObj = nil
-								goto addDepthExpr
-							}
-						}
-
-						exprs = append(
-							exprs,
-							expr.Q("PK", n.Object.PK),
-						)
-
-						depth = n.Object.Depth + 1
-						parentObj = n.Object
-					}
-
-				addDepthExpr:
-					var search = r.URL.Query().Get("search")
-					if parentObj != nil {
-						if search == "" {
-							exprs = append(
-								exprs,
-								expr.And(
-									expr.Q("Path__startswith", parentObj.Path),
-									expr.Q("Depth", parentObj.Depth+1),
-								),
-							)
-						} else {
-							exprs = append(
-								exprs,
-								expr.And(
-									expr.Q("Path__startswith", parentObj.Path),
-									expr.Q("Depth__gte", parentObj.Depth),
-								),
-							)
-						}
-					} else {
-						if search == "" {
-							exprs = append(
-								exprs,
-								expr.Q("Depth", depth),
-							)
-						} else {
-							exprs = append(
-								exprs,
-								expr.Q("Depth__gte", search),
-							)
-						}
-					}
-
-					var e expr.Expression
-					if len(exprs) > 1 {
-						e = expr.Or(exprs...)
-					} else {
-						e = exprs[0]
-					}
-
-					var qs = NewPageQuerySet().
-						WithContext(r.Context()).
-						Select("*").
-						Filter(e).
-						OrderBy("Depth").
-						Annotate("IsParent", expr.Q("Depth", depth).Not(true)).
-						Base()
-					return qs, nil
-				},
-				NewList: func(req *http.Request, results []*PageNode, def *chooser.ChooserDefinition[*PageNode]) any {
-					var parentNode *PageNode
-					if len(results) > 0 && !attrs.IsZero(results[0].Annotations["IsParent"]) {
-						parentNode = results[0]
-						results = results[1:]
-					}
-					return &PageChooserList{
-						WrappedModel: chooser.WrapModel(req.Context(), def, parentNode),
-						Models:       chooser.WrapModels(req.Context(), def, results),
-					}
-				},
-				SearchFields: []searches.SearchField{
-					{
-						Name:   "Title",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "Slug",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "UrlPath",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-					{
-						Name:   "ContentType",
-						Lookup: expr.LOOKUP_ICONTANS,
-					},
-				},
-			},
-		}
-		var chooserDefinitionRootNodes = chooserDefinitionAllNodes
-		var chooserDefinitionRootNodesListPage = *chooserDefinitionAllNodes.ListPage
-		chooserDefinitionRootNodes.ListPage = &chooserDefinitionRootNodesListPage
-		chooserDefinitionRootNodes.ListPage.Template = ""
-		chooserDefinitionRootNodes.ListPage.NewList = nil
-		chooserDefinitionRootNodes.ListPage.QuerySet = func(r *http.Request, model *PageNode) (*queries.QuerySet[*PageNode], error) {
-			return NewPageQuerySet().RootPages().Base(), nil
-		}
-		chooserDefinitionRootNodes.ListPage.Fields = []string{
-			"Title",
-			"Slug",
-			"ContentType",
-			"CreatedAt",
-			"UpdatedAt",
-		}
-		chooser.Register(&chooserDefinitionAllNodes)
-		chooser.Register(&chooserDefinitionRootNodes, CHOOSER_ROOT_PAGES_KEY)
-
-		chooser.Register(
-			&chooser.ChooserDefinition[*revisions.Revision]{
-				Model: &revisions.Revision{},
-				Title: trans.S("Page Revisions"),
-				ListPage: &chooser.ChooserListPage[*revisions.Revision]{
-					PerPage: 20,
-					Fields:  []string{"ID", "Model", "CreatedAt"},
-					QuerySet: func(r *http.Request, model *revisions.Revision) (*queries.QuerySet[*revisions.Revision], error) {
-						var pks = r.URL.Query().Get("page-id")
-						if pks == "" {
-							return nil, fmt.Errorf("missing page-id parameter")
-						}
-
-						var pk, err = strconv.ParseInt(pks, 10, 64)
-						if err != nil {
-							return nil, fmt.Errorf("invalid page-id parameter: %w", err)
-						}
-
-						p, err := NewPageQuerySet().
-							WithContext(r.Context()).
-							Filter("PK", pk).
-							Get()
-						if err != nil {
-							return nil, fmt.Errorf("failed to get page for revision chooser queryset: %w", err)
-						}
-
-						return revisions.NewRevisionQuerySet().
-							WithContext(r.Context()).
-							ForObjects(p.Object).
-							Base(), nil
-
-					},
-					Columns: map[string]list.ListColumn[*revisions.Revision]{
-						"Model": list.FuncColumn(
-							trans.S("Model"),
-							func(r *http.Request, defs attrs.Definitions, row *revisions.Revision) interface{} {
-								var obj, err = row.AsObject(r.Context())
-								if err != nil {
-									logger.Errorf("failed to get revision object: %v", err)
-									return ""
-								}
-								return attrs.ToString(obj)
-							},
-						),
-					},
-				},
-			},
-			CHOOSER_PAGE_REVISIONS_KEY,
-		)
 
 		return nil
 	}
@@ -725,6 +495,17 @@ func NewAppConfig() django.AppConfig {
 		pagesAPI.Get(
 			"/menu", http.HandlerFunc(pageMenuHandler), "menu",
 		)
+
+		choosersRoute := pagesAPI.Get("/choosers", nil, "choosers")
+		if err := ChooseAllPageNodes.BuildRouting(choosersRoute.Get("all", nil, "all")); err != nil {
+			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChooseAllPageNodes")
+		}
+		if err := ChooseRootNodes.BuildRouting(choosersRoute.Get("root", nil, "root")); err != nil {
+			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChooseRootNodes")
+		}
+		if err := ChoosePageRevisions.BuildRouting(choosersRoute.Get("revisions", nil, "revisions")); err != nil {
+			return errors.Wrapf(err, "pages.NewAppConfig.choosersRoute.ChoosePageRevisions")
+		}
 
 		var djangoMux = django.Global.Mux
 		djangoMux.Get(

@@ -8,12 +8,12 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin2"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -82,6 +82,52 @@ type OpenAuth2AppConfig struct {
 	Config *Config
 	_cnfs  map[string]AuthConfig
 }
+
+var ChooseUser = func() *chooser.ChooserDefinition[users.User] {
+	users.UserChooser = &chooser.ChooserDefinition[users.User]{
+		Title: trans.S("User Chooser"),
+		Model: &User{},
+		PreviewString: func(ctx context.Context, instance users.User) string {
+			return instance.(*User).UniqueIdentifier
+		},
+		ListPage: &chooser.ChooserListPage[users.User]{
+			Fields: []string{
+				"ID",
+				"UniqueIdentifier",
+				"Provider",
+				"IsAdministrator",
+				"IsActive",
+				"CreatedAt",
+			},
+			SearchFields: []searches.SearchField{
+				{
+					Name:   "ID",
+					Lookup: expr.LOOKUP_EXACT,
+				},
+				{
+					Name:   "UniqueIdentifier",
+					Lookup: expr.LOOKUP_ICONTANS,
+				},
+				{
+					Name:   "ProviderName",
+					Lookup: expr.LOOKUP_EXACT,
+				},
+				{
+					Name:   "Data",
+					Lookup: expr.LOOKUP_EXACT,
+				},
+			},
+			QuerySet: func(r *http.Request, model users.User) (*queries.QuerySet[users.User], error) {
+				var currentUser = authentication.Retrieve(r)
+				var user = currentUser.(*User)
+				return queries.GetQuerySet[users.User](&User{}).
+					Filter(expr.Q("ID", user.ID).Not(true)).
+					OrderBy("UniqueIdentifier"), nil
+			},
+		},
+	}
+	return users.UserChooser
+}()
 
 func NewAppConfig(cnf Config) django.AppConfig {
 	App = &OpenAuth2AppConfig{
@@ -203,6 +249,9 @@ func NewAppConfig(cnf Config) django.AppConfig {
 					MenuLabel:           trans.S("Users"),
 					DisallowCreate:      true,
 					DisallowDelete:      true,
+					URLBuilders: []any{
+						ChooseUser,
+					},
 					AddView: admin.FormViewOptions{
 						ViewOptions: admin.ViewOptions{},
 					},
@@ -404,49 +453,6 @@ func NewAppConfig(cnf Config) django.AppConfig {
 					MenuOrder:           3,
 				},
 			)
-
-			chooser.Register(&chooser.ChooserDefinition[*User]{
-				Title: trans.S("User Chooser"),
-				Model: &User{},
-				PreviewString: func(ctx context.Context, instance *User) string {
-					return instance.UniqueIdentifier
-				},
-				ListPage: &chooser.ChooserListPage[*User]{
-					Fields: []string{
-						"ID",
-						"UniqueIdentifier",
-						"Provider",
-						"IsAdministrator",
-						"IsActive",
-						"CreatedAt",
-					},
-					SearchFields: []searches.SearchField{
-						{
-							Name:   "ID",
-							Lookup: expr.LOOKUP_EXACT,
-						},
-						{
-							Name:   "UniqueIdentifier",
-							Lookup: expr.LOOKUP_ICONTANS,
-						},
-						{
-							Name:   "ProviderName",
-							Lookup: expr.LOOKUP_EXACT,
-						},
-						{
-							Name:   "Data",
-							Lookup: expr.LOOKUP_EXACT,
-						},
-					},
-					QuerySet: func(r *http.Request, model *User) (*queries.QuerySet[*User], error) {
-						var currentUser = authentication.Retrieve(r)
-						var user = currentUser.(*User)
-						return queries.GetQuerySet(&User{}).
-							Filter(expr.Q("ID", user.ID).Not(true)).
-							OrderBy("UniqueIdentifier"), nil
-					},
-				},
-			})
 		}
 
 		return nil

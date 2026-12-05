@@ -58,16 +58,6 @@ func TestFinder_Methods(t *testing.T) {
 		t.Fatalf("key() = %q, want %q", got, "label")
 	}
 
-	if f.matches(nil) {
-		t.Fatal("matches(nil) = true, want false")
-	}
-	if f.matches(123) {
-		t.Fatal("matches(123) = true, want false")
-	}
-	if !f.matches("ok") {
-		t.Fatal("matches(\"ok\") = false, want true")
-	}
-
 	val, ok := f.findForObj(testModelA{Name: "alpha"})
 	if !ok || val != "alpha" {
 		t.Fatalf("findForObj(testModelA) = (%v, %v), want (%q, true)", val, ok, "alpha")

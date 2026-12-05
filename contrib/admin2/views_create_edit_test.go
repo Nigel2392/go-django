@@ -1168,8 +1168,8 @@ func TestAdminEditViewGetEditPanelsValidationAndModelFormView(t *testing.T) {
 
 	// 3. ModelFormView[T] contract check (used by contrib/admin2/panels.ModelFormPanel).
 	itemDef := env.Admin.FindDefinition(&TestItem{})
-	createView := itemDef.(CreateableModel).AdminCreateView(env.Admin, itemDef)
-	editView := itemDef.(EditableModel[*TestItem]).AdminEditView(env.Admin, itemDef)
+	createView := itemDef.(CreateableModel).CreateView(env.Admin, itemDef)
+	editView := itemDef.(EditableModel[*TestItem]).EditView(env.Admin, itemDef)
 
 	createFV, ok := createView.(ModelFormView[*TestItem])
 	if !ok {

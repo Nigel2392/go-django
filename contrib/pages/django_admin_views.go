@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -1432,9 +1431,7 @@ func movePageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefinit
 			fields.Label(trans.S("New Parent Page")),
 			fields.Required(true),
 			fields.HelpText(trans.S("The new parent page for this page - this cannot be a child of the current page.")),
-			fields.Widget(chooser.NewChooserWidget(
-				&PageNode{}, nil, chooser.DEFAULT_KEY,
-			)),
+			fields.Widget(ChooseAllPageNodes.NewChooserWidget(nil)),
 		)),
 	)
 

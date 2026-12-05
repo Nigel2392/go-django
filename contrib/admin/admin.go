@@ -33,6 +33,7 @@ import (
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/go-telepath/telepath"
@@ -343,6 +344,17 @@ func NewAppConfig() django.AppConfig {
 		// Register all custom app URLs to the extension route
 		for front := AdminSite.Apps.Front(); front != nil; front = front.Next() {
 			front.Value.BuildRouting(AdminSite.Route, AdminSite)
+
+			ext := AdminSite.Route.Get("/ext", nil, "extra")
+			route := ext.Get(fmt.Sprintf("/%s", front.Value.Name), nil, front.Value.Name)
+			for head := front.Value.Models.Front(); head != nil; head = head.Next() {
+				if head.Value.URLBuilders != nil {
+					modelsRoute := route.Get(fmt.Sprintf("/%s", head.Value.GetName()), nil, head.Value.GetName())
+					if err := httputils.BuildRouting[mux.Multiplexer](modelsRoute, head.Value.URLBuilders, head.Value); err != nil {
+						panic(fmt.Errorf("failed to build routes for chooser of %T: %w", head.Value.Model, err))
+					}
+				}
+			}
 		}
 
 		for front := AdminSite.Apps.Front(); front != nil; front = front.Next() {

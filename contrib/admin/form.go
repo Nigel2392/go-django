@@ -55,6 +55,8 @@ type ClusterOrderableFormT[FORMTYPE forms.Minimum] interface {
 	ClusterOrderableForm
 }
 
+var _ modelforms.ModelForm[attrs.Definer] = (*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
+
 type AdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer] struct {
 	Form    T1
 	Panels  []Panel

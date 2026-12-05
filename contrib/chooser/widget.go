@@ -4,64 +4,36 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"net/http"
 	"runtime/debug"
 
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
-	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
-	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/versatile"
 )
 
-var _ widgets.Widget = (*ChooserWidget)(nil)
+var _ widgets.Widget = (*ChooserWidget[attrs.Definer])(nil)
 
-type ChooserWidget struct {
+type ChooserWidget[T attrs.Definer] struct {
 	*widgets.BaseWidget
 	TemplateKey string
 	Templates   []string
 
-	Definition   chooser
-	Model        attrs.Definer
-	ContentType  *contenttypes.BaseContentType[attrs.Definer]
-	ChooserKey   string
-	ChooserAttrs map[string]string
+	Definition  *ChooserDefinition[T]
+	ContentType *contenttypes.BaseContentType[attrs.Definer]
 }
 
-func NewChooserWidget(model attrs.Definer, widgetAttrs, chooserAttrs map[string]string, chooserKey ...string) *ChooserWidget {
-
-	if model == nil {
-		panic("chooser widget requires a target model")
-	}
-
-	var ctyp = contenttypes.NewContentType(model)
-	definitionsMap, ok := choosers.Get(ctyp.ShortTypeName())
-	if !ok {
-		panic(fmt.Sprintf(
-			"chooser widget requires a target chooser definition, no definition was found for %T",
-			model,
-		))
-	}
-
-	var keyName = DEFAULT_KEY
-	if len(chooserKey) > 0 {
-		keyName = chooserKey[0]
-	}
-
-	definition, ok := definitionsMap.Get(keyName)
-
-	return &ChooserWidget{
-		ChooserKey:   keyName,
-		ChooserAttrs: chooserAttrs,
+func (c *ChooserDefinition[T]) NewChooserWidget(widgetAttrs map[string]string) *ChooserWidget[T] {
+	return &ChooserWidget[T]{
 		BaseWidget: widgets.NewBaseWidget(
 			"text", "", widgetAttrs,
 		),
@@ -69,15 +41,14 @@ func NewChooserWidget(model attrs.Definer, widgetAttrs, chooserAttrs map[string]
 		Templates: []string{
 			"chooser/widget/widget.tmpl",
 		},
-		Model:      model,
-		Definition: definition,
-		ContentType: contenttypes.NewContentType(
-			model,
+		Definition: c,
+		ContentType: contenttypes.NewContentType[attrs.Definer](
+			c.Model,
 		),
 	}
 }
 
-func (w *ChooserWidget) Media() media.Media {
+func (w *ChooserWidget[T]) Media() media.Media {
 	var m media.Media = media.NewMedia()
 	m.AddCSS(media.CSS(django.Static("chooser/css/index.css")))
 	m.AddJS(&media.JSAsset{
@@ -89,20 +60,31 @@ func (w *ChooserWidget) Media() media.Media {
 	return m
 }
 
-func (w *ChooserWidget) ValueToForm(value interface{}) interface{} {
+func (w *ChooserWidget[T]) ValueToForm(value interface{}) interface{} {
 	return value
 }
 
-func (w *ChooserWidget) ValueToGo(value interface{}) (interface{}, error) {
+func isChooserValueZero(ctx context.Context, value interface{}) bool {
+	if value == nil || versatile.IsZero(value) || attrs.IsZero(value) {
+		return true
+	}
+	if def, ok := value.(attrs.Definer); ok {
+		var pk = attrs.PrimaryKey(ctx, def)
+		return pk == nil || versatile.IsZero(pk) || attrs.IsZero(pk)
+	}
+	return false
+}
+
+func (w *ChooserWidget[T]) ValueToGo(value interface{}) (interface{}, error) {
+	if isChooserValueZero(context.Background(), value) {
+		return nil, nil
+	}
+
 	if _, ok := value.(attrs.Definer); ok {
 		return value, nil
 	}
 
-	if fields.IsZero(value) {
-		return nil, nil
-	}
-
-	var newObj = attrs.NewObject[attrs.Definer](context.Background(), w.Model)
+	var newObj = attrs.NewObject[attrs.Definer](context.Background(), w.Definition.Model)
 	var defs = attrs.Define(context.Background(), newObj)
 	var prim = defs.Primary()
 	if err := prim.Scan(value); err != nil {
@@ -115,17 +97,17 @@ func (w *ChooserWidget) ValueToGo(value interface{}) (interface{}, error) {
 	return newObj, nil
 }
 
-func (w *ChooserWidget) Validate(ctx context.Context, value interface{}) []error {
+func (w *ChooserWidget[T]) Validate(ctx context.Context, value interface{}) []error {
 	var errs = w.BaseWidget.Validate(ctx, value)
 	if len(errs) > 0 {
 		return errs
 	}
 
-	if !fields.IsZero(value) {
-		var meta = attrs.GetModelMeta(w.Model)
+	if !isChooserValueZero(ctx, value) {
+		var meta = attrs.GetModelMeta(w.Definition.Model)
 		var defs = meta.Definitions()
 		var primDef = defs.Primary()
-		var exists, err = queries.GetQuerySetWithContext(ctx, w.Model).
+		var exists, err = queries.GetQuerySetWithContext(ctx, w.Definition.Model).
 			Filter(primDef.Name(), value).
 			Exists()
 		if err != nil {
@@ -144,36 +126,43 @@ func (w *ChooserWidget) Validate(ctx context.Context, value interface{}) []error
 	return nil
 }
 
-func (b *ChooserWidget) GetContextData(c context.Context, id, name string, value interface{}, widgetAttrs map[string]string) ctx.Context {
-	var (
-		ctx       = b.BaseWidget.GetContextData(c, id, name, value, widgetAttrs)
-		modelName = b.ContentType.ShortTypeName()
-		title     = b.Definition.GetTitle(c)
-	)
+func (b *ChooserWidget[T]) GetContextData(c context.Context, id, name string, value interface{}, widgetAttrs map[string]string) ctx.Context {
+	ctx := b.BaseWidget.GetContextData(c, id, name, value, widgetAttrs)
+	listUrl, err := b.Definition.FindUrl(c, "list")
+	if err != nil {
+		logger.Errorf("error during choosers' list route path reversal: %v", err)
+		except.Fail(http.StatusInternalServerError, "error retrieving list model URL")
+		return nil
+	}
 
-	assert.False(
-		title == "",
-		"Title cannot be an empty string",
-	)
+	urlMap := map[string]string{
+		"choose": listUrl,
+	}
 
-	var defChsrAttrs = make(map[string]string)
-	defChsrAttrs["data-controller"] = "chooser"
-	defChsrAttrs["data-chooser-listurl-value"] = django.Reverse("chooser:list", modelName, b.ChooserKey)
-	defChsrAttrs["data-chooser-title-value"] = title
-	maps.Copy(defChsrAttrs, b.ChooserAttrs)
+	if b.Definition.CanCreate() {
+		createUrl, err := b.Definition.FindUrl(c, "create")
+		if err != nil {
+			logger.Errorf("error during choosers' create route path reversal: %v", err)
+			except.Fail(http.StatusInternalServerError, "error retrieving create model URL")
+			return nil
+		}
 
-	ctx.Set("chooserAttrs", defChsrAttrs)
+		urlMap["create"] = createUrl
+	}
 
-	if fields.IsZero(value) {
+	ctx.Set("urls", urlMap)
+	ctx.Set("title", b.Definition.GetTitle(c))
+
+	if isChooserValueZero(c, value) {
 		ctx.Set("value", nil)
 		ctx.Set("preview", nil)
 	} else {
 
-		var meta = attrs.GetModelMeta(b.Model)
+		var meta = attrs.GetModelMeta(b.Definition.Model)
 		var defs = meta.Definitions()
 		var primDef = defs.Primary()
 
-		var modelRow, err = queries.GetQuerySet(b.Model).
+		var modelRow, err = queries.GetQuerySet(b.Definition.Model).
 			WithContext(c).
 			Filter(primDef.Name(), value).
 			Get()
@@ -198,7 +187,7 @@ func (b *ChooserWidget) GetContextData(c context.Context, id, name string, value
 	return ctx
 }
 
-func (b *ChooserWidget) RenderWithErrors(ctx context.Context, w io.Writer, id, name string, value interface{}, errors []error, attrs map[string]string, context ctx.Context) error {
+func (b *ChooserWidget[T]) RenderWithErrors(ctx context.Context, w io.Writer, id, name string, value interface{}, errors []error, attrs map[string]string, context ctx.Context) error {
 	defer func() {
 		if r := recover(); r != nil {
 			if err, ok := r.(error); ok {
@@ -212,6 +201,6 @@ func (b *ChooserWidget) RenderWithErrors(ctx context.Context, w io.Writer, id, n
 	return tpl.FRender(w, context, b.TemplateKey, b.Templates...)
 }
 
-func (b *ChooserWidget) Render(ctx context.Context, w io.Writer, id, name string, value interface{}, attrs map[string]string) error {
+func (b *ChooserWidget[T]) Render(ctx context.Context, w io.Writer, id, name string, value interface{}, attrs map[string]string) error {
 	return b.RenderWithErrors(ctx, w, id, name, value, nil, attrs, b.GetContextData(ctx, id, name, value, attrs))
 }

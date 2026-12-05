@@ -11,7 +11,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/blocks"
-	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/documents"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	"github.com/Nigel2392/go-django/contrib/images"
@@ -132,7 +131,6 @@ func main() {
 			settings.NewAppConfig,
 			blocks.NewAppConfig,
 			editor.NewAppConfig,
-			chooser.NewAppConfig,
 			translations.NewAppConfig,
 			// openauth2.NewAppConfig(openauth2.Config{}),
 		),

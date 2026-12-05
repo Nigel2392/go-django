@@ -91,27 +91,23 @@ type ListableModel[T attrs.Definer] interface {
 type CreateableModel interface {
 	Model
 	CreateView(*Admin, Model) CreateView
-	RegisterAdminListView(*Admin, Model, mux.Multiplexer)
 }
 
 type EditableModel[T attrs.Definer] interface {
 	Model
 	GetInstance(ctx context.Context, identifier any) (T, error)
 	EditView(*Admin, Model) EditView
-	RegisterAdminCreateView(*Admin, Model, mux.Multiplexer)
 }
 
 type DeleteableModel[T attrs.Definer] interface {
 	Model
 	GetInstance(ctx context.Context, identifier any) (T, error)
 	DeleteView(*Admin, Model) DeleteView
-	RegisterAdminEditView(*Admin, Model, mux.Multiplexer)
 }
 
 type BulkDeleteableModel interface {
 	Model
 	BulkDeleteView(*Admin, Model) BulkDeleteView
-	RegisterAdminDeleteView(*Admin, Model, mux.Multiplexer)
 }
 
 type CRUDModel[T attrs.Definer] interface {

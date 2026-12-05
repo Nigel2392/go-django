@@ -1,6 +1,6 @@
 {{ define "list" }}
     <div class="godjango-chooser-list">
-        {{ if .Data.search.allowed }}
+        {{ if or .Data.search.allowed .Data.urls.create }}
             <div class="godjango-chooser-actions">
                 {{ if .Data.search.allowed }}
                     <form method="get" class="godjango-chooser-list-form">
@@ -9,6 +9,12 @@
                             <button type="submit" class="godjango-chooser-list-search-button button secondary">{{ .Data.search.text }}</button>
                         </div>
                     </form>
+                {{ end }}
+
+                {{ if .Data.urls.create }}
+                    <div class="godjango-chooser-list-create">
+                        <a href="{{ .Data.urls.create }}" class="button primary">{{ T "Create new" }}</a>
+                    </div>
                 {{ end }}
             </div>
         {{ end }}

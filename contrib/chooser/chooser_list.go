@@ -7,15 +7,17 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/search"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/components"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 )
@@ -69,7 +71,7 @@ type ChooserListPage[T attrs.Definer] struct {
 	Filter func(qs *queries.QuerySet[T], req *http.Request, searchValue string) *queries.QuerySet[T]
 
 	// SearchFields are the fields to search in the list view.
-	SearchFields []search.SearchField
+	SearchFields []searches.SearchField
 
 	// NewList returns a new list object to render in the list view.
 	NewList func(req *http.Request, results []T, def *ChooserDefinition[T]) any
@@ -154,52 +156,33 @@ func (v *ChooserListPage[T]) FilterQuerySet(qs *queries.QuerySet[T], req *http.R
 		return qs
 	}
 
-	_qs, err := search.Search(
-		qs.Meta().Model(),
-		searchValue, qs,
-		v.SearchFields...,
+	var orExprs = make([]expr.Expression, 0, len(v.SearchFields))
+	for _, field := range v.SearchFields {
+
+		var expression = field.AsExpression(searchValue)
+		if expression == nil {
+			continue
+		}
+
+		orExprs = append(
+			orExprs,
+			expression,
+		)
+	}
+
+	if len(orExprs) == 0 {
+		return qs
+	}
+
+	return qs.Filter(
+		expr.Or(orExprs...),
 	)
-
-	if err != nil {
-		return qs // return original qs
-	}
-
-	return _qs // return filtered qs
-}
-
-func (v *ChooserListPage[T]) ColumnFormat(field string) any {
-
-	if v.Format == nil {
-		return field
-	}
-
-	var format, ok = v.Format[field]
-	if !ok {
-		return field
-	}
-
-	return func(_ *http.Request, defs attrs.Definitions, _ T) interface{} {
-		var value = defs.Get(field)
-		return format(value)
-	}
-
 }
 
 func (v *ChooserListPage[T]) GetListColumns(req *http.Request) []list.ListColumn[T] {
 	var columns = make([]list.ListColumn[T], len(v.Fields))
 	for i, field := range v.Fields {
-		if v.Columns != nil {
-			var col, ok = v.Columns[field]
-			if ok {
-				columns[i] = col
-				continue
-			}
-		}
-
-		columns[i] = list.Column[T](
-			v._Definition.GetLabel(v.Labels, field, field),
-			v.ColumnFormat(field),
-		)
+		columns[i] = v._Definition.GetColumn(field)
 	}
 	return columns
 }
@@ -242,18 +225,12 @@ func (v *ChooserListPage[T]) getList(req *http.Request, results []T) any {
 		return v.NewList(req, results, v._Definition)
 	}
 
-	var listObject = list.NewListWithGroups(
-		req,
-		attrs.NewObject[T](req.Context(), v._Definition.Model),
-		results,
-		v.GetListColumns(req),
-		func(r *http.Request, obj T, cols []list.ListColumn[T]) list.ColumnGroup[T] {
-			return &wrappedColumnGroup[T]{
-				ListColumnGroup: list.NewColumnGroup(r, obj, cols),
-				_Definition:     v._Definition,
-			}
-		},
-	)
+	var listObject = list.NewListWithGroups[T](req, attrs.NewObject[T](req.Context(), v._Definition), results, v.GetListColumns(req), func(r *http.Request, obj T, cols []list.ListColumn[T]) list.ColumnGroup[T] {
+		return &wrappedColumnGroup[T]{
+			ListColumnGroup: list.NewColumnGroup(r, obj, cols),
+			_Definition:     v._Definition,
+		}
+	})
 
 	return listObject
 }
@@ -272,7 +249,7 @@ func (v *ChooserListPage[T]) getPageNumber(req *http.Request) int {
 	return page
 }
 
-func (v *ChooserListPage[T]) GetContext(req *http.Request, bound *BoundChooserListPage[T]) *ModalContext {
+func (v *ChooserListPage[T]) GetContext(req *http.Request, bound *BoundChooserListPage[T]) *ModalContext[T] {
 	var page = v.getPageNumber(req)
 	var listObj, pageObject, err = v.GetList(req, int(v.PerPage), page)
 	if err != nil && !errors.Is(err, errors.NoResults) {
@@ -313,13 +290,13 @@ func (v *BoundChooserListPage[T]) Setup(w http.ResponseWriter, req *http.Request
 	v.ResponseWriter = w
 	v.Request = req
 
-	//	if !permissions.HasObjectPermission(req, v.Model, "chooser:view_list") {
-	//		except.Fail(
-	//			http.StatusForbidden,
-	//			"User does not have permission to view this object",
-	//		)
-	//		return nil, nil
-	//	}
+	if !permissions.HasObjectPermission(req, v.Model, "admin:view_list") {
+		except.Fail(
+			http.StatusForbidden,
+			"User does not have permission to view this object",
+		)
+		return nil, nil
+	}
 
 	return w, req
 }

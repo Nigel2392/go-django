@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/queries/src/fields"
@@ -22,6 +23,8 @@ type User interface {
 }
 
 const MODEL_KEY = "users.User"
+
+var UserChooser *chooser.ChooserDefinition[User]
 
 var lazyUser = contenttypes.NewLazyRegistry(MODEL_KEY, func(def *contenttypes.ContentTypeDefinition) bool {
 	_, ok := def.ContentObject.(baseModelGetter)

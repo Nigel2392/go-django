@@ -10,9 +10,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Nigel2392/go-django/contrib/admin/chooser"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	"github.com/Nigel2392/go-django/contrib/editor/features"
+	"github.com/Nigel2392/go-django/contrib/images"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
@@ -45,10 +45,7 @@ type ImageFeatureBlock features.PrefetchableFeature
 
 func (i *ImageFeatureBlock) Config(widgetContext ctx.Context) map[string]interface{} {
 	var cfg = (*features.PrefetchableFeature)(i).Config(widgetContext)
-	cfg["chooserURL"] = django.Reverse(
-		"admin:apps:model:chooser:list",
-		"images", "image", chooser.DEFAULT_KEY,
-	)
+	cfg["chooserURL"], _ = images.ImageChooser.FindUrl(context.Background(), "list")
 	cfg["serveUrl"] = django.Reverse("images:serve_id", "<<id>>")
 	return cfg
 }

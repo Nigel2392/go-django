@@ -21,6 +21,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
@@ -255,6 +256,12 @@ func (m *compatModel) BuildRouting(rt mux.Multiplexer) {
 
 	if m.opts.Routing != nil {
 		m.opts.Routing(modelRoute, m.v1Admin, m.v1App, m.v1Model)
+	}
+
+	if m.opts.URLBuilders != nil {
+		if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, m.opts.URLBuilders, m.opts); err != nil {
+			panic(fmt.Errorf("failed to build routes for chooser of %T: %w", m.opts.Model, err))
+		}
 	}
 }
 

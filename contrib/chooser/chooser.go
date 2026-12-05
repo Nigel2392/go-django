@@ -8,44 +8,38 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/Nigel2392/go-django/contrib/chooser/internal/once"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
-	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
-	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
+	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
-	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/go-django/src/views/list"
+	"github.com/Nigel2392/mux/v2"
+	"github.com/Nigel2392/mux/v2/middleware/authentication"
 )
 
-type chooser interface {
-	Setup(chooserKey string) error
-
-	GetTitle(ctx context.Context) string
-	GetPreviewString(ctx context.Context, instance attrs.Definer) string
-	GetExtraData(ctx context.Context, instance attrs.Definer) map[string]any
-
-	GetModel() attrs.Definer
-
-	ListView() views.View
-	Media() media.Media
-}
+type ChooserModelHookFunc[T attrs.Definer] func(*http.Request, *ChooserDefinition[T], T)
 
 type ChooserDefinition[T attrs.Definer] struct {
-	ChooserKey    string
 	Model         T
 	Title         any // string or func(ctx context.Context) string
 	Labels        map[string]func(ctx context.Context) string
 	PreviewString func(ctx context.Context, instance T) string
 	ExtraData     func(ctx context.Context, instance T) map[string]any
 
-	ListPage    *ChooserListPage[T]
-	DjangoApp   djangoapps.BaseAppConfig
-	ContentType contenttypes.ContentType
-	MediaFn     func() media.Media
+	ListPage   *ChooserListPage[T]
+	CreatePage *ChooserFormPage[T]
+
+	MediaFn         func() media.Media
+	URLArgsForRoute func(context.Context, *ChooserDefinition[T]) []any
+	Route           *mux.Route
+	once            once.Once
 }
 
 type WrappedModel[T attrs.Definer] struct {
@@ -90,7 +84,17 @@ func (w *WrappedModel[T]) ExtraData() map[string]any {
 	return w.Definition.GetExtraData(w.Context, w.Model)
 }
 
-func (c *ChooserDefinition[T]) Setup(chooserKey string) error {
+func (c *ChooserDefinition[T]) ensureWasSetup() {
+	if !c.once.Done() {
+		except.Fail(
+			http.StatusInternalServerError,
+			"ensure the choosers routes are registered before use: %T",
+			c.Model,
+		)
+	}
+}
+
+func (c *ChooserDefinition[T]) setup() error {
 	if c.Title == nil {
 		return errors.ValueError.Wrap("ChooserDefinition.Title cannot be nil")
 	}
@@ -99,31 +103,40 @@ func (c *ChooserDefinition[T]) Setup(chooserKey string) error {
 		return errors.TypeMismatch.Wrap("ChooserDefinition.Model cannot be nil")
 	}
 
-	var djangoApp, ok = djangoapps.GetAppForModel(c.Model)
-	if !ok {
-		return errors.TypeMismatch.Wrapf(
-			"ChooserDefinition.Model is not a valid Django model, no app found for %T",
-			c.Model,
-		)
+	if err := c.setupListPage(); err != nil {
+		return errors.Wrapf(err, "failed to initialize list page for %T", c.Model)
 	}
 
-	c.DjangoApp = djangoApp
-	c.ChooserKey = chooserKey
-	c.ContentType = contenttypes.NewContentType[any](c.Model)
-
-	if c.ContentType == nil {
-		return errors.ValueError.Wrapf(
-			"ChooserDefinition.Model is not a valid Django model, no app found for %T",
-			c.Model,
-		)
-	}
-
-	c.setupListPage()
+	c.setupCreatePage()
 
 	return nil
 }
 
-func (c *ChooserDefinition[T]) setupListPage() {
+func (c *ChooserDefinition[T]) FindUrl(ctx context.Context, names ...string) (string, error) {
+
+	var args []any
+	if c.URLArgsForRoute != nil {
+		args = c.URLArgsForRoute(ctx, c)
+	}
+
+	return c.findUrl(args, names...)
+}
+
+func (c *ChooserDefinition[T]) findUrl(args []any, names ...string) (string, error) {
+	match, ok := c.Route.Find(append([]string{c.Route.Name}, names...))
+	if !ok {
+		return "", errors.Wrapf(mux.ErrRouteNotFound, "%T.FindUrl(%v)", c, names)
+	}
+
+	url, err := match.Path.Reverse(args...)
+	if err != nil {
+		return url, errors.Wrapf(err, "%T.FindUrl(%v)", c, names)
+	}
+
+	return url, nil
+}
+
+func (c *ChooserDefinition[T]) setupListPage() error {
 	if c.ListPage == nil {
 		c.ListPage = &ChooserListPage[T]{}
 	}
@@ -136,28 +149,79 @@ func (c *ChooserDefinition[T]) setupListPage() {
 		c.ListPage.PerPage = 20
 	}
 
+	var (
+		meta = attrs.GetModelMeta(c.Model)
+		defs = meta.Definitions()
+	)
+
 	if len(c.ListPage.Fields) == 0 {
-		var meta = attrs.GetModelMeta(c.Model)
-		var flds = meta.Definitions().Fields()
-		c.ListPage.Fields = make([]string, 0, len(flds))
-		for _, fld := range flds {
-			c.ListPage.Fields = append(c.ListPage.Fields, fld.Name())
+
+		fields := defs.Fields()
+		c.ListPage.Fields = make([]string, 0, len(fields))
+
+		for _, field := range fields {
+			var rel = field.Rel()
+			if rel == nil {
+				continue
+			}
+			var relType = rel.Type()
+			var relThrough = rel.Through()
+			switch {
+			case relType == attrs.RelManyToOne,
+				relType == attrs.RelOneToOne && relThrough == nil:
+				continue
+			default:
+			}
+
+			c.ListPage.Fields = append(
+				c.ListPage.Fields,
+				field.Name(),
+			)
 		}
+
 	}
 
 	if len(c.ListPage.Labels) == 0 {
-		var meta = attrs.GetModelMeta(c.Model)
-		var flds = meta.Definitions().Fields()
-		c.ListPage.Labels = make(map[string]func(ctx context.Context) string, len(flds))
-		for _, fld := range flds {
-			c.ListPage.Labels[fld.Name()] = fld.Label
+		c.ListPage.Labels = make(map[string]func(ctx context.Context) string)
+		for _, name := range c.ListPage.Fields {
+			field, ok := defs.Field(name)
+			if !ok {
+				return errors.FieldNotFound.Wrapf(
+					"field %q not found in model %T",
+					name, c.Model,
+				)
+			}
+
+			c.ListPage.Labels[name] = field.Label
 		}
 	}
 
-	c.ListPage._Definition = c
+	if len(c.ListPage.Columns) == 0 {
+		var newCols = make(map[string]list.ListColumn[T], len(c.ListPage.Fields))
+		for _, name := range c.ListPage.Fields {
+			newCols[name] = c.GetColumn(name)
+		}
+		c.ListPage.Columns = newCols
+	}
+
+	return nil
+
+}
+
+func (c *ChooserDefinition[T]) setupCreatePage() {
+	if c.CreatePage == nil {
+		return
+	}
+
+	c.CreatePage._Definition = c
+
+	if len(c.CreatePage.AllowedMethods) == 0 {
+		c.CreatePage.AllowedMethods = []string{"POST"}
+	}
 }
 
 func (c *ChooserDefinition[T]) GetTitle(ctx context.Context) string {
+	c.ensureWasSetup()
 	var title, ok = trans.GetText(ctx, c.Title)
 	if ok {
 		return title
@@ -187,6 +251,7 @@ func (o *ChooserDefinition[T]) GetLabel(labels map[string]func(context.Context) 
 }
 
 func (c *ChooserDefinition[T]) GetPreviewString(ctx context.Context, instance attrs.Definer) (previewString string) {
+	c.ensureWasSetup()
 	if c.PreviewString != nil {
 		previewString = c.PreviewString(ctx, instance.(T))
 	}
@@ -205,7 +270,38 @@ func (c *ChooserDefinition[T]) GetPreviewString(ctx context.Context, instance at
 	return previewString
 }
 
+func (o *ChooserDefinition[T]) GetColumn(field string) list.ListColumn[T] {
+	if o.ListPage.Columns != nil {
+		var col, ok = o.ListPage.Columns[field]
+		if ok {
+			return col
+		}
+	}
+
+	return list.Column[T](
+		o.GetLabel(o.Labels, field, field),
+		o.FormatColumn(field),
+	)
+}
+
+func (o *ChooserDefinition[T]) FormatColumn(field string) any {
+	if o.ListPage.Format == nil {
+		return field
+	}
+
+	var format, ok = o.ListPage.Format[field]
+	if !ok {
+		return field
+	}
+
+	return func(_ *http.Request, defs attrs.Definitions, _ attrs.Definer) interface{} {
+		var value = defs.Get(field)
+		return format(value)
+	}
+}
+
 func (c *ChooserDefinition[T]) GetExtraData(ctx context.Context, instance attrs.Definer) map[string]any {
+	c.ensureWasSetup()
 	if c.ExtraData != nil {
 		return c.ExtraData(ctx, instance.(T))
 	}
@@ -216,6 +312,10 @@ func (c *ChooserDefinition[T]) GetModel() attrs.Definer {
 	return attrs.NewObject[attrs.Definer](context.Background(), c.Model)
 }
 
+func (c *ChooserDefinition[T]) CanCreate() bool {
+	return c.CreatePage != nil
+}
+
 func (c *ChooserDefinition[T]) ListView() views.View {
 	if c.ListPage != nil {
 		c.ListPage._Definition = c
@@ -223,29 +323,60 @@ func (c *ChooserDefinition[T]) ListView() views.View {
 	return c.ListPage
 }
 
+func (c *ChooserDefinition[T]) CreateView() views.View {
+	if c.CreatePage != nil {
+		c.CreatePage._Definition = c
+	}
+	return c.CreatePage
+}
+
 func (c *ChooserDefinition[T]) Media() media.Media {
+	c.ensureWasSetup()
 	if c.MediaFn != nil {
 		return c.MediaFn()
 	}
 	return media.NewMedia()
 }
 
-func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.View) *ModalContext {
-	var modelName = c.ContentType.ShortTypeName()
+func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.View) *ModalContext[T] {
+	c.ensureWasSetup()
 	var ctx = ctx.RequestContext(req)
 	ctx.Set("chooser", c)
 	ctx.Set("chooser_page", page)
 	ctx.Set("chooser_view", bound)
-	ctx.Set("chooser_key", c.ChooserKey)
-	ctx.Set("model_name", modelName)
 
-	var urlMap = map[string]string{
-		"choose": django.Reverse("chooser:list", modelName, c.ChooserKey),
+	args, err := mux.ReverseArgs(req)
+	if err != nil {
+		logger.Errorf("error during choosers' list route reverse args retrieval: %v", err)
+		except.Fail(http.StatusInternalServerError, "error retrieving model URL arguments")
+		return nil
+	}
+
+	listUrl, err := c.findUrl(args, "list")
+	if err != nil {
+		logger.Errorf("error during choosers' list route path reversal: %v", err)
+		except.Fail(http.StatusInternalServerError, "error retrieving list model URL")
+		return nil
+	}
+
+	urlMap := map[string]string{
+		"choose": listUrl,
+	}
+
+	if c.CanCreate() {
+		createUrl, err := c.findUrl(args, "create")
+		if err != nil {
+			logger.Errorf("error during choosers' create route path reversal: %v", err)
+			except.Fail(http.StatusInternalServerError, "error retrieving create model URL")
+			return nil
+		}
+
+		urlMap["create"] = createUrl
 	}
 
 	ctx.Set("urls", urlMap)
 
-	return &ModalContext{
+	return &ModalContext[T]{
 		ContextWithRequest: ctx,
 		Definition:         c,
 		View:               bound,
@@ -260,6 +391,7 @@ type ChooserResponse struct {
 }
 
 func (c *ChooserDefinition[T]) Render(w http.ResponseWriter, req *http.Request, context ctx.Context, base, template string) error {
+	c.ensureWasSetup()
 	var buf = new(bytes.Buffer)
 	if err := tpl.FRender(buf, context, base, template); err != nil {
 		return err
@@ -270,4 +402,60 @@ func (c *ChooserDefinition[T]) Render(w http.ResponseWriter, req *http.Request, 
 	}
 
 	return json.NewEncoder(w).Encode(response)
+}
+
+func (c *ChooserDefinition[T]) BuildRouting(m mux.Multiplexer) error {
+	onceReady()
+
+	if err := c.once.Do(c.setup); err != nil {
+		return err
+	}
+
+	var chooserRoot = m.Any("chooser/", nil, "chooser")
+	chooserRoot.Handle(mux.ANY, "list/", http.HandlerFunc(c.listChooser), "list")
+	chooserRoot.Handle(mux.ANY, "create/", http.HandlerFunc(c.createChooser), "create")
+	c.Route = chooserRoot
+	return nil
+}
+
+func (c *ChooserDefinition[T]) listChooser(w http.ResponseWriter, r *http.Request) {
+	c.ensureWasSetup()
+	var view = c.ListView()
+	if view == nil {
+		logger.Error("No list view registered for model type %T", c.Model)
+		except.Fail(
+			http.StatusNotFound,
+			"List view not found for model type %T", c.Model,
+		)
+		return
+	}
+
+	views.Invoke(view, w, r)
+}
+
+func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Request) {
+	c.ensureWasSetup()
+	if !c.CanCreate() {
+		logger.Errorf(
+			"Chooser for model type %T does not support creation, %q has tried anyways",
+			c.Model, authentication.Retrieve(r),
+		)
+		except.Fail(
+			http.StatusForbidden,
+			"Creating new instances is not allowed for this chooser",
+		)
+		return
+	}
+
+	var view = c.CreateView()
+	if view == nil {
+		logger.Error("No create view registered for model type %T", c.Model)
+		except.Fail(
+			http.StatusNotFound,
+			"Create view not found for model type %T", c.Model,
+		)
+		return
+	}
+
+	views.Invoke(view, w, r)
 }
