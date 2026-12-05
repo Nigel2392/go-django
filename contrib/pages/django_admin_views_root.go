@@ -9,6 +9,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
@@ -206,7 +207,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 		page       = attrs.NewObject[Page](r.Context(), cType)
 		fieldDefs  = attrs.Define(r.Context(), page)
 		definition = DefinitionForObject(page)
-		panels     []admin.Panel
+		panel      []panels.Panel
 	)
 
 	if definition.DisallowRoot {
@@ -223,23 +224,23 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 	}
 
 	if definition.AddPanels == nil {
-		panels = make([]admin.Panel, 0, fieldDefs.Len())
+		panel = make([]panels.Panel, 0, fieldDefs.Len())
 		for _, def := range fieldDefs.Fields() {
 			var formField = def.FormField()
 			if formField == nil {
 				continue
 			}
 
-			panels = append(panels, admin.FieldPanel(def.Name()))
+			panel = append(panel, panels.FieldPanel(def.Name()))
 		}
 	} else {
-		panels = definition.AddPanels(
+		panel = definition.AddPanels(
 			r, page,
 		)
 	}
 
 	var form = modelforms.NewBaseModelForm[attrs.Definer](r.Context(), page)
-	var adminForm = admin.NewAdminForm[modelforms.ModelForm[attrs.Definer]](r, form, panels...)
+	var adminForm = panels.NewPanelForm[modelforms.ModelForm[attrs.Definer]](r, form, panel...)
 	adminForm.Load()
 
 	form.SaveInstance = func(ctx context.Context, d attrs.Definer) (err error) {
@@ -315,7 +316,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 		//})
 	}
 
-	var view = &views.FormView[*admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
+	var view = &views.FormView[*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
 		BaseView: views.BaseView{
 			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 			BaseTemplateKey: admin.BASE_KEY,
@@ -344,7 +345,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 				return context, nil
 			},
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer] {
 			return adminForm
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
@@ -354,7 +355,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *admin.AppDefi
 			}
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {
 			var instance = form.Instance()
 			assert.False(instance == nil, "instance is nil after form submission")
 

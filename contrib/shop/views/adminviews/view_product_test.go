@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -138,8 +139,8 @@ func (p *testAdminSupplierProduct) FieldDefs(ctx context.Context) attrs.Definiti
 	)
 }
 
-func testProductPanels(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
+func testProductPanels(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
 		admin.FieldPanel("Title"),
 		admin.FieldPanel("Slug"),
 		admin.FieldPanel("Category"),

@@ -1,4 +1,4 @@
-package admin
+package panels
 
 import (
 	"context"
@@ -62,7 +62,7 @@ func NewPanelBoundForm(ctx context.Context, request *http.Request, instance attr
 
 		for i, field := range fields {
 			var panel = FieldPanel(field.Name())
-			var boundPanel = panel.Bind(request, make(map[string]int), form, boundForm.Context, instance, boundMap, m[panelPathPart(panel, i)])
+			var boundPanel = panel.Bind(request, make(map[string]int), form, boundForm.Context, instance, boundMap, m[PathPart(panel, i)])
 			if boundPanel == nil {
 				continue
 			}

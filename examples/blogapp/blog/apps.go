@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	django "github.com/Nigel2392/go-django/src"
@@ -135,34 +136,34 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 					"github.com/Nigel2392/go-django/example/blogapp/core.BlogPage",
 				},
 			},
-			AddPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-				return []admin.Panel{
-					admin.TitlePanel(
-						admin.FieldPanel("Title"),
+			AddPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+				return []panels.Panel{
+					panels.TitlePanel(
+						panels.FieldPanel("Title"),
 					).WithOutputFields("Slug"),
-					admin.RowPanel(
-						admin.FieldPanel("UrlPath"),
-						admin.FieldPanel("Slug"),
+					panels.RowPanel(
+						panels.FieldPanel("UrlPath"),
+						panels.FieldPanel("Slug"),
 					),
-					admin.LabeledRowPanel(
+					panels.LabeledRowPanel(
 						trans.S("Media"),
 						trans.S("Media files associated with this blog post."),
-						admin.PanelGroup(
-							admin.FieldPanel("Image"),
-							admin.FieldPanel("User"),
-							admin.FieldPanel("Document"),
+						panels.PanelGroup(
+							panels.FieldPanel("Image"),
+							panels.FieldPanel("User"),
+							panels.FieldPanel("Document"),
 						),
-						admin.PanelGroup(
-							&admin.AlertPanel{
-								Type:  admin.ALERT_INFO,
+						panels.PanelGroup(
+							&panels.AlertPanel{
+								Type:  panels.ALERT_INFO,
 								Label: trans.S("Cover Image"),
 								HTML:  trans.S("<p>Choose a cover image for your blog post.</p>"),
 							},
-							admin.FieldPanel("Thumbnail"),
+							panels.FieldPanel("Thumbnail"),
 						),
 					),
-					admin.FieldPanel("Editor"),
-					admin.FieldPanel("Content"),
+					panels.FieldPanel("Editor"),
+					panels.FieldPanel("Content"),
 					&admin.ModelFormPanel[*BlogImage, modelforms.ModelForm[*BlogImage]]{
 						TargetType: &BlogImage{},
 						FieldName:  "BlogImageSet",
@@ -172,41 +173,41 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 						MaxNum: 9,
 						// DisallowAdd: true,
 						// DisallowRemove: true,
-						Panels: []admin.Panel{
-							admin.FieldPanel("Image"),
-							admin.FieldPanel("Content"),
+						Panels: []panels.Panel{
+							panels.FieldPanel("Image"),
+							panels.FieldPanel("Content"),
 							//&admin.ModelFormPanel[*BlogPage, modelforms.ModelForm[*BlogPage]]{
 							//	TargetType: &BlogPage{},
 							//	FieldName:  "BlogPage",
 							//	// SubClassname: "collapsed",
 							//	MinNum: 1,
 							//	MaxNum: 1,
-							//	Panels: []admin.Panel{
-							//		admin.FieldPanel("Title"),
-							//		admin.FieldPanel("UrlPath"),
-							//		admin.FieldPanel("Slug"),
-							//		admin.FieldPanel("Thumbnail"),
+							//	Panels: []panels.Panel{
+							//		panels.FieldPanel("Title"),
+							//		panels.FieldPanel("UrlPath"),
+							//		panels.FieldPanel("Slug"),
+							//		panels.FieldPanel("Thumbnail"),
 							//	},
 							//},
 						},
 					},
 				}
 			},
-			EditPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-				return []admin.Panel{
-					admin.TabbedPanel(
-						admin.PanelTab(
+			EditPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+				return []panels.Panel{
+					panels.TabbedPanel(
+						panels.PanelTab(
 							trans.S("Content"),
-							admin.TitlePanel(
-								admin.FieldPanel("Title"),
+							panels.TitlePanel(
+								panels.FieldPanel("Title"),
 							).WithOutputFields("Slug"),
-							admin.RowPanel(
-								admin.FieldPanel("UrlPath"),
-								admin.FieldPanel("Slug"),
+							panels.RowPanel(
+								panels.FieldPanel("UrlPath"),
+								panels.FieldPanel("Slug"),
 							),
-							admin.FieldPanel("Image"),
-							admin.FieldPanel("Editor"),
-							admin.FieldPanel("Content"),
+							panels.FieldPanel("Image"),
+							panels.FieldPanel("Editor"),
+							panels.FieldPanel("Content"),
 							// admin.ModelPanel[*BlogImage, modelforms.ModelForm[*BlogImage]](
 							// "BlogImageSet", &BlogImage{},
 							// ),
@@ -219,43 +220,43 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 								MaxNum: 9,
 								// DisallowAdd: true,
 								// DisallowRemove: true,
-								Panels: []admin.Panel{
-									admin.FieldPanel("Image"),
-									admin.FieldPanel("Content"),
+								Panels: []panels.Panel{
+									panels.FieldPanel("Image"),
+									panels.FieldPanel("Content"),
 								},
 							},
 						),
-						admin.PanelTab(
+						panels.PanelTab(
 							trans.S("Media"),
-							admin.LabeledPanelGroup(
+							panels.LabeledPanelGroup(
 								trans.S("Choosers"),
 								trans.S("Choosers for media files"),
-								admin.TabbedPanel(
-									admin.PanelTab(
+								panels.TabbedPanel(
+									panels.PanelTab(
 										trans.S("User"),
-										admin.FieldPanel("User"),
+										panels.FieldPanel("User"),
 									),
-									admin.PanelTab(
+									panels.PanelTab(
 										trans.S("Document"),
-										admin.FieldPanel("Document"),
+										panels.FieldPanel("Document"),
 									),
-									admin.PanelTab(
+									panels.PanelTab(
 										trans.S("Thumbnail"),
-										admin.PanelGroup(
-											&admin.AlertPanel{
-												Type:  admin.ALERT_INFO,
+										panels.PanelGroup(
+											&panels.AlertPanel{
+												Type:  panels.ALERT_INFO,
 												Label: trans.S("Cover Image"),
 												HTML:  trans.S("<p>Choose a cover image for your blog post.</p>"),
 											},
-											admin.FieldPanel("Thumbnail"),
+											panels.FieldPanel("Thumbnail"),
 										),
 									),
 								),
 							),
 						),
 					),
-					admin.FieldPanel("CreatedAt"),
-					admin.FieldPanel("UpdatedAt"),
+					panels.FieldPanel("CreatedAt"),
+					panels.FieldPanel("UpdatedAt"),
 				}
 			},
 			ParentPageTypes: []string{

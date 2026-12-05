@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -23,29 +23,29 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 )
 
-func buildUserEditAdminForm(req *http.Request, user *auth.User) *admin.AdminForm[modelforms.ModelForm[*auth.User], *auth.User] {
+func buildUserEditAdminForm(req *http.Request, user *auth.User) *panels.PanelForm[modelforms.ModelForm[*auth.User], *auth.User] {
 	mf := modelforms.NewBaseModelForm(req.Context(), user)
 	mf.SetExclude("ID", "Password", "CreatedAt", "UpdatedAt", "LastLogin")
 
 	// Mirrors contrib/auth/app.go User EditView panels (which include TitlePanel / RowPanel,
 	// triggering AdminForm.FormSet() -> a.Instance() during AdminForm.SaveFunc()).
-	panels := []admin.Panel{
-		admin.TitlePanel(
-			admin.FieldPanel("Email"),
+	pans := []panels.Panel{
+		panels.TitlePanel(
+			panels.FieldPanel("Email"),
 		),
-		admin.FieldPanel("Username"),
-		admin.RowPanel(
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
+		panels.FieldPanel("Username"),
+		panels.RowPanel(
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
 		),
-		admin.FieldPanel("IsAdministrator"),
-		admin.FieldPanel("IsActive"),
-		admin.FieldPanel("Permissions"),
-		admin.FieldPanel("Groups"),
+		panels.FieldPanel("IsAdministrator"),
+		panels.FieldPanel("IsActive"),
+		panels.FieldPanel("Permissions"),
+		panels.FieldPanel("Groups"),
 	}
 
 	var iface modelforms.ModelForm[*auth.User] = mf
-	af := admin.NewAdminForm(req, iface, panels...)
+	af := panels.NewPanelForm(req, iface, pans...)
 	af.Load()
 	return af
 }
@@ -149,7 +149,7 @@ func TestUserAdminForm_EditPermissionsAndGroupsMultiSelect(t *testing.T) {
 		return names
 	}
 
-	submitUserEdit := func(t *testing.T, u *auth.User, permIDs []uint64, groupIDs []uint64) *admin.AdminForm[modelforms.ModelForm[*auth.User], *auth.User] {
+	submitUserEdit := func(t *testing.T, u *auth.User, permIDs []uint64, groupIDs []uint64) *panels.PanelForm[modelforms.ModelForm[*auth.User], *auth.User] {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/admin/auth/user/edit", nil)
 		af := buildUserEditAdminForm(req, u)

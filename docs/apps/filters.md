@@ -189,7 +189,7 @@ ListView: admin.ListViewOptions{
 }
 ```
 
-When `Filters` is non-empty, `contrib/admin` automatically builds `filters.NewFilters[attrs.Definer](r.Context(), "filters")`, binds `r.URL.Query()`, filters the list `QuerySet`, and renders a filter side panel (`SidePanelFilters`).
+When `Filters` is non-empty, `contrib/panels. automatically builds `filters.NewFilters[attrs.Definer](r.Context(), "filters")`, binds `r.URL.Query()`, filters the list `QuerySet`, and renders a filter side panel (`SidePanelFilters`).
 
 See [Admin Models](./admin/models.md) and [Views](../views.md) for more list view options.
 

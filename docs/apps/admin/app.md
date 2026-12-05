@@ -5,7 +5,7 @@ The `admin` app provides a customizable web administration site for managing reg
 For registering apps and configuring model CRUD views, forms, panels, and list columns, see the companion pages:
 
 - [Registering Apps in Admin](./apps.md)
-- [Admin Models, Forms, Panels, and Columns](./models.md)
+- [panels.Models, Forms, Panels, and Columns](./models.md)
 
 ---
 
@@ -262,7 +262,7 @@ Your custom templates can then begin with `{{ template "base" . }}` and inherit 
 | `admin/skeleton.tmpl` | `root` | Body container (overridden by `admin/base.tmpl`) |
 | `admin/skeleton.tmpl` | `extra_js` | Additional `<script>` tags after `admin/js/index.js` and global media |
 | `admin/base.tmpl` | `sidebar` | Extra sidebar content rendered below `{{ menu .Request }}` |
-| `admin/base.tmpl` | `navigation` | Top navigation bar (breadcrumbs, `Actions`, and `SidePanels`) |
+| `panels.base.tmpl` | `navigation` | Top navigation bar (breadcrumbs, `Actions`, and `SidePanels`) |
 | `admin/base.tmpl` | `admin_messages` | Flash message container (`{{ template "messages" . }}`) |
 | `admin/base.tmpl` | `content_node` | Outer `#content` wrapper containing `content_root` |
 | `admin/base.tmpl` | `content_root` | Contains `header_root` and `#content__body` |
@@ -308,7 +308,7 @@ Admin also registers UI components with `src/components` for use via `{{ compone
 | `RegisterHomePageBreadcrumbHook` | `"admin:home:register_breadcrumb"` | `RegisterHomePageBreadcrumb` | `func(*http.Request, *AdminApplication, []BreadCrumb) []BreadCrumb` |
 | `RegisterHomePageActionHook` | `"admin:home:register_action"` | `RegisterHomePageAction` | `func(*http.Request, *AdminApplication, []Action) []Action` |
 | `RegisterHomePageComponentHook` | `"admin:home:register_component"` | `RegisterHomePageComponent` | `func(*http.Request, *AdminApplication) AdminPageComponent` |
-| `RegisterHomePageDisplayPanelHook` | `"admin:home:register_display_panel"` | *(register via `goldcrest.Register`)* | `func(*http.Request, *AdminApplication) []DisplayPanel` |
+| `RegisterHomePageDisplayPanelHook` | `"panels.home:register_display_panel"` | *(register via `goldcrest.Register`)* | `func(*http.Request, *AdminApplication) []DisplayPanel` |
 | `RegisterAdminPageComponentHook(app)` | `"admin:<app_name>:register_component"` | `RegisterAdminAppPageComponent(app, fn)` | `func(r *http.Request, adminSite *AdminApplication, app *AppDefinition) AdminPageComponent` |
 | `AdminModelHookAdd` | `"admin:model:add"` | `RegisterModelAddHook` | `func(r *http.Request, adminSite *AdminApplication, model *ModelDefinition, instance attrs.Definer)` |
 | `AdminModelHookEdit` | `"admin:model:edit"` | `RegisterModelEditHook` | `func(r *http.Request, adminSite *AdminApplication, model *ModelDefinition, instance attrs.Definer)` |
@@ -347,9 +347,9 @@ type DisplayPanel struct {
 
 ```go
 goldcrest.Register(
-	admin.RegisterHomePageDisplayPanelHook, 0,
-	admin.RegisterHomePageDisplayPanelHookFunc(func(r *http.Request, a *admin.AdminApplication) []admin.DisplayPanel {
-		return []admin.DisplayPanel{
+	panels.RegisterHomePageDisplayPanelHook, 0,
+	panels.RegisterHomePageDisplayPanelHookFunc(func(r *http.Request, a *admin.AdminApplication) []admin.DisplayPanel {
+		return []panels.DisplayPanel{
 			{
 				IconName: "icon-file-document",
 				Title: func(ctx context.Context, count int64) string {
@@ -373,7 +373,7 @@ goldcrest.Register(
 
 ### Menus and Side Panels (`contrib/admin/components/menu`)
 
-The `github.com/Nigel2392/go-django/contrib/admin/components/menu` package defines sidebar menus, dropdown actions, and slide-out side panels:
+The `github.com/Nigel2392/go-django/contrib/panels.components/menu` package defines sidebar menus, dropdown actions, and slide-out side panels:
 
 - **`MenuItem` interface**: `Order() int`, `IsShown() bool`, `Component() templ.Component`, `Name() string`.
 - **`BaseItem`**: `ID`, `ItemName`, `Hidden`, `Classes`, `Ordering`, `Logo templ.Component`, `Label`. If `Logo` is `nil`, renders a circular badge with the first letter of `Label`/`ItemName`/`ID`.
@@ -383,7 +383,7 @@ The `github.com/Nigel2392/go-django/contrib/admin/components/menu` package defin
 - **`Menu`**: `ID`, `Classes`, `ItemClasses`, `Items []MenuItem` with `MenuItems()` (filters hidden items and stable-sorts by `Order()`) and `HTML() string`.
 - **`Action` / `BaseAction` / `Actions`**: Dropdown row/header action menus (`Show`, `Text`, `URL`, `ClassName`).
 - **`SidePanel` / `SidePanels` / `BaseSidePanel`**: Slide-out panels in the top navigation bar. `BaseSidePanel` renders any template (`TemplateName`) with `"panel"` in context.
-- **`admin.SidePanelFilters(request, filters, pageObject, hidden...)`**: Built-in `SidePanel` (`ID: "filters"`, `Ordering: 100`, `PanelIcon: "icon-funnel"`) used by `ModelListHandler` to render [Filters](../filters.md).
+- **`panels.SidePanelFilters(request, filters, pageObject, hidden...)`**: Built-in `SidePanel` (`ID: "filters"`, `Ordering: 100`, `PanelIcon: "icon-funnel"`) used by `ModelListHandler` to render [Filters](../filters.md).
 
 ### UI Components (`contrib/admin/components`)
 
@@ -515,7 +515,7 @@ type ChooserDefinition[T attrs.Definer] struct {
 
 ## Revision Comparison
 
-The `github.com/Nigel2392/go-django/contrib/admin/compare` package provides field- and panel-level diffing used by [Revisions](../revisions.md) and [Editor](../editor/editor.md):
+The `github.com/Nigel2392/go-django/contrib/panels.compare` package provides field- and panel-level diffing used by [Revisions](../revisions.md) and [Editor](../editor/editor.md):
 
 ```go
 type Comparison interface {
@@ -548,7 +548,7 @@ func DiffText(a, b string) *TextDiff
 
 - `GetComparison` resolves factories in priority order: exact `reflect.Type` registry -> `reflect.Kind` registry -> default factory (`FieldComparison`).
 - `DiffText(a, b)` tokenizes alphanumeric runs and punctuation/whitespace, computes an LCS diff, merges adjacent runs into `DIFF_EQUALS`, `DIFF_ADDED`, and `DIFF_REMOVED` segments, and renders `<span class="diff-added">` / `<span class="diff-removed">` HTML via `TextDiff.HTML()`.
-- `admin.PanelComparison(ctx, panels, oldInstance, newInstance, mustWrap...)` recursively traverses a slice of admin panels and returns a combined `compare.MultipleComparison` (rendering `<dl><dt>label</dt><dd>diff</dd></dl>`).
+- `panels.PanelComparison(ctx, panels, oldInstance, newInstance, mustWrap...)` recursively traverses a slice of admin panels and returns a combined `compare.MultipleComparison` (rendering `<dl><dt>label</dt><dd>diff</dd></dl>`).
 
 ---
 

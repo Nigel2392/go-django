@@ -1,6 +1,6 @@
 # Documents
 
-The `documents` app (`github.com/Nigel2392/go-django/contrib/documents`) provides a `Document` model, file upload handling in the admin interface, a media-backend-backed download endpoint, an admin chooser, and a dashboard panel.
+The `documents` app (`github.com/Nigel2392/go-django/contrib/documents`) provides a `Document` model, file upload handling in the panels.interface, a media-backend-backed download endpoint, an admin chooser, and a dashboard panel.
 
 ## Table of Contents
 
@@ -158,7 +158,7 @@ During `Init`, `documents` automatically registers:
 
 - **Admin App & Model**: Registers the `"documents"` app (`MenuOrder: 15`) and `&Document{}` (`AdminDocumentModelOptions(app)`) with custom upload handling (`DocumentFile` field), add/edit/delete views, bulk delete, `admin/searches` support on `Title` and `Path`, and [`contrib/filters`](./filters.md) specs (`search` and `date_range`).
 - **Admin Chooser**: Registers a `*Document` chooser with `github.com/Nigel2392/go-django/contrib/admin/chooser`, supporting modal list search on `Title` and `Path` as well as inline upload via `CreatePage`.
-- **Admin Dashboard Panel**: Registers a display panel on `admin.RegisterHomePageDisplayPanelHook` showing the total document count and linking to the admin document list.
+- **panels.Dashboard Panel**: Registers a display panel on `admin.RegisterHomePageDisplayPanelHook` showing the total document count and linking to the admin document list.
 
 See [Admin App](./admin/app.md) and [Admin Models](./admin/models.md) for admin customization details.
 

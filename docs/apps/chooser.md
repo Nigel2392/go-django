@@ -14,7 +14,7 @@ Go-Django provides two separate chooser packages depending on where your forms r
 | Inline creation (`CreatePage`) | Not supported (list-only) | Supported via `CreatePage *ChooserFormPage[T]` |
 | Permissions / Admin requirement | Public route; does not require `admin` | Requires `admin` app and model registration in admin |
 
-If you are building admin panels for models already registered in the [Admin App](./admin/app.md), use `github.com/Nigel2392/go-django/contrib/admin/chooser`. For public-facing forms or standalone apps, use `github.com/Nigel2392/go-django/contrib/chooser` documented below.
+If you are building panels.panels for models already registered in the [Admin App](./admin/app.md), use `github.com/Nigel2392/go-django/contrib/admin/chooser`. For public-facing forms or standalone apps, use `github.com/Nigel2392/go-django/contrib/chooser` documented below.
 
 ---
 

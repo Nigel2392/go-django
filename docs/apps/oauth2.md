@@ -92,7 +92,7 @@ var ConfigGoogle = openauth2.AuthConfig{
 		},
 		// Template struct cloned per scan via reflection for JSON decoding.
 		Object: &GoogleUser{},
-		// Optional ordering, labels, and widgets for the admin JSONDetailPanel.
+		// Optional ordering, labels, and widgets for the panels.JSONDetailPanel.
 		EditDisplayOrder:  nil,
 		EditDisplayLabels: nil,
 		EditDisplayWidgets: nil,
@@ -239,7 +239,7 @@ When the `admin` app is installed, `openauth2`:
 
 - Configures admin authentication (`admin.ConfigureAuth`) with `App.AdminLoginHandler` (`oauth2/admin/login.tmpl`) and `openauth2.Logout`.
 - Registers the `"openauth2"` admin app (with `providerComponent` showing configured providers on the app index page) and registers three models:
-  - `users` (`&openauth2.User{}`): `DisallowCreate` and `DisallowDelete` are enabled; supports inline toggling of `IsActive` and `IsAdministrator`, searching on `ID`, `UniqueIdentifier`, `ProviderName`, and `Data`, and inspecting decoded provider JSON via `JSONDetailPanel` (driven by `DataConfig.EditDisplayOrder`, `EditDisplayLabels`, and `EditDisplayWidgets`).
+  - `users` (`&openauth2.User{}`): `DisallowCreate` and `DisallowDelete` are enabled; supports inline toggling of `IsActive` and `Ispanels.strator`, searching on `ID`, `UniqueIdentifier`, `ProviderName`, and `Data`, and inspecting decoded provider JSON via `JSONDetailPanel` (driven by `DataConfig.EditDisplayOrder`, `EditDisplayLabels`, and `EditDisplayWidgets`).
   - `groups` (`&users.Group{}`)
   - `permissions` (`&users.Permission{}`)
 - Registers a `chooser.ChooserDefinition[*openauth2.User]` that excludes the currently authenticated user.

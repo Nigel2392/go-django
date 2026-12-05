@@ -11,7 +11,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
@@ -63,26 +63,26 @@ func TestMain(m *testing.M) {
 	os.Exit(exitCode)
 }
 
-func categoryAdminPanels() []admin.Panel {
+func categoryAdminPanels() []panels.Panel {
 	// Mirrors contrib/shop/app.go Category EditView panels.
-	return []admin.Panel{
-		admin.FieldPanel("Name"),
-		admin.FieldPanel("Slug"),
+	return []panels.Panel{
+		panels.FieldPanel("Name"),
+		panels.FieldPanel("Slug"),
 	}
 }
 
-func newCategoryAdminForm(req *http.Request, cat *categories.Category) *admin.AdminForm[modelforms.ModelForm[*categories.Category], *categories.Category] {
+func newCategoryAdminForm(req *http.Request, cat *categories.Category) *panels.PanelForm[modelforms.ModelForm[*categories.Category], *categories.Category] {
 	if req == nil {
 		req = httptest.NewRequest(http.MethodGet, "/admin/shop/category", nil)
 	}
 	mf := modelforms.NewBaseModelForm(req.Context(), cat)
 	var iface modelforms.ModelForm[*categories.Category] = mf
-	af := admin.NewAdminForm(req, iface, categoryAdminPanels()...)
+	af := panels.NewPanelForm(req, iface, categoryAdminPanels()...)
 	af.Load()
 	return af
 }
 
-func unwrapCategoryChildrenFormSet(t *testing.T, af *admin.AdminForm[modelforms.ModelForm[*categories.Category], *categories.Category]) formsets.ListFormSet[modelforms.ModelForm[*categories.Category]] {
+func unwrapCategoryChildrenFormSet(t *testing.T, af *panels.PanelForm[modelforms.ModelForm[*categories.Category], *categories.Category]) formsets.ListFormSet[modelforms.ModelForm[*categories.Category]] {
 	t.Helper()
 	fs := af.FormSet()
 	if fs == nil {

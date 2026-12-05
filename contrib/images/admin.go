@@ -9,6 +9,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -171,27 +172,27 @@ func AdminImageModelOptions(app *AppConfig) admin.ModelOptions {
 		},
 		AddView: admin.FormViewOptions{
 			FormInit: initAdminForm(false),
-			Panels: []admin.Panel{
-				admin.FieldPanel("ImageFile"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Path"),
-				admin.FieldPanel("FileSize"),
-				// admin.FieldPanel("FileHash"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ImageFile"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Path"),
+				panels.FieldPanel("FileSize"),
+				// panels.FieldPanel("FileHash"),
 			},
 		},
 		EditView: admin.FormViewOptions{
 			FormInit: initAdminForm(true),
-			Panels: []admin.Panel{
-				admin.FieldPanel("ImageFile"),
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Path"),
-				admin.PanelClass("collapsed", admin.LabeledPanelGroup(
+			Panels: []panels.Panel{
+				panels.FieldPanel("ImageFile"),
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Path"),
+				panels.PanelClass("collapsed", panels.LabeledPanelGroup(
 					trans.S("File Metadata"),
 					trans.S("Metadata about the file"),
-					admin.FieldPanel("CreatedAt"),
-					admin.FieldPanel("FileSize"),
-					admin.FieldPanel("FileHash"),
+					panels.FieldPanel("CreatedAt"),
+					panels.FieldPanel("FileSize"),
+					panels.FieldPanel("FileHash"),
 				)),
 			},
 		},

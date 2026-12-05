@@ -1,6 +1,6 @@
 # Page Definitions and Registration
 
-Custom page types are registered with the `pages` app using a `*pages.PageDefinition`, which extends Go-Django's [`*contenttypes.ContentTypeDefinition`](../../contenttypes.md) with admin panels, hierarchy constraints, prefetching, lifecycle callbacks, and custom view serving.
+Custom page types are registered with the `pages` app using a `*pages.PageDefinition`, which extends Go-Django's [`*contenttypes.ContentTypeDefinition`](../../contenttypes.md) with panels.panels, hierarchy constraints, prefetching, lifecycle callbacks, and custom view serving.
 
 See the [Pages Application](./readme.md) overview and the [Example Blog App](../../examples/blog.md) for end-to-end usage.
 
@@ -30,8 +30,8 @@ type PageDefinition struct {
 	ServePage func(page Page) PageView
 
 	// Panels for the model when creating or editing a page in admin.
-	AddPanels  func(r *http.Request, page Page) []admin.Panel
-	EditPanels func(r *http.Request, page Page) []admin.Panel
+	AddPanels  func(r *http.Request, page Page) []panels.Panel
+	EditPanels func(r *http.Request, page Page) []panels.Panel
 
 	// Query for an instance of this model by its ID.
 	GetForID func(ctx context.Context, ref *PageNode, id int64) (Page, error)
@@ -141,18 +141,18 @@ func init() {
 			GetLabel:       trans.S("Blog Page"),
 			GetDescription: trans.S("A blog article page."),
 		},
-		AddPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-			return []admin.Panel{
-				admin.TitlePanel(admin.FieldPanel("Title")),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Body"),
+		AddPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+			return []panels.Panel{
+				panels.TitlePanel(panels.FieldPanel("Title")),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Body"),
 			}
 		},
-		EditPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-			return []admin.Panel{
-				admin.TitlePanel(admin.FieldPanel("Title")),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Body"),
+		EditPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+			return []panels.Panel{
+				panels.TitlePanel(panels.FieldPanel("Title")),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Body"),
 			}
 		},
 	})

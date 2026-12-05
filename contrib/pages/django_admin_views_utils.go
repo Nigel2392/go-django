@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -206,25 +207,25 @@ func addNextUrl(current string, next string) string {
 	return u.String()
 }
 
-func PageEditForm(r *http.Request, instance Page) *admin.AdminForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer] {
+func PageEditForm(r *http.Request, instance Page) *panels.PanelForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer] {
 	var fieldDefs = attrs.Define(r.Context(), instance)
 	var definition = DefinitionForObject(instance)
-	var panels []admin.Panel
+	var panel []panels.Panel
 	if definition == nil || definition.EditPanels == nil {
-		panels = make([]admin.Panel, 0, fieldDefs.Len())
+		panel = make([]panels.Panel, 0, fieldDefs.Len())
 		for _, def := range fieldDefs.Fields() {
 			var formField = def.FormField()
 			if formField == nil {
 				continue
 			}
 
-			panels = append(panels, admin.FieldPanel(def.Name()))
+			panel = append(panel, panels.FieldPanel(def.Name()))
 		}
 	} else {
-		panels = definition.EditPanels(r, instance)
+		panel = definition.EditPanels(r, instance)
 	}
 
 	var form = modelforms.NewBaseModelForm[attrs.Definer](r.Context(), instance)
-	var adminForm = admin.NewAdminForm(r, form, panels...)
+	var adminForm = panels.NewPanelForm(r, form, panel...)
 	return adminForm
 }

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -51,17 +51,17 @@ func (m *TestPanelModel) Save() (err error) {
 	return err
 }
 
-func (m *TestPanelModel) GetAddPanels() []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Summary"),
+func (m *TestPanelModel) GetAddPanels() []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Summary"),
 	}
 }
 
-func (m *TestPanelModel) GetEditPanels() []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Body"),
+func (m *TestPanelModel) GetEditPanels() []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Body"),
 	}
 }
 
@@ -437,10 +437,10 @@ func TestAdminCreateViewFieldsExcludeLabelsWidgetsPanelsAndDefaults(t *testing.T
 			newTestFormCRUDConfig[*TestItem](
 				ModelOptions[*TestItem]{Model: &TestItem{}, NameOverride: "item_panels"},
 				AdminCreateView[*TestItem]{
-					Panels: []admin.Panel{
-						admin.RowPanel(
-							admin.FieldPanel("Name"),
-							admin.FieldPanel("Category"),
+					Panels: []panels.Panel{
+						panels.RowPanel(
+							panels.FieldPanel("Name"),
+							panels.FieldPanel("Category"),
 						),
 					},
 				},
@@ -566,7 +566,7 @@ func TestAdminCreateViewValidationFormDefinerGetFormFormInitSaveInstanceAndCallb
 						changeCtxCalled = true
 						return context, nil
 					},
-					OnSuccess: func(w http.ResponseWriter, r *http.Request, instance *TestItem, form *admin.AdminForm[modelforms.ModelForm[*TestItem], *TestItem]) bool {
+					OnSuccess: func(w http.ResponseWriter, r *http.Request, instance *TestItem, form *panels.PanelForm[modelforms.ModelForm[*TestItem], *TestItem]) bool {
 						if !onSuccessHandled {
 							return false
 						}
@@ -1119,7 +1119,7 @@ func TestAdminEditViewGetEditPanelsValidationAndModelFormView(t *testing.T) {
 							"Name": trans.S("Create Item Label"),
 						},
 					},
-					Panels: []admin.Panel{admin.FieldPanel("Name")},
+					Panels: []panels.Panel{panels.FieldPanel("Name")},
 				},
 				AdminEditView[*TestItem]{
 					FieldsView: FieldsView{
@@ -1127,7 +1127,7 @@ func TestAdminEditViewGetEditPanelsValidationAndModelFormView(t *testing.T) {
 							"Name": trans.S("Edit Item Label"),
 						},
 					},
-					Panels: []admin.Panel{admin.FieldPanel("Name"), admin.FieldPanel("Category")},
+					Panels: []panels.Panel{panels.FieldPanel("Name"), panels.FieldPanel("Category")},
 				},
 			),
 		),
@@ -1279,7 +1279,7 @@ func TestAdminCreateEditTemplateOverrideNewInstanceAndEditOptions(t *testing.T) 
 						editSaveCalled++
 						return instance.Save()
 					},
-					OnSuccess: func(w http.ResponseWriter, r *http.Request, instance *TestItem, form *admin.AdminForm[modelforms.ModelForm[*TestItem], *TestItem]) bool {
+					OnSuccess: func(w http.ResponseWriter, r *http.Request, instance *TestItem, form *panels.PanelForm[modelforms.ModelForm[*TestItem], *TestItem]) bool {
 						editOnSuccessCalled = true
 						w.WriteHeader(http.StatusAccepted)
 						_, _ = fmt.Fprintf(w, "edited:%s", instance.Name)

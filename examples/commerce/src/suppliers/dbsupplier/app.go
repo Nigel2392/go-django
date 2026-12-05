@@ -6,7 +6,7 @@ import (
 	"html/template"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/settings"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
@@ -153,55 +153,55 @@ func (s *DBSupplierAppConfig) ProductType(ctx context.Context) products.ProductM
 	return &Product{}
 }
 
-func (s *DBSupplierAppConfig) ProductAddPanel(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
-		admin.TabbedPanel(
-			admin.PanelTab(
+func (s *DBSupplierAppConfig) ProductAddPanel(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
+		panels.TabbedPanel(
+			panels.PanelTab(
 				trans.S("Content"),
-				admin.TitlePanel(admin.FieldPanel("Title")).
+				panels.TitlePanel(panels.FieldPanel("Title")).
 					WithOutputFields("Slug"),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Image"),
-				admin.FieldPanel("Editor").Class("fullsize"),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Image"),
+				panels.FieldPanel("Editor").Class("fullsize"),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Metadata"),
-				admin.FieldPanel("Ranking"),
-				admin.FieldPanel("Category"),
-				admin.RowPanel(
-					admin.FieldPanel("Price"),
-					admin.FieldPanel("TaxRate"),
-					admin.FieldPanel("DiscountPrice"),
+				panels.FieldPanel("Ranking"),
+				panels.FieldPanel("Category"),
+				panels.RowPanel(
+					panels.FieldPanel("Price"),
+					panels.FieldPanel("TaxRate"),
+					panels.FieldPanel("DiscountPrice"),
 				),
-				admin.FieldPanel("Supplier"),
-				admin.FieldPanel("SupplierID"),
+				panels.FieldPanel("Supplier"),
+				panels.FieldPanel("SupplierID"),
 			),
 		),
 	}
 }
 
-func (s *DBSupplierAppConfig) ProductEditPanel(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
-		admin.TabbedPanel(
-			admin.PanelTab(
+func (s *DBSupplierAppConfig) ProductEditPanel(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
+		panels.TabbedPanel(
+			panels.PanelTab(
 				trans.S("Content"),
-				admin.TitlePanel(admin.FieldPanel("Title")).
+				panels.TitlePanel(panels.FieldPanel("Title")).
 					WithOutputFields("Slug"),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Image"),
-				admin.FieldPanel("Editor").Class("fullsize"),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Image"),
+				panels.FieldPanel("Editor").Class("fullsize"),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Metadata"),
-				admin.FieldPanel("Ranking"),
-				admin.FieldPanel("Category"),
-				admin.RowPanel(
-					admin.FieldPanel("Price"),
-					admin.FieldPanel("TaxRate"),
-					admin.FieldPanel("DiscountPrice"),
+				panels.FieldPanel("Ranking"),
+				panels.FieldPanel("Category"),
+				panels.RowPanel(
+					panels.FieldPanel("Price"),
+					panels.FieldPanel("TaxRate"),
+					panels.FieldPanel("DiscountPrice"),
 				),
-				admin.FieldPanel("Supplier"),
-				admin.FieldPanel("SupplierID"),
+				panels.FieldPanel("Supplier"),
+				panels.FieldPanel("SupplierID"),
 			),
 		),
 	}

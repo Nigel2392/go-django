@@ -189,11 +189,11 @@ const (
 func NewAdminForm[MODEL attrs.Definer](
 	r *http.Request,
 	instance MODEL,
-	getPanels func(MODEL) []admin.Panel,
+	getPanels func(MODEL) []panels.Panel,
 ) *admin.AdminForm[*modelforms.BaseModelForm[MODEL], MODEL]
 ```
 
-Builds a `modelforms.BaseModelForm[MODEL]` for `instance` using `r.Context()` and wraps it in `admin.NewAdminForm(r, form, getPanels(instance)...)`.
+Builds a `modelforms.BaseModelForm[MODEL]` for `instance` using `r.Context()` and wraps it in `panels.NewAdminForm(r, form, getPanels(instance)...)`.
 
 ---
 
@@ -271,7 +271,7 @@ Embeds `specific.Specific[*Product]`. `BeforeSave` generates a `drivers.ULID` if
 | `Coupons` | `*queries.RelM2M[attrs.Definer, attrs.Definer]` | — | Reverse M2M to coupons. |
 
 - `ActualPrice() decimal.Decimal`: Computes `(Price + AdditionalFee) * (1 + TaxRate/100)`.
-- `AddPanels(ctx)` / `EditPanels(ctx)`: Return admin panel layouts.
+- `AddPanels(ctx)` / `EditPanels(ctx)`: Return panels.panel layouts.
 
 ---
 

@@ -1,6 +1,6 @@
 # Shop Admin
 
-`contrib/shop` registers a `"shop"` admin application (`Commerce`) in [`contrib/shop/app.go`](../app.go) using model definitions from [`contrib/shop/adminsite`](../adminsite), providing model CRUD, custom supplier-aware product views, order inspection views with payment history and coupon redemption panels, a coupon code generator endpoint, and reusable generic list/filter helpers.
+`contrib/shop` registers a `"shop"` panels.application (`Commerce`) in [`contrib/shop/app.go`](../app.go) using model definitions from [`contrib/shop/adminsite`](../adminsite), providing model CRUD, custom supplier-aware product views, order inspection views with payment history and coupon redemption panels, a coupon code generator endpoint, and reusable generic list/filter helpers.
 
 ---
 
@@ -20,7 +20,7 @@ In `NewAppConfig()` / `SHOP.Init` ([`contrib/shop/app.go`](../app.go)):
 - **Product Chooser (`chooser.Register`)**: Registers `*products.Product` as `"Product Chooser"` with list fields `["Title", "Supplier", "Price", "TaxRate", "DiscountPrice"]`, ordered by `"Title", "-Price"`, and `icontains` search on `Title`.
 - **Custom Admin Routes (`admin.RegisterRouteHook`)**: Mounts `commerce/products/add/<<supplier>>` (named `admin:commerce:new_with_supplier`) handled by `ShopHandler{Handle: adminviews.ViewAddProduct}`.
 - **Extension Routing (`app.Routing`)**: Mounts `POST /shop/coupon/generate` (named `admin:ext:shop:generate_coupon`) handled by `adminviews.GenerateCouponCode`.
-- **Home Page Display Panel (`admin.RegisterHomePageDisplayPanelHook`)**: Registers a display panel counting `&products.Product{}`.
+- **Home Page Display Panel (`panels.RegisterHomePageDisplayPanelHook`)**: Registers a display panel counting `&products.Product{}`.
 - **CLI Sync Commands (`SHOP.Cmd`)**: Registers `sync-psp` ([`contrib/shop/command_sync_psp.go`](../command_sync_psp.go)) and `sync-suppliers` ([`contrib/shop/command_sync_suppliers.go`](../command_sync_suppliers.go)). Payment provider accounts (`payments.ProviderAccount`) are configured in Go code via `payments.RegisterProvider` and synced with `sync-psp`, rather than managed through an admin form.
 
 ---
@@ -31,11 +31,11 @@ The active model registrations live in [`contrib/shop/adminsite`](../adminsite) 
 
 | Option Var | Name | Model | `MenuOrder` | `MenuLabel` | Restrictions | List / Form Configuration |
 | --- | --- | --- | --- | --- | --- | --- |
-| `CategoryAdmin` ([`admin_category.go`](../adminsite/admin_category.go)) | *(default)* | `&categories.Category{}` | `100` | `Category` | — | List: `Name`, `ParentCategory`; `icontains` search on `Name`. Add/Edit: `Name`, `Slug`, `ParentCategory`, and collapsible `ModelFormPanel` for `Children` (`MinNum: 1`, fields `Name`, `Slug`). |
+| `Categorypanels. ([`admin_category.go`](../adminsite/admin_category.go)) | *(default)* | `&categories.Category{}` | `100` | `Category` | — | List: `Name`, `ParentCategory`; `icontains` search on `Name`. Add/Edit: `Name`, `Slug`, `ParentCategory`, and collapsible `ModelFormPanel` for `Children` (`MinNum: 1`, fields `Name`, `Slug`). |
 | `ProductAdmin` ([`admin_product.go`](../adminsite/admin_product.go)) | `products` | `&products.Product{}` | `200` | `Products` | — | List: `adminviews.ViewProductList`. Add: `adminsite.ShopHandler{Handle: adminviews.ViewAddNewProductSupplier}`. Edit: `adminsite.ShopInstanceHandler[*products.Product]{Handle: adminviews.ViewEditProduct}`. |
 | `OrdersAdmin` ([`admin_orders.go`](../adminsite/admin_orders.go)) | `orders` | `&orders.Order{}` | `300` | `Orders` | — | List: `adminviews.ViewOrderList`. Add: `adminsite.ShopHandler{Handle: adminviews.ViewAddOrder}`. Edit: `adminsite.ShopHandler{Handle: adminviews.ViewEditOrder}`. |
 | `CustomersAdmin` ([`admin_customers.go`](../adminsite/admin_customers.go)) | `customers` | `&customers.Customer{}` | `500` | `Customers` | — | List: `Email`, `FirstName`, `LastName`, `FirstSeen`; ordered by `-FirstSeen`; `icontains` search on `Email`, `FirstName`, `LastName`. Add/Edit: `Email` + row(`FirstName`, `LastName`). |
-| `CouponsAdmin` ([`admin_coupons.go`](../adminsite/admin_coupons.go)) | `coupons` | `&coupons.Coupon{}` | `900` | `Coupons` | `DisallowDelete` | Custom labels (`ShortDescription` -> `Description`, `UsageCount` -> `Uses`, `UsageLimit` -> `Limit`, `ValidFrom` -> `Valid From`, `ValidUntil` -> `Valid Until`, `CreatedAt` -> `Created`). List: `ID`, `Code`, `Title`, `ShortDescription`, `UsageCount`, `UsageLimit`, `ValidFrom`, `ValidUntil`, `CreatedAt`; `icontains` search on `Code`, `Title`, `ShortDescription`, `CreatedBy.Email`. Add/Edit: 3 tabs (`Coupon`, `Constraints`, `Products` via collapsible `CouponProductThrough` `ModelFormPanel` with `MinNum: 1`); Edit tab also shows `CreatedBy`, `UsageCount`, `CreatedAt`, `UpdatedAt`. |
+| `Couponspanels. ([`admin_coupons.go`](../adminsite/admin_coupons.go)) | `coupons` | `&coupons.Coupon{}` | `900` | `Coupons` | `DisallowDelete` | Custom labels (`ShortDescription` -> `Description`, `UsageCount` -> `Uses`, `UsageLimit` -> `Limit`, `ValidFrom` -> `Valid From`, `ValidUntil` -> `Valid Until`, `CreatedAt` -> `Created`). List: `ID`, `Code`, `Title`, `ShortDescription`, `UsageCount`, `UsageLimit`, `ValidFrom`, `ValidUntil`, `CreatedAt`; `icontains` search on `Code`, `Title`, `ShortDescription`, `CreatedBy.Email`. Add/Edit: 3 tabs (`Coupon`, `Constraints`, `Products` via collapsible `CouponProductThrough` `ModelFormPanel` with `MinNum: 1`); Edit tab also shows `CreatedBy`, `UsageCount`, `CreatedAt`, `UpdatedAt`. |
 
 > **Note:** Registrations for `payments`, `carts`, `redemptions`, and `order_states` are currently commented out in [`contrib/shop/app.go`](../app.go) (though `SHOP.ADMIN_MENU` retains links for them).
 
@@ -45,7 +45,7 @@ The active model registrations live in [`contrib/shop/adminsite`](../adminsite) 
 
 ### `home.go`
 
-[`contrib/shop/views/adminviews/home.go`](../views/adminviews/home.go) defines `Home(w http.ResponseWriter, r *http.Request)` as an empty placeholder. The shop admin index is served by the core `admin` app (`EnableIndexView: true`), supplemented by `RegisterHomePageDisplayPanelHook`.
+[`contrib/shop/views/panels.iews/home.go`](../views/adminviews/home.go) defines `Home(w http.ResponseWriter, r *http.Request)` as an empty placeholder. The shop admin index is served by the core `admin` app (`EnableIndexView: true`), supplemented by `RegisterHomePageDisplayPanelHook`.
 
 ### Product Views (`view_product.go`)
 
@@ -85,8 +85,8 @@ Defined in [`contrib/shop/views/adminviews/view_coupon_generate.go`](../views/ad
 In [`contrib/shop/orders/models_order.go`](../orders/models_order.go), `Order.EditPanels(ctx)` builds a `TabbedPanel` with four tabs:
 1. **Product Details**: `ID`, `State`, `Processed`, `Completed`
 2. **Order Items**: Collapsible `ModelFormPanel` for `OrderItems` (`ID`, `Amount`)
-3. **Payment Details**: One `*admin.AlertPanel` per associated `payments.Payment` (or an `ALERT_ERROR` panel if none exist)
-4. **Redeemed Coupons**: One `*admin.AlertPanel` per `coupons.Redemption` from `m.couponPanels(ctx)` (or an `ALERT_INFO` panel if none exist)
+3. **Payment Details**: One `*panels.AlertPanel` per associated `payments.Payment` (or an `ALERT_ERROR` panel if none exist)
+4. **Redeemed Coupons**: One `*panels.AlertPanel` per `coupons.Redemption` from `m.couponPanels(ctx)` (or an `ALERT_INFO` panel if none exist)
 
 ### `paymentHistoryHTML` (`orders/payment_history.go`)
 
@@ -115,7 +115,7 @@ In [`contrib/shop/orders/models_order.go`](../orders/models_order.go), `Order.Ed
 - Enforces `permissions.HasObjectPermission(r, l.Model, l.Permissions...)` (redirects via `admin.ReLogin` on failure).
 - Wraps columns from `GetColumns(r)` with `columns.NewSortableColumnBuilder(l.Model)` and sorts the queryset by `r.URL.Query()["sort"]`.
 - Optionally inserts `columns.ListActionsColumn[T]` from `GetListActions(r)` (after column `0`) and wraps column `0` with `list.TitleFieldColumn` using `GetEditLink(r, row)`.
-- Applies `filters.NewFilters[T](ctx, "filters")` when `Filters` is non-empty; if `UsePanelFilters` is `true`, appends `admin.SidePanelFilters` to `PageOptions.SidePanels`.
+- Applies `filters.NewFilters[T](ctx, "filters")` when `Filters` is non-empty; if `UsePanelFilters` is `true`, appends `panels.SidePanelFilters` to `PageOptions.SidePanels`.
 - Delegates rendering to `list.View[T]` using `BaseTemplateKey: "shop"` and `TemplateName: "shop/admin/models/list.tmpl"`, with `DefaultAmount: 25` and `MaxAmount: 100` (`AMOUNT_OPTIONS`).
 
 ### `generic/filters.go`

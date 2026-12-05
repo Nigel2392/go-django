@@ -5,7 +5,7 @@ import (
 	"html/template"
 	"iter"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/elliotchance/orderedmap/v2"
@@ -23,8 +23,8 @@ type SupplierBackend interface {
 	Description(ctx context.Context) string
 
 	ProductType(ctx context.Context) products.ProductModel
-	ProductAddPanel(ctx context.Context) []admin.Panel
-	ProductEditPanel(ctx context.Context) []admin.Panel
+	ProductAddPanel(ctx context.Context) []panels.Panel
+	ProductEditPanel(ctx context.Context) []panels.Panel
 
 	OrderBlock(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 

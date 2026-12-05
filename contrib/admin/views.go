@@ -9,6 +9,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -764,12 +765,12 @@ func GetAdminForm[T attrs.Definer](instance T, opts FormViewOptions, app *AppDef
 	return form
 }
 
-func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, app *AppDefinition, model *ModelDefinition, r *http.Request, page *PageOptions) *views.FormView[*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]] {
+func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, app *AppDefinition, model *ModelDefinition, r *http.Request, page *PageOptions) *views.FormView[*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]] {
 
 	var definer = attrs.Define(r.Context(), instance)
 	var primary = definer.Primary()
 
-	return &views.FormView[*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
+	return &views.FormView[*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: BASE_KEY,
 		TemplateName:    fmt.Sprintf("admin/views/models/%s.tmpl", tpl),
@@ -791,7 +792,7 @@ func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, a
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer] {
 			var form modelforms.ModelForm[attrs.Definer]
 			if opts.GetForm != nil {
 				form = opts.GetForm(req, instance, opts.ViewOptions.Fields)
@@ -810,7 +811,7 @@ func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, a
 				form.AddWidget(name, widget)
 			}
 
-			var adminForm = &AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]{
+			var adminForm = &panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]{
 				Form:    form,
 				Panels:  opts.Panels,
 				Request: req,
@@ -841,7 +842,7 @@ func newInstanceView(tpl string, instance attrs.Definer, opts FormViewOptions, a
 
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer]) {
 			var instance = form.Instance()
 
 			var hooks = goldcrest.Get[AdminModelHookFunc](

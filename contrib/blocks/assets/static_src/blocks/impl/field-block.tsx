@@ -1,7 +1,7 @@
 import { BoundBlock, Block, BlockMeta } from '../base';
 import { BoundWidget, Widget } from '../../widgets/widget';
 import { jsx } from '../../../../../admin/static_src/jsx';
-import { PanelComponent } from '../../../../../admin/static_src/utils/panels';
+import { PanelComponent } from '../../../../../panels.static_src/utils/panels';
 import { copyAttrs, slugify } from '../utils';
 
 class BoundFieldBlock extends BoundBlock<FieldBlock> {

@@ -343,7 +343,6 @@ func NewAppConfig() django.AppConfig {
 
 		// Register all custom app URLs to the extension route
 		for front := AdminSite.Apps.Front(); front != nil; front = front.Next() {
-			front.Value.BuildRouting(AdminSite.Route, AdminSite)
 
 			ext := AdminSite.Route.Get("/ext", nil, "extra")
 			route := ext.Get(fmt.Sprintf("/%s", front.Value.Name), nil, front.Value.Name)

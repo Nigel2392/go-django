@@ -5,7 +5,7 @@ Every Django application that exposes models, custom admin views, or dashboard e
 For global site setup and model-level configuration, see:
 
 - [Admin Application (`admin`)](./app.md)
-- [Admin Models, Forms, Panels, and Columns](./models.md)
+- [panels.Models, Forms, Panels, and Columns](./models.md)
 
 ---
 

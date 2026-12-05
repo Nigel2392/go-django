@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	_ "github.com/Nigel2392/go-django/contrib/editor/features"
@@ -135,34 +135,34 @@ func (m *Product) ActualPrice() decimal.Decimal {
 		Div(decimal.NewFromInt(100)))
 }
 
-func (m *Product) AddPanels(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
-		admin.TitlePanel(admin.FieldPanel("Title")).
+func (m *Product) AddPanels(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
+		panels.TitlePanel(panels.FieldPanel("Title")).
 			WithOutputFields("Slug"),
-		admin.FieldPanel("Slug"),
-		admin.FieldPanel("Supplier"),
-		admin.FieldPanel("Price"),
-		admin.FieldPanel("TaxRate"),
-		admin.FieldPanel("DiscountPrice"),
-		admin.FieldPanel("Ranking"),
-		admin.FieldPanel("Editor").Class("fullsize"),
+		panels.FieldPanel("Slug"),
+		panels.FieldPanel("Supplier"),
+		panels.FieldPanel("Price"),
+		panels.FieldPanel("TaxRate"),
+		panels.FieldPanel("DiscountPrice"),
+		panels.FieldPanel("Ranking"),
+		panels.FieldPanel("Editor").Class("fullsize"),
 	}
 }
 
-func (m *Product) EditPanels(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
-		admin.TitlePanel(admin.FieldPanel("Title")).
+func (m *Product) EditPanels(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
+		panels.TitlePanel(panels.FieldPanel("Title")).
 			WithOutputFields("Slug"),
-		admin.RowPanel(
-			admin.FieldPanel("Slug"),
-			admin.FieldPanel("ID"),
+		panels.RowPanel(
+			panels.FieldPanel("Slug"),
+			panels.FieldPanel("ID"),
 		),
-		admin.FieldPanel("Supplier"),
-		admin.FieldPanel("Price"),
-		admin.FieldPanel("TaxRate"),
-		admin.FieldPanel("DiscountPrice"),
-		admin.FieldPanel("Ranking"),
-		admin.FieldPanel("Editor").Class("fullsize"),
+		panels.FieldPanel("Supplier"),
+		panels.FieldPanel("Price"),
+		panels.FieldPanel("TaxRate"),
+		panels.FieldPanel("DiscountPrice"),
+		panels.FieldPanel("Ranking"),
+		panels.FieldPanel("Editor").Class("fullsize"),
 	}
 }
 

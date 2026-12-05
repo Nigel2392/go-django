@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/forms"
@@ -111,7 +112,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var form = forms.NewAdminForm(r, &orders.Order{}, func(p *orders.Order) []admin.Panel {
+	var form = forms.NewAdminForm(r, &orders.Order{}, func(p *orders.Order) []panels.Panel {
 		return p.AddPanels(r.Context())
 	})
 
@@ -129,7 +130,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 		)
 
 		for i, form := range flist {
-			if c, ok := form.(admin.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
+			if c, ok := form.(panels.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
 				flist[i] = c.Form()
 			}
 		}
@@ -180,7 +181,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	var view = &views.FormView[*admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]]{
+	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/orders/admin/add.tmpl",
@@ -200,7 +201,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order] {
 			return form
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
@@ -210,7 +211,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 			}
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]) {
 			var instance = form.Instance()
 			except.Assert(
 				instance != nil,
@@ -263,7 +264,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
-	var form = forms.NewAdminForm(r, orderRow.Object, func(p *orders.Order) []admin.Panel {
+	var form = forms.NewAdminForm(r, orderRow.Object, func(p *orders.Order) []panels.Panel {
 		return editPanels
 	})
 
@@ -281,7 +282,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		)
 
 		for i, form := range flist {
-			if c, ok := form.(admin.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
+			if c, ok := form.(panels.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
 				flist[i] = c.Form()
 			}
 		}
@@ -336,7 +337,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	var view = &views.FormView[*admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]]{
+	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/orders/admin/edit.tmpl",
@@ -356,7 +357,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order] {
 			return form
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
@@ -366,7 +367,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 			}
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[*modelforms.BaseModelForm[*orders.Order], *orders.Order]) {
 			var instance = form.Instance()
 			except.Assert(
 				instance != nil,

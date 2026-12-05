@@ -102,7 +102,7 @@ flowchart TD
 | `contrib/shop/carts` | `Cart` (with optional `Customer`), `CartItem`, `CustomerDetails`, `SetCustomer`, `CartQuery` (`Calc`, `CalcOne`, `CalcOneWithProducts`, `CartForRequest`), `CartRow`, `CartItemRow`, and cart signals. |
 | `contrib/shop/coupons` | `Coupon`, `CouponCode`, `CouponProductThrough`, `Redemption`, and coupon signals. |
 | `contrib/shop/coupons/generators` | Configurable coupon code generation (`CodePart`, `GenerateCouponCode`, `CouponGeneratorWidget`). |
-| `contrib/shop/orders` | `Order`, `OrderItem`, `OrderItemPricing`, `ProductData` snapshot, `OrderState`, `InternalOrderState` (`OrderState*`), `OrderQuery`, `CreateOrder`/`CreateOrderFromCart`, `CheckoutCart`, `ReconcileCouponRedemptions`, supplier registry/backends/workflow (`supplier_workflow.go`), admin panels, and order signals. |
+| `contrib/shop/orders` | `Order`, `OrderItem`, `OrderItemPricing`, `ProductData` snapshot, `OrderState`, `InternalOrderState` (`OrderState*`), `OrderQuery`, `CreateOrder`/`CreateOrderFromCart`, `CheckoutCart`, `ReconcileCouponRedemptions`, supplier registry/backends/workflow (`supplier_workflow.go`), panels.panels, and order signals. |
 | `contrib/shop/payments` | `ProviderBackend`, `PSP`, `BoundProviderBackend`, `ProviderQuery`, `ProviderAccount`, `Payment`, `PaymentEvent`, `Provider`/`Refunder`/`Canceller` interfaces, service lifecycle (`OpenCheckout`, `RecordPayment`, `CreateFreePayment`, `Refresh`, `ServeWebhook`, `Refund`, `Cancel`), and payment signals. |
 | `contrib/shop/shared/api` | Request/response helpers (`Response`, `DataResponse[T]`, `ErrorResponse`, `APIRequest`, `BaseAPIRequest`, `RequestRegistry`, `Decode`, `Respond`, `RespondError`). |
 | `contrib/shop/shared/price` | Decimal pricing and currency helpers (`Money`, `Quote`, `QuoteFee`, `AmountValue`, `Price`, `Totals`, `PriceCalculation`). |
@@ -263,4 +263,4 @@ flowchart TD
 - [Payments & Checkout](./docs/payments-and-checkout.md) — `orders.CheckoutCart`, free checkouts, code-first `ProviderBackend` / `PSP` registry, `sync-psp`, webhooks, `payments` service operations, and `Provider` capability interfaces.
 - [Signals & Order Flow](./docs/signals-and-order-flow.md) — `shared/signals`, all domain signals across `products`/`carts`/`coupons`/`orders`/`payments`, `CreateOrder`, built-in `orders.Signals.Completed` supplier workflow, state transitions, and audit logging.
 - [Suppliers](./docs/suppliers.md) — `SupplierBackend`, `CatalogableSupplierBackend`, `BoundSupplierBackend`, supplier registry, `sync-suppliers` / `SuppliersQuery().Sync()`, fulfillment workflow, and product/order integration.
-- [Admin Integration](./docs/admin.md) — `contrib/shop/adminsite` model registrations, custom admin views, order coupon/payment panels, and generic list/filter utilities.
+- [panels.Integration](./docs/admin.md) — `contrib/shop/adminsite` model registrations, custom admin views, order coupon/payment panels, and generic list/filter utilities.

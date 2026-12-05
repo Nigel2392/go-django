@@ -12,7 +12,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin2"
 	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -300,7 +299,7 @@ func seedModel[T attrs.Definer](t *testing.T, m T) T {
 type mockFormView[T attrs.Definer] struct {
 	views.BaseView
 	labelPrefix string
-	panels      []admin.Panel
+	panels      []panels.Panel
 	calls       *[]string
 	mode        string
 }
@@ -338,7 +337,7 @@ func (v *mockFormView[T]) ModelForm(r *http.Request, instance T, fieldNames ...s
 	return mf
 }
 
-func (v *mockFormView[T]) GetPanels(instance T) []admin.Panel {
+func (v *mockFormView[T]) GetPanels(instance T) []panels.Panel {
 	return v.panels
 }
 
@@ -537,17 +536,9 @@ func inlineMgmtValues(prefix string, total, initial, minNum, maxNum int) url.Val
 func TestReExportedPanelsWorkWithAdminForm(t *testing.T) {
 	newPanelTestEnv(t, "testadmin", "/testadmin")
 
-	if panels.ALERT_INFO != admin.ALERT_INFO ||
-		panels.ALERT_SUCCESS != admin.ALERT_SUCCESS ||
-		panels.ALERT_WARNING != admin.ALERT_WARNING ||
-		panels.ALERT_ERROR != admin.ALERT_ERROR ||
-		panels.PANEL_ID_PREFIX != admin.PANEL_ID_PREFIX {
-		t.Fatalf("re-exported constants do not match admin1 constants")
-	}
-
-	// Verify re-exported panels are 100% type-identical with []admin.Panel
+	// Verify re-exported panels are 100% type-identical with []panels.Panel
 	// and can be passed directly into admin.NewAdminForm.
-	var pList []admin.Panel = []panels.Panel{
+	var pList []panels.Panel = []panels.Panel{
 		panels.TitlePanel(panels.FieldPanel("Title")).WithOutputFields("Slug"),
 		panels.LabeledRowPanel("Meta", "Help text",
 			panels.FieldPanel("Slug"),
@@ -577,7 +568,7 @@ func TestReExportedPanelsWorkWithAdminForm(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/testadmin/add", nil)
 	parent := &PanelTestParent{Title: "Hello", Slug: "hello", Notes: "secret"}
 	baseForm := modelforms.NewBaseModelForm(req.Context(), parent)
-	af := admin.NewAdminForm(req, baseForm, pList...)
+	af := panels.NewPanelForm(req, baseForm, pList...)
 	af.Load()
 
 	// HiddenFieldPanel should have hidden Notes via FormSetupPanel.
@@ -621,7 +612,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 	childCreateView := &mockFormView[*PanelTestChild]{
 		BaseView:    views.BaseView{AllowedMethods: []string{http.MethodGet, http.MethodPost}},
 		labelPrefix: "CREATE",
-		panels: []admin.Panel{
+		panels: []panels.Panel{
 			panels.FieldPanel("Label"),
 			panels.FieldPanel("Quantity"),
 		},
@@ -631,7 +622,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 	childEditView := &mockFormView[*PanelTestChild]{
 		BaseView:    views.BaseView{AllowedMethods: []string{http.MethodGet, http.MethodPost}},
 		labelPrefix: "EDIT",
-		panels: []admin.Panel{
+		panels: []panels.Panel{
 			panels.FieldPanel("Label"),
 			panels.FieldPanel("Quantity"),
 		},
@@ -658,14 +649,14 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 		seedModel(t, &PanelTestChild{Parent: parent, Label: "Existing Item", Quantity: 3})
 
 		// Panels left nil intentionally -> should resolve default panels from child's ModelFormView.GetPanels!
-		mp := panels.ModelPanel("Children", &PanelTestChild{}, func(p *panels.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]) {
+		mp := admin2.ModelPanel("Children", &PanelTestChild{}, func(p *admin2.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]) {
 			p.Admin = env.Admin
 			p.MinNum = 2
 			p.MaxNum = 5
 		})
 
 		req := httptest.NewRequest(http.MethodGet, "/custom-admin/panelstestapp/paneltestparent/1/edit", nil)
-		af := admin.NewAdminForm(req, modelforms.NewBaseModelForm(req.Context(), parent),
+		af := panels.NewPanelForm(req, modelforms.NewBaseModelForm(req.Context(), parent),
 			panels.FieldPanel("Title"),
 			mp,
 		)
@@ -704,7 +695,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 				if admin2.AdminFromContext(r.Context()) == nil {
 					t.Errorf("expected AdminFromContext to be populated by admin2 route")
 				}
-				mp := &panels.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
+				mp := &admin2.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
 					TargetType: &PanelTestChild{},
 					FieldName:  "Children",
 					MinNum:     2,
@@ -713,7 +704,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 						panels.FieldPanel("Label"),
 					},
 				}
-				af := admin.NewAdminForm(r, modelforms.NewBaseModelForm(r.Context(), parent),
+				af := panels.NewPanelForm(r, modelforms.NewBaseModelForm(r.Context(), parent),
 					panels.FieldPanel("Title"),
 					mp,
 				)
@@ -760,7 +751,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/fb-admin/add", nil)
 
 		// 1. FormDefiner fallback when target is not registered in admin2.
-		fdPanel := &panels.ModelFormPanel[*PanelTestFormDefinerChild, modelforms.ModelForm[*PanelTestFormDefinerChild]]{
+		fdPanel := &admin2.ModelFormPanel[*PanelTestFormDefinerChild, modelforms.ModelForm[*PanelTestFormDefinerChild]]{
 			Admin:      envFB.Admin,
 			TargetType: &PanelTestFormDefinerChild{},
 			FieldName:  "FDChildren",
@@ -768,7 +759,7 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 			MaxNum:     3,
 			Panels:     []panels.Panel{panels.FieldPanel("Title")},
 		}
-		afFD := admin.NewAdminForm(req, modelforms.NewBaseModelForm(req.Context(), p),
+		afFD := panels.NewPanelForm(req, modelforms.NewBaseModelForm(req.Context(), p),
 			panels.FieldPanel("Title"),
 			fdPanel,
 		)
@@ -780,14 +771,14 @@ func TestModelFormPanelResolvesAdmin2CreateAndEditViews(t *testing.T) {
 
 		// 2. Unregistered model with no FormDefiner and no Panels -> falls back to BaseModelForm
 		// and renders fields cleanly even without contenttypes registration.
-		unregPanel := &panels.ModelFormPanel[*PanelTestUnregChild, modelforms.ModelForm[*PanelTestUnregChild]]{
+		unregPanel := &admin2.ModelFormPanel[*PanelTestUnregChild, modelforms.ModelForm[*PanelTestUnregChild]]{
 			Admin:      envFB.Admin,
 			TargetType: &PanelTestUnregChild{},
 			FieldName:  "UnregChildren",
 			MinNum:     1,
 			MaxNum:     3,
 		}
-		afUnreg := admin.NewAdminForm(req, modelforms.NewBaseModelForm(req.Context(), p),
+		afUnreg := panels.NewPanelForm(req, modelforms.NewBaseModelForm(req.Context(), p),
 			panels.FieldPanel("Title"),
 			unregPanel,
 		)
@@ -836,7 +827,7 @@ func TestModelFormPanelOneToManyAndManyToOneCRUD(t *testing.T) {
 		return []panels.Panel{
 			panels.FieldPanel("Title"),
 			panels.FieldPanel("Slug"),
-			&panels.ModelFormPanel[*PanelTestCategory, modelforms.ModelForm[*PanelTestCategory]]{
+			&admin2.ModelFormPanel[*PanelTestCategory, modelforms.ModelForm[*PanelTestCategory]]{
 				Admin:      env.Admin,
 				TargetType: &PanelTestCategory{},
 				FieldName:  "Category",
@@ -846,7 +837,7 @@ func TestModelFormPanelOneToManyAndManyToOneCRUD(t *testing.T) {
 					panels.FieldPanel("Name"),
 				},
 			},
-			&panels.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
+			&admin2.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
 				Admin:      env.Admin,
 				TargetType: &PanelTestChild{},
 				FieldName:  "Children",
@@ -890,7 +881,7 @@ func TestModelFormPanelOneToManyAndManyToOneCRUD(t *testing.T) {
 	}
 
 	parent := &PanelTestParent{}
-	af := admin.NewAdminForm(req, modelforms.NewBaseModelForm(req.Context(), parent), parentPanels()...)
+	af := panels.NewPanelForm(req, modelforms.NewBaseModelForm(req.Context(), parent), parentPanels()...)
 	af.Load()
 	af.WithData(req.PostForm, nil, req)
 
@@ -959,7 +950,7 @@ func TestModelFormPanelOneToManyAndManyToOneCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload parent: %v", err)
 	}
-	editAF := admin.NewAdminForm(editReq, modelforms.NewBaseModelForm(editReq.Context(), reloadedRow.Object), parentPanels()...)
+	editAF := panels.NewPanelForm(editReq, modelforms.NewBaseModelForm(editReq.Context(), reloadedRow.Object), parentPanels()...)
 	editAF.Load()
 	editAF.WithData(editReq.PostForm, nil, editReq)
 
@@ -1015,7 +1006,7 @@ func TestEndToEndAdminCreateAndEditViewsWithPanels(t *testing.T) {
 								"Label": trans.S("New Child Label"),
 							},
 						},
-						Panels: []admin.Panel{
+						Panels: []panels.Panel{
 							panels.FieldPanel("Label"),
 							panels.FieldPanel("Quantity"),
 						},
@@ -1032,7 +1023,7 @@ func TestEndToEndAdminCreateAndEditViewsWithPanels(t *testing.T) {
 								"Label": trans.S("Existing Child Label"),
 							},
 						},
-						Panels: []admin.Panel{
+						Panels: []panels.Panel{
 							panels.FieldPanel("Label"),
 							panels.FieldPanel("Quantity"),
 						},
@@ -1056,7 +1047,7 @@ func TestEndToEndAdminCreateAndEditViewsWithPanels(t *testing.T) {
 				Label: "Inline Help",
 				HTML:  "Add child rows below",
 			},
-			&panels.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
+			&admin2.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
 				TargetType: &PanelTestChild{},
 				FieldName:  "Children",
 				MinNum:     minChildren,
@@ -1284,7 +1275,7 @@ func TestModelFormPanelNestedInTabbedPanelAndCustomSave(t *testing.T) {
 			),
 			panels.PanelTab("Items",
 				panels.PanelGroup(
-					&panels.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
+					&admin2.ModelFormPanel[*PanelTestChild, modelforms.ModelForm[*PanelTestChild]]{
 						Admin:      env.Admin,
 						TargetType: &PanelTestChild{},
 						FieldName:  "Children",
@@ -1324,7 +1315,7 @@ func TestModelFormPanelNestedInTabbedPanelAndCustomSave(t *testing.T) {
 	}
 
 	parent := &PanelTestParent{}
-	af := admin.NewAdminForm(req, modelforms.NewBaseModelForm(req.Context(), parent), tabPanels...)
+	af := panels.NewPanelForm(req, modelforms.NewBaseModelForm(req.Context(), parent), tabPanels...)
 	af.Load()
 	if af.FormSet() == nil {
 		t.Fatalf("expected non-nil FormSet() when panels.ModelFormPanel is nested inside TabbedPanel + PanelGroup")

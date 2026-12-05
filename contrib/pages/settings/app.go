@@ -8,6 +8,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -156,9 +157,9 @@ func NewAppConfig() django.AppConfig {
 					},
 				},
 				AddView: admin.FormViewOptions{
-					Panels: []admin.Panel{
-						admin.TitlePanel(admin.FieldPanel("Name")),
-						admin.RowPanel(
+					Panels: []panels.Panel{
+						panels.TitlePanel(admin.FieldPanel("Name")),
+						panels.RowPanel(
 							admin.FieldPanel("Domain"),
 							admin.FieldPanel("Port"),
 						),
@@ -167,9 +168,9 @@ func NewAppConfig() django.AppConfig {
 					},
 				},
 				EditView: admin.FormViewOptions{
-					Panels: []admin.Panel{
-						admin.TitlePanel(admin.FieldPanel("Name")),
-						admin.RowPanel(
+					Panels: []panels.Panel{
+						panels.TitlePanel(admin.FieldPanel("Name")),
+						panels.RowPanel(
 							admin.FieldPanel("Domain"),
 							admin.FieldPanel("Port"),
 						),

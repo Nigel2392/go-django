@@ -1,4 +1,4 @@
-package panels
+package admin2
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 
 	"github.com/gosimple/slug"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
@@ -19,11 +18,8 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/formsets"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 )
-
-templ labelTextComponent(text any) {
-	<label>@admin.TextComponent(text)</label>
-}
 
 func objectLabel(ctx context.Context, obj any) string {
 	if def := contenttypes.DefinitionForObject(obj); def != nil {
@@ -34,7 +30,7 @@ func objectLabel(ctx context.Context, obj any) string {
 
 type BoundModelFormPanel[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]] struct {
 	Panel       *ModelFormPanel[TARGET, FORM]
-	Panels      []Panel
+	Panels      []panels.Panel
 	SourceModel attrs.Definer
 	SourceField attrs.Field
 	FormSet     formsets.ListFormSet[modelforms.ModelForm[TARGET]]
@@ -75,16 +71,16 @@ func (p *BoundModelFormPanel[TARGET, FORM]) Render() template.HTML {
 }
 
 templ (p *BoundModelFormPanel[TARGET, FORM]) renderSingleFormPanel(form modelforms.ModelForm[TARGET], label any, panelId string) {
-	{{ panelId = BuildPanelID("modelform-instance", nil, panelId) }}
+	{{ panelId = panels.BuildPanelID("modelform-instance", nil, panelId) }}
 
 	{{ var boundForm = form.BoundForm() }}
-	{{ var boundPanelForm = admin.NewPanelBoundForm(p.Context, p.Request, form.Instance(), form, boundForm, p.Panels, nil) }}
+	{{ var boundPanelForm = panels.NewPanelBoundForm(p.Context, p.Request, form.Instance(), form, boundForm, p.Panels, nil) }}
 	{{ var idParam = "id_" + form.Prefix() }}
 
 	<div class={ "panel modelform-panel__forms__panel collapsible", p.Panel.SubClassname } data-controller="panel" data-panel-panel-value={ panelId } id={ idParam }>
 		if label != nil {
-			@admin.PanelHeading(panelId, true) {
-				<label>@admin.TextComponent(label)</label>
+			@panels.PanelHeading(panelId, true) {
+				<label>@panels.TextComponent(label)</label>
 			}
 		}
 
@@ -94,7 +90,7 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) renderSingleFormPanel(form modelfor
 			<div class="panel__errors">
 				<ul>
 					for _, err := range formErrors {
-						<li class="panel__error"> { trans.T(ctx, "Form error:") } @admin.TextComponent(err.Error())</li>
+						<li class="panel__error"> { trans.T(ctx, "Form error:") } @panels.TextComponent(err.Error())</li>
 					}
 
 					for head := boundFormErrors.Front(); head != nil; head = head.Next() {
@@ -108,7 +104,7 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) renderSingleFormPanel(form modelfor
 								if field != nil {
 									{ field.Label(ctx) }:
 								}
-								@admin.TextComponent(err.Error())
+								@panels.TextComponent(err.Error())
 							</li>
 						}
 					}
@@ -146,7 +142,7 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) renderSingleFormPanel(form modelfor
 			</div>
 		}
 
-		@admin.PanelBody() {
+		@panels.PanelBody() {
 			<div class="modelform-panel__form">
 				<div class="modelform-panel__form__body">
 					for _, panel := range boundPanelForm.BoundPanels {
@@ -196,7 +192,7 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) formsComponent() {
 		<div class="modelform-panel__management" data-inline-panel-target="management">
 			{{ var boundForm = managementForm.BoundForm() }}
 			for _, boundField := range boundForm.Fields() {
-				@admin.WidgetPanelComponent{ BoundField: boundField }
+				@panels.WidgetPanelComponent{ BoundField: boundField }
 			}
 			{{
 				var errList = managementForm.ErrorList()
@@ -216,7 +212,7 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) formsComponent() {
 									if field != nil {
 										{ field.Label(ctx) }:
 									}
-									@admin.TextComponent(err.Error())
+									@panels.TextComponent(err.Error())
 								</li>
 							}
 						}
@@ -259,12 +255,12 @@ func (p *BoundModelFormPanel[TARGET, FORM]) Component() templ.Component {
 		maxForms = 100
 	}
 
-	return admin.PanelComponent{
+	return panels.PanelComponent{
 		Classname:      cls,
 		AllowPanelLink: true,
-		PanelId:        BuildPanelID("modelform-panel", nil, slug.Make(p.SourceField.Name())),
+		PanelId:        panels.BuildPanelID("modelform-panel", nil, slug.Make(p.SourceField.Name())),
 		Heading:        labelTextComponent(p.SourceField.Label),
-		HelpText:       admin.TextComponent(p.SourceField.HelpText),
+		HelpText:       panels.TextComponent(p.SourceField.HelpText),
 		Body:           p.formsComponent(),
 		Errors:         p.FormSet.ErrorList(),
 		Attrs: templ.Attributes{
@@ -275,4 +271,8 @@ func (p *BoundModelFormPanel[TARGET, FORM]) Component() templ.Component {
 			"data-inline-panel-max-forms-value":   maxForms,
 		},
 	}
+}
+
+templ labelTextComponent(text any) {
+ <label> @panels.TextComponent(text) </label>
 }

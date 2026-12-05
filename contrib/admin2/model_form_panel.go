@@ -1,4 +1,4 @@
-package panels
+package admin2
 
 import (
 	"context"
@@ -7,9 +7,8 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/compare"
-	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/fields/formfields"
@@ -28,11 +27,11 @@ import (
 )
 
 var (
-	_ admin.FormPanel                                       = (*ModelFormPanel[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
-	_ admin.BoundPanel                                      = (*BoundModelFormPanel[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
-	_ modelforms.ModelForm[attrs.Definer]                   = (*modelFormPanelForm[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
-	_ admin.ClusterOrderableForm                            = (*adminClusterForm[formsets.BaseFormSetForm, attrs.Definer])(nil)
-	_ admin.ClusterOrderableFormT[formsets.BaseFormSetForm] = (*adminClusterForm[formsets.BaseFormSetForm, attrs.Definer])(nil)
+	_ panels.FormPanel                                       = (*ModelFormPanel[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
+	_ panels.BoundPanel                                      = (*BoundModelFormPanel[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
+	_ modelforms.ModelForm[attrs.Definer]                    = (*modelFormPanelForm[attrs.Definer, modelforms.ModelForm[attrs.Definer]])(nil)
+	_ panels.ClusterOrderableForm                            = (*adminClusterForm[formsets.BaseFormSetForm, attrs.Definer])(nil)
+	_ panels.ClusterOrderableFormT[formsets.BaseFormSetForm] = (*adminClusterForm[formsets.BaseFormSetForm, attrs.Definer])(nil)
 	_ interface {
 		FormField() string
 		ParentField() string
@@ -40,7 +39,7 @@ var (
 )
 
 type ModelFormPanel[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]] struct {
-	Admin          *admin2.Admin
+	Admin          *Admin
 	Form           func() FORM
 	SaveInstance   func(ctx context.Context, form FORM, instance TARGET) error
 	TargetType     TARGET
@@ -52,7 +51,7 @@ type ModelFormPanel[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]] str
 	Classname      string
 	SubClassname   string
 	FieldName      string
-	Panels         []Panel
+	Panels         []panels.Panel
 }
 
 func ModelPanel[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]](fieldName string, targetType TARGET, options ...func(*ModelFormPanel[TARGET, FORM])) *ModelFormPanel[TARGET, FORM] {
@@ -74,7 +73,7 @@ func (m *ModelFormPanel[TARGET, FORM]) ClassName() string {
 	return m.Classname
 }
 
-func (m *ModelFormPanel[TARGET, FORM]) Class(classes string) Panel {
+func (m *ModelFormPanel[TARGET, FORM]) Class(classes string) panels.Panel {
 	m.Classname = classes
 	return m
 }
@@ -99,24 +98,24 @@ func (f *ModelFormPanel[TARGET, FORM]) getField(source attrs.Definer) (attrs.Fie
 	return defs.Primary(), field
 }
 
-func (p *ModelFormPanel[TARGET, FORM]) resolveAdmin(ctx context.Context, r *http.Request) *admin2.Admin {
+func (p *ModelFormPanel[TARGET, FORM]) resolveAdmin(ctx context.Context, r *http.Request) *Admin {
 	if p.Admin != nil {
 		return p.Admin
 	}
 	if r != nil {
-		if a := admin2.AdminFromContext(r.Context()); a != nil {
+		if a := AdminFromContext(r.Context()); a != nil {
 			return a
 		}
 	}
 	if ctx != nil {
-		if a := admin2.AdminFromContext(ctx); a != nil {
+		if a := AdminFromContext(ctx); a != nil {
 			return a
 		}
 	}
 	return nil
 }
 
-func (p *ModelFormPanel[TARGET, FORM]) findModelDefinition(adminSite *admin2.Admin, target TARGET) admin2.Model {
+func (p *ModelFormPanel[TARGET, FORM]) findModelDefinition(adminSite *Admin, target TARGET) Model {
 	if adminSite == nil {
 		return nil
 	}
@@ -129,27 +128,27 @@ func (p *ModelFormPanel[TARGET, FORM]) findModelDefinition(adminSite *admin2.Adm
 	return nil
 }
 
-func (p *ModelFormPanel[TARGET, FORM]) resolveFormView(adminSite *admin2.Admin, modelDef admin2.Model, isNew bool) admin2.ModelFormView[TARGET] {
+func (p *ModelFormPanel[TARGET, FORM]) resolveFormView(adminSite *Admin, modelDef Model, isNew bool) ModelFormView[TARGET] {
 	if modelDef == nil {
 		return nil
 	}
 	if isNew {
-		if c, ok := modelDef.(admin2.CreateableModel); ok {
-			if fv, ok := c.CreateView(adminSite, modelDef).(admin2.ModelFormView[TARGET]); ok {
+		if c, ok := modelDef.(CreateableModel); ok {
+			if fv, ok := c.CreateView(adminSite, modelDef).(ModelFormView[TARGET]); ok {
 				return fv
 			}
 		}
 		return nil
 	}
-	if e, ok := modelDef.(admin2.EditableModel[TARGET]); ok {
-		if fv, ok := e.EditView(adminSite, modelDef).(admin2.ModelFormView[TARGET]); ok {
+	if e, ok := modelDef.(EditableModel[TARGET]); ok {
+		if fv, ok := e.EditView(adminSite, modelDef).(ModelFormView[TARGET]); ok {
 			return fv
 		}
 	}
 	return nil
 }
 
-func (m *ModelFormPanel[TARGET, FORM]) resolvePanels(ctx context.Context, r *http.Request, instance attrs.Definer) []Panel {
+func (m *ModelFormPanel[TARGET, FORM]) resolvePanels(ctx context.Context, r *http.Request, instance attrs.Definer) []panels.Panel {
 	if len(m.Panels) > 0 {
 		return m.Panels
 	}
@@ -522,7 +521,7 @@ func (p *ModelFormPanel[TARGET, FORM]) GetForms(ctx context.Context, r *http.Req
 				form = fv.ModelForm(r, target, targetFields...)
 			}
 			if form == nil {
-				if fd, ok := any(target).(admin2.FormDefiner[TARGET]); ok && r != nil {
+				if fd, ok := any(target).(FormDefiner[TARGET]); ok && r != nil {
 					form = fd.AdminForm(r, adminSite, modelDef)
 				}
 			}
@@ -612,10 +611,10 @@ type adminClusterForm[FORM formsets.BaseFormSetForm, T1 attrs.Definer] struct {
 	formsets.BaseFormSetForm
 	FieldFromParent string
 	FieldForChild   string
-	FormOrdering    admin.FORM_ORDERING
+	FormOrdering    panels.FORM_ORDERING
 }
 
-func (c *adminClusterForm[F, T1]) FormOrder() admin.FORM_ORDERING {
+func (c *adminClusterForm[F, T1]) FormOrder() panels.FORM_ORDERING {
 	return c.FormOrdering
 }
 
@@ -693,7 +692,7 @@ func matchesDeletedPK[TARGET attrs.Definer](ctx context.Context, candidate attrs
 	return false
 }
 
-func (m *ModelFormPanel[TARGET, FORM]) Forms(r *http.Request, ctx context.Context, instance attrs.Definer) (FormSetObject, []formsets.BaseFormSetForm, error) {
+func (m *ModelFormPanel[TARGET, FORM]) Forms(r *http.Request, ctx context.Context, instance attrs.Definer) (panels.FormSetObject, []formsets.BaseFormSetForm, error) {
 	var f formsets.BaseFormSetForm = m.FormSet(r, ctx, instance)
 
 	var prim, field = m.getField(instance)
@@ -702,30 +701,30 @@ func (m *ModelFormPanel[TARGET, FORM]) Forms(r *http.Request, ctx context.Contex
 	case attrs.RelManyToOne:
 		f = &adminClusterForm[formsets.BaseFormSetForm, attrs.Definer]{
 			BaseFormSetForm: f,
-			FormOrdering:    admin.FORM_ORDERING_PRE,
+			FormOrdering:    panels.FORM_ORDERING_PRE,
 		}
 	case attrs.RelOneToMany:
 		f = &adminClusterForm[formsets.BaseFormSetForm, attrs.Definer]{
 			BaseFormSetForm: f,
 			FieldFromParent: prim.Name(),
 			FieldForChild:   rel.Field().Name(),
-			FormOrdering:    admin.FORM_ORDERING_POST,
+			FormOrdering:    panels.FORM_ORDERING_POST,
 		}
 	case attrs.RelManyToMany:
 		f = &adminClusterForm[formsets.BaseFormSetForm, attrs.Definer]{
 			BaseFormSetForm: f,
 			FieldFromParent: prim.Name(),
-			FormOrdering:    admin.FORM_ORDERING_POST,
+			FormOrdering:    panels.FORM_ORDERING_POST,
 		}
 	case attrs.RelOneToOne:
 		var (
-			o2oOrder      = admin.FORM_ORDERING_PRE
+			o2oOrder      = panels.FORM_ORDERING_PRE
 			fieldForChild string
 		)
 		if rel.Through() != nil {
-			o2oOrder = admin.FORM_ORDERING_POST
+			o2oOrder = panels.FORM_ORDERING_POST
 		} else if rel.Field() != nil && !rel.Field().IsPrimary() {
-			o2oOrder = admin.FORM_ORDERING_POST
+			o2oOrder = panels.FORM_ORDERING_POST
 			fieldForChild = rel.Field().Name()
 		}
 		f = &adminClusterForm[formsets.BaseFormSetForm, attrs.Definer]{
@@ -1166,7 +1165,7 @@ func (m *ModelFormPanel[TARGET, FORM]) validate(rel attrs.Relation, base int, li
 	return totalForms, canAddMore, list
 }
 
-func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[string]int, form forms.Form, ctx context.Context, instance attrs.Definer, boundFields map[string]forms.BoundField, formSets FormSetObject) BoundPanel {
+func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[string]int, form forms.Form, ctx context.Context, instance attrs.Definer, boundFields map[string]forms.BoundField, formSets panels.FormSetObject) panels.BoundPanel {
 	if m.MaxNum == 0 {
 		m.MaxNum = 100
 	}
@@ -1186,39 +1185,39 @@ func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[stri
 	)
 
 	var resolvedPanels = m.resolvePanels(ctx, r, instance)
-	var panels []Panel
+	var _panels []panels.Panel
 	if len(resolvedPanels) > 0 {
-		panels = make([]Panel, 0, len(resolvedPanels)+3)
+		_panels = make([]panels.Panel, 0, len(resolvedPanels)+3)
 		var seen = make(map[string]struct{})
 		for _, panel := range resolvedPanels {
 			var flds = panel.Fields()
 			for _, fname := range flds {
 				seen[fname] = struct{}{}
 			}
-			panels = append(panels, panel)
+			_panels = append(_panels, panel)
 		}
 
 		var _, fld = m.getField(instance)
 		var relFld = fld.Rel().Field()
 		if relFld != nil && !relFld.IsPrimary() && !attrs.IsZero(attrs.PrimaryKey(ctx, instance)) {
 			if _, ok := seen[relFld.Name()]; !ok {
-				panels = append(panels, FieldPanel(relFld.Name()))
+				_panels = append(_panels, panels.FieldPanel(relFld.Name()))
 				seen[relFld.Name()] = struct{}{}
 			}
 		}
 
 		if _, ok := seen[formsets.DELETION_FIELD_NAME]; !ok && !m.DisallowRemove {
-			panels = append(panels, FieldPanel(formsets.DELETION_FIELD_NAME))
+			_panels = append(_panels, panels.FieldPanel(formsets.DELETION_FIELD_NAME))
 			seen[formsets.DELETION_FIELD_NAME] = struct{}{}
 		}
 
 		if _, ok := seen[formsets.ORDERING_FIELD_NAME]; !ok && !m.DisallowAdd {
-			panels = append(panels, FieldPanel(formsets.ORDERING_FIELD_NAME))
+			_panels = append(_panels, panels.FieldPanel(formsets.ORDERING_FIELD_NAME))
 			seen[formsets.ORDERING_FIELD_NAME] = struct{}{}
 		}
 	}
 
-	if cluster, ok := formSets.(admin.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
+	if cluster, ok := formSets.(panels.ClusterOrderableFormT[formsets.BaseFormSetForm]); ok {
 		formSets = cluster.Form()
 	}
 
@@ -1231,7 +1230,7 @@ func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[stri
 
 	return &BoundModelFormPanel[TARGET, FORM]{
 		Panel:       m,
-		Panels:      panels,
+		Panels:      _panels,
 		FormSet:     formset,
 		SourceModel: instance,
 		SourceField: field,

@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin2"
 	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -239,7 +238,7 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 			}
 			return c, nil
 		},
-		OnSuccess: func(w http.ResponseWriter, req *http.Request, savedInstance *categories.Category, _ *admin.AdminForm[modelforms.ModelForm[*categories.Category], *categories.Category]) bool {
+		OnSuccess: func(w http.ResponseWriter, req *http.Request, savedInstance *categories.Category, _ *panels.PanelForm[modelforms.ModelForm[*categories.Category], *categories.Category]) bool {
 			if req.FormValue("next") != "" {
 				return false
 			}

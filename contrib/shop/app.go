@@ -12,7 +12,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/admin2"
-	"github.com/Nigel2392/go-django/contrib/admin2/compat"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
@@ -326,7 +325,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		)
 
 		admin2.AdminSite.Register(
-			&compat.Application{
+			&admin2.Application{
 				Name:        "shop",
 				Label:       trans.S("Commerce"),
 				Description: trans.S("The commerce module is intended to manage your webshop, such as product stock, orders, refunds, etc."),
@@ -413,7 +412,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		// 	AddView: admin.FormViewOptions{
 		// 		ViewOptions:  admin.ViewOptions{Fields: []string{"ID", "Label", "Action", "WorkflowID"}},
 		// 		SaveInstance: createModel,
-		// 		Panels: []admin.Panel{
+		// 		Panels: []panels.Panel{
 		// 			admin.FieldPanel("ID"),
 		// 			admin.FieldPanel("Label"),
 		// 			admin.FieldPanel("Action"),
@@ -423,7 +422,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		// 	EditView: admin.FormViewOptions{
 		// 		ViewOptions:  admin.ViewOptions{Fields: []string{"Label", "Action", "WorkflowID"}},
 		// 		SaveInstance: updateModel,
-		// 		Panels: []admin.Panel{
+		// 		Panels: []panels.Panel{
 		// 			admin.FieldPanel("Label"),
 		// 			admin.FieldPanel("Action"),
 		// 			admin.FieldPanel("WorkflowID"),

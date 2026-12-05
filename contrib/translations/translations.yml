@@ -36,7 +36,7 @@ locales:
 
 ---
 
-# [TemplateFinder]: {{ T "Submit" }} contrib/admin/assets/templates/admin/shared/side_panels/filter_panel.tmpl:31:84
+# [TemplateFinder]: {{ T "Submit" }} contrib/panels.assets/templates/admin/shared/side_panels/filter_panel.tmpl:31:84
 # [TemplateFinder]: {{ T "Submit" }} contrib/admin/assets/templates/admin/views/auth/login.tmpl:27:72
 # [TemplateFinder]: {{ T "Submit" }} contrib/admin/assets/templates/admin/views/models/add.tmpl:21:70
 # [TemplateFinder]: {{ T "Submit" }} contrib/admin/assets/templates/admin/views/models/delete.tmpl:33:67
@@ -57,7 +57,7 @@ locales:
 
 ---
 
-# [TemplateFinder]:	{{ T "Clear all" }} contrib/admin/assets/templates/admin/shared/side_panels/filter_panel.tmpl:37:176
+# [TemplateFinder]:	{{ T "Clear all" }} contrib/panels.assets/templates/admin/shared/side_panels/filter_panel.tmpl:37:176
 text: Clear all
 locales:
   de: Alles löschen
@@ -412,9 +412,9 @@ locales:
 # [TemplateFinder]: {{ T "Add" }}                                            contrib/images/assets/templates/images/image_list.tmpl:55:128
 # [TemplateFinder]: {{ T "Add" }}                                            contrib/pages/assets/templates/pages/admin/add_page.tmpl:3:25
 # [TemplateFinder]: {{ T "Add" }}                                            contrib/pages/assets/templates/pages/admin/add_root_page.tmpl:3:25
-# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/admin/component_form_panels_bound_templ.go:1805:89
-# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/admin/component_form_panels_bound_templ.go:1902:89
-# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].formsComponent        github.com/Nigel2392/go-django/contrib/admin/component_form_panels_bound_templ.go:2037:88
+# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/panels.component_form_panels_bound_templ.go:1805:89
+# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/panels.component_form_panels_bound_templ.go:1902:89
+# [GoFileFinder]:   *BoundModelFormPanel[TARGET, FORM].formsComponent        github.com/Nigel2392/go-django/contrib/panels.component_form_panels_bound_templ.go:2037:88
 # [GoFileFinder]:                                                            github.com/Nigel2392/go-django/contrib/admin/views.go:349:23
 text: Add
 locales:
@@ -967,7 +967,7 @@ locales:
 
 ---
 
-# [GoFileFinder]:	*BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/admin/component_form_panels_bound_templ.go:1724:82
+# [GoFileFinder]:	*BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/panels.component_form_panels_bound_templ.go:1724:82
 text: 'Form error:'
 locales:
   de: 'Formularfehler:'
@@ -977,7 +977,7 @@ locales:
 
 ---
 
-# [GoFileFinder]:	*BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/admin/component_form_panels_bound_templ.go:1860:89
+# [GoFileFinder]:	*BoundModelFormPanel[TARGET, FORM].renderSingleFormPanel github.com/Nigel2392/go-django/contrib/panels.component_form_panels_bound_templ.go:1860:89
 text: Remove
 locales:
   de: Entfernen
@@ -1161,7 +1161,7 @@ locales:
 
 ---
 
-# [GoFileFinder]:	*modelFormPanelForm[TARGET, FORM].Clean github.com/Nigel2392/go-django/contrib/admin/form_panels.go:906:43
+# [GoFileFinder]:	*modelFormPanelForm[TARGET, FORM].Clean github.com/Nigel2392/go-django/contrib/panels.form_panels.go:906:43
 text: Duplicate %s is not allowed
 locales:
   de: Doppeltes %s ist nicht zulässig
@@ -1202,7 +1202,7 @@ locales:
 
 ---
 
-# [GoFileFinder]:	SidePanelFilters github.com/Nigel2392/go-django/contrib/admin/side_panels.go:18:25
+# [GoFileFinder]:	SidePanelFilters github.com/Nigel2392/go-django/contrib/panels.side_panels.go:18:25
 text: Filters
 locales:
   de: Filter

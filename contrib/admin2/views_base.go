@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -90,14 +90,14 @@ type adminFormSpec[T attrs.Definer] struct {
 	fieldsView    FieldsView
 	templateName  string
 	widgets       map[string]widgets.Widget
-	panels        []admin.Panel
+	panels        []panels.Panel
 	panelMethod   string
 	getForm       func(r *http.Request, instance T, fields []string) modelforms.ModelForm[T]
 	formInit      func(instance T, form modelforms.ModelForm[T])
 	saveInstance  func(ctx context.Context, instance T) error
 	defaults      func(r *http.Request, instance T, initial map[string]any)
 	changeContext func(r *http.Request, instance T, context ctx.Context) (ctx.Context, error)
-	onSuccess     func(w http.ResponseWriter, r *http.Request, instance T, form *admin.AdminForm[modelforms.ModelForm[T], T]) bool
+	onSuccess     func(w http.ResponseWriter, r *http.Request, instance T, form *panels.PanelForm[modelforms.ModelForm[T], T]) bool
 	titleFn       func(ctx context.Context) string
 	successHook   hook[HookModelAdd]
 }
@@ -124,7 +124,7 @@ func (s adminFormSpec[T]) fieldLabel(name string, field attrs.Field) func(contex
 	return field.Label
 }
 
-func (s adminFormSpec[T]) getPanels(instance T) []admin.Panel {
+func (s adminFormSpec[T]) getPanels(instance T) []panels.Panel {
 	if len(s.panels) > 0 {
 		return s.panels
 	}
@@ -138,7 +138,7 @@ func (s adminFormSpec[T]) getPanels(instance T) []admin.Panel {
 	if target == nil {
 		return nil
 	}
-	if method, ok := attrs.Method[func() []admin.Panel](target, s.panelMethod); ok {
+	if method, ok := attrs.Method[func() []panels.Panel](target, s.panelMethod); ok {
 		return method()
 	}
 	return nil
@@ -228,7 +228,7 @@ func (s adminFormSpec[T]) modelForm(r *http.Request, instance T, overrideFields 
 }
 
 type boundAdminFormView[T attrs.Definer] struct {
-	*views.FormView[*admin.AdminForm[modelforms.ModelForm[T], T]]
+	*views.FormView[*panels.PanelForm[modelforms.ModelForm[T], T]]
 	admin       *Admin
 	instance    T
 	permissions []string
@@ -251,7 +251,7 @@ func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 		perms = []string{fmt.Sprintf("%s:%s", s.admin.name, s.defaultPerm)}
 	}
 
-	formView := &views.FormView[*admin.AdminForm[modelforms.ModelForm[T], T]]{
+	formView := &views.FormView[*panels.PanelForm[modelforms.ModelForm[T], T]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: s.admin.name,
 		TemplateName:    s.templateName,
@@ -283,9 +283,9 @@ func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[modelforms.ModelForm[T], T] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[modelforms.ModelForm[T], T] {
 			form := s.modelForm(req, instance)
-			adminForm := &admin.AdminForm[modelforms.ModelForm[T], T]{
+			adminForm := &panels.PanelForm[modelforms.ModelForm[T], T]{
 				Form:    form,
 				Panels:  slices.Clone(s.getPanels(instance)),
 				Request: req,
@@ -316,7 +316,7 @@ func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 			}
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[modelforms.ModelForm[T], T]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[modelforms.ModelForm[T], T]) {
 			savedInstance := form.Instance()
 			except.Assert(
 				!isNilValue(savedInstance),

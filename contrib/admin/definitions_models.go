@@ -9,17 +9,16 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/internal/sets"
 	queries "github.com/Nigel2392/go-django/queries/src"
-	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/ctx"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/permissions"
@@ -29,16 +28,6 @@ import (
 	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 )
-
-var _ Model = (*ModelDefinition)(nil)
-
-type Model interface {
-	Bind(*AdminApplication, *AppDefinition) (Model, error)
-	GetName() string
-	GetObject() attrs.Definer
-	GetMenuItem(*http.Request, *AdminApplication, *AppDefinition) menu.MenuItem
-	BuildRouting(mux.Multiplexer, *AdminApplication, *AppDefinition)
-}
 
 type Prefetch = searches.Prefetch
 
@@ -93,7 +82,7 @@ type FormViewOptions struct {
 	// Panels are used to group fields in the form.
 	//
 	// This allows for a more simple, maintainable and organized form layout.
-	Panels []Panel
+	Panels []panels.Panel
 }
 
 func (o *FormViewOptions) SetupDefaults(mdl attrs.Definer, nameOfMethod string) {
@@ -196,7 +185,7 @@ func viewDefaults(o *ViewOptions, mdl any, check func(attrs.FieldDefinition, att
 }
 
 func panelDefaults(o *FormViewOptions, mdl attrs.Definer, nameOfMethod string) {
-	var method func() []Panel
+	var method func() []panels.Panel
 	var ok bool
 
 	if len(o.Fields) > 0 && len(o.Exclude) > 0 {
@@ -207,7 +196,7 @@ func panelDefaults(o *FormViewOptions, mdl attrs.Definer, nameOfMethod string) {
 		goto checkFields
 	}
 
-	method, ok = attrs.Method[func() []Panel](mdl, nameOfMethod)
+	method, ok = attrs.Method[func() []panels.Panel](mdl, nameOfMethod)
 	if !ok {
 		return
 	}
@@ -314,55 +303,6 @@ type ModelOptions struct {
 	Model attrs.Definer
 
 	URLBuilders httputils.URLBuilders
-}
-
-func (m ModelOptions) Bind(ad *AdminApplication, app *AppDefinition) (Model, error) {
-	if m.Model == nil {
-		logger.Warnf(
-			"Model is nil, cannot register model %q",
-			m.Name,
-		)
-		return nil, nil
-	}
-
-	var rTyp = reflect.TypeOf(m.Model)
-	if rTyp.Kind() == reflect.Ptr {
-		rTyp = rTyp.Elem()
-	}
-
-	if rTyp.Kind() != reflect.Struct || rTyp.NumField() == 0 {
-		return nil, errors.TypeMismatch.Wrap("Model must be a valid struct type with fields defined")
-	}
-
-	var cType = contenttypes.DefinitionForObject(
-		m.Model,
-	)
-
-	if cType == nil {
-		return nil, errors.InvalidContentType.Wrapf(
-			"Model %T must have a registered content type definition",
-			m.Model,
-		)
-	}
-
-	var model = &ModelDefinition{
-		ModelOptions: m,
-		_app:         app,
-		_rModel:      rTyp,
-		_cType:       cType,
-	}
-
-	assert.True(
-		model.GetName() != "",
-		"Model must have a name")
-
-	assert.True(
-		nameRegex.MatchString(model.GetName()),
-		"Model name must match regex %v",
-		nameRegex,
-	)
-
-	return model, nil
 }
 
 // A struct which is mainly used internally (but can be used by third parties)

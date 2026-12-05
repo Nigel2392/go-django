@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/auth"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -181,25 +182,25 @@ func TestMain(m *testing.M) {
 		ContentTypeDefinition: &contenttypes.ContentTypeDefinition{
 			ContentObject: &TestBlogPage{},
 		},
-		AddPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-			return []admin.Panel{
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Summary"),
+		AddPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+			return []panels.Panel{
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Summary"),
 			}
 		},
-		EditPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-			return []admin.Panel{
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Slug"),
-				admin.FieldPanel("Summary"),
+		EditPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+			return []panels.Panel{
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Slug"),
+				panels.FieldPanel("Summary"),
 				&admin.ModelFormPanel[*TestBlogImage, modelforms.ModelForm[*TestBlogImage]]{
 					TargetType: &TestBlogImage{},
 					FieldName:  "TestBlogImageSet",
 					MinNum:     0,
 					Extra:      1,
-					Panels: []admin.Panel{
-						admin.FieldPanel("ImageText"),
+					Panels: []panels.Panel{
+						panels.FieldPanel("ImageText"),
 					},
 				},
 			}
@@ -477,7 +478,7 @@ func TestPagesAdminPageEditFormBuildsFormSet(t *testing.T) {
 // buildAndValidateEditForm constructs a PageEditForm for the given node,
 // feeds it the supplied POST data, and runs it through IsValid so that
 // CleanedData (and therefore HasChanged) can subsequently be called.
-func buildAndValidateEditForm(t *testing.T, node *pages.PageNode, data url.Values) *admin.AdminForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer] {
+func buildAndValidateEditForm(t *testing.T, node *pages.PageNode, data url.Values) *panels.PanelForm[*modelforms.BaseModelForm[attrs.Definer], attrs.Definer] {
 	t.Helper()
 
 	specific, err := pages.Specific(context.Background(), node, false)

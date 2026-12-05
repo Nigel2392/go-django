@@ -19,7 +19,7 @@ sql:
         # optional, default is "<package>_definitions.go"
         out: "mydefinitions.go" 
 
-        # optional, default is false, generates extra functions to easily set up the admin panel for the included models
+        # optional, default is false, generates extra functions to easily set up the panels.panel for the included models
         generate_admin_setup: true
 
         # optional, default is false, generates extra methods to adhere to models.Saver, models.Updater, models.Deleter and models.Reloader interfaces

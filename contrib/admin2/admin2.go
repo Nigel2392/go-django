@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
@@ -133,7 +133,7 @@ type AdminView interface {
 type ModelFormView[T attrs.Definer] interface {
 	AdminView
 	ModelForm(r *http.Request, instance T, fields ...string) modelforms.ModelForm[T]
-	GetPanels(instance T) []admin.Panel
+	GetPanels(instance T) []panels.Panel
 }
 
 type ListView interface {

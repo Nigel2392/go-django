@@ -64,7 +64,7 @@ func main() {
 
 ## Viewing and Filtering Auditlogs
 
-In the admin interface, open **Reports -> Audit Logs** (mounted at `/admin/auditlogs` and reversible as `"admin:auditlogs"`). Accessing `/admin/auditlogs` and viewing the admin home page events panel both require the `"auditlogs:list"` permission.
+In the panels.interface, open **Reports -> Audit Logs** (mounted at `/admin/auditlogs` and reversible as `"admin:auditlogs"`). Accessing `/admin/auditlogs` and viewing the admin home page events panel both require the `"auditlogs:list"` permission.
 
 The audit logs view provides:
 

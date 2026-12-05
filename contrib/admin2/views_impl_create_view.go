@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -39,8 +39,8 @@ type AdminCreateView[T attrs.Definer] struct {
 	Widgets map[string]widgets.Widget
 
 	// Panels configures the admin form layout panels.
-	// When empty, falls back to the model's GetAddPanels() []admin.Panel method if defined.
-	Panels []admin.Panel
+	// When empty, falls back to the model's GetAddPanels() []panels.Panel method if defined.
+	Panels []panels.Panel
 
 	// NewInstance overrides how a fresh model instance is allocated for creation.
 	NewInstance func(r *http.Request, adminSite *Admin, model CreateableModel) T
@@ -62,7 +62,7 @@ type AdminCreateView[T attrs.Definer] struct {
 
 	// OnSuccess runs after save and HOOK_MODEL_ADD.
 	// Return true if the callback wrote the response (skipping the default message & redirect).
-	OnSuccess func(w http.ResponseWriter, r *http.Request, instance T, form *admin.AdminForm[modelforms.ModelForm[T], T]) bool
+	OnSuccess func(w http.ResponseWriter, r *http.Request, instance T, form *panels.PanelForm[modelforms.ModelForm[T], T]) bool
 }
 
 func (v AdminCreateView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
@@ -121,7 +121,7 @@ func (v AdminCreateView[T]) ModelForm(r *http.Request, instance T, fields ...str
 	return v.formSpec(adminSite).modelForm(r, instance, fields...)
 }
 
-func (v AdminCreateView[T]) GetPanels(instance T) []admin.Panel {
+func (v AdminCreateView[T]) GetPanels(instance T) []panels.Panel {
 	return v.formSpec(v.Admin).getPanels(instance)
 }
 

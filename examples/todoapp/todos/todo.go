@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -110,12 +111,12 @@ func NewAppConfig() django.AppConfig {
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID"},
 					},
-					Panels: []admin.Panel{
-						admin.TitlePanel(
-							admin.FieldPanel("Title"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(
+							panels.FieldPanel("Title"),
 						),
-						admin.FieldPanel("Description"),
-						admin.FieldPanel("Done"),
+						panels.FieldPanel("Description"),
+						panels.FieldPanel("Done"),
 					},
 				},
 
@@ -125,12 +126,12 @@ func NewAppConfig() django.AppConfig {
 					ViewOptions: admin.ViewOptions{
 						Exclude: []string{"ID"},
 					},
-					Panels: []admin.Panel{
-						admin.TitlePanel(
-							admin.FieldPanel("Title"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(
+							panels.FieldPanel("Title"),
 						),
-						admin.FieldPanel("Description"),
-						admin.FieldPanel("Done"),
+						panels.FieldPanel("Description"),
+						panels.FieldPanel("Done"),
 					},
 				},
 

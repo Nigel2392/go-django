@@ -1,6 +1,6 @@
 # Blog Application Example
 
-The `blogapp` example (`examples/blogapp`) shows how to build a full CMS-style blog using Go-Django's `pages` app, proxy page models (`models.Model` + `*pages.PageNode`), rich-text `editor` fields, structured `blocks`, admin `chooser` widgets, inline `ModelFormPanel` relations (`BlogImage` with `OrderableMixin`), `images`, `documents`, `search`, `translations`, and `migrator`.
+The `blogapp` example (`examples/blogapp`) shows how to build a full CMS-style blog using Go-Django's `pages` app, proxy page models (`models.Model` + `*pages.PageNode`), rich-text `editor` fields, structured `blocks`, panels.`chooser` widgets, inline `ModelFormPanel` relations (`BlogImage` with `OrderableMixin`), `images`, `documents`, `search`, `translations`, and `migrator`.
 
 ## Table of Contents
 
@@ -9,7 +9,7 @@ The `blogapp` example (`examples/blogapp`) shows how to build a full CMS-style b
 - [Models (`blog/models.go`)](#models-blogmodelsgo)
   - [`BlogPage` and Proxy `PageNode`](#blogpage-and-proxy-pagenode)
   - [`BlogImage` and `OrderableMixin`](#blogimage-and-orderablemixin)
-- [App Configuration, Admin Panels, and `pages.Register` (`blog/apps.go`)](#app-configuration-admin-panels-and-pagesregister-blogappsgo)
+- [App Configuration, panels.Panels, and `pages.Register` (`blog/apps.go`)](#app-configuration-admin-panels-and-pagesregister-blogappsgo)
 - [Application Entrypoint (`main.go`)](#application-entrypoint-maingo)
 - [Templates and Static Files](#templates-and-static-files)
 
@@ -131,7 +131,7 @@ func (b *BlogImage) UniqueTogether() [][]string {
 
 ---
 
-## App Configuration, Admin Panels, and `pages.Register` (`blog/apps.go`)
+## App Configuration, panels.Panels, and `pages.Register` (`blog/apps.go`)
 
 `blog.NewAppConfig()` registers both `&BlogPage{}` and `&BlogImage{}` in `ModelObjects`:
 

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -15,7 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
-func (m *Order) couponPanels(ctx context.Context) ([]admin.Panel, error) {
+func (m *Order) couponPanels(ctx context.Context) ([]panels.Panel, error) {
 	redemptions, err := queries.
 		GetQuerySet(&coupons.Redemption{}).
 		WithContext(ctx).
@@ -48,7 +48,7 @@ func (m *Order) couponPanels(ctx context.Context) ([]admin.Panel, error) {
 		}
 	}
 
-	panels := make([]admin.Panel, 0, len(redemptions))
+	panel := make([]panels.Panel, 0, len(redemptions))
 	for _, row := range redemptions {
 		redemption := row.Object
 		label := trans.S("Redemption %d", redemption.ID)
@@ -56,7 +56,7 @@ func (m *Order) couponPanels(ctx context.Context) ([]admin.Panel, error) {
 			label = trans.S("Coupon %s", string(redemption.Coupon.Code))
 		}
 
-		status := admin.ALERT_INFO
+		status := panels.ALERT_INFO
 		var html strings.Builder
 		escape := template.HTMLEscapeString
 		if redemption.Coupon != nil && redemption.Coupon.Title != "" {
@@ -66,10 +66,10 @@ func (m *Order) couponPanels(ctx context.Context) ([]admin.Panel, error) {
 		var state string
 		switch {
 		case redemption.Invalidated:
-			status = admin.ALERT_WARNING
+			status = panels.ALERT_WARNING
 			state = trans.T(ctx, "Reservation released")
 		case redemption.Counted:
-			status = admin.ALERT_SUCCESS
+			status = panels.ALERT_SUCCESS
 			state = trans.T(ctx, "Counted toward coupon usage")
 		default:
 			state = trans.T(ctx, "Reserved for this order")
@@ -115,11 +115,11 @@ func (m *Order) couponPanels(ctx context.Context) ([]admin.Panel, error) {
 			fmt.Fprintf(&html, "<p>%s</p>", escape(trans.T(ctx, "Line allocations not recorded")))
 		}
 
-		panels = append(panels, &admin.AlertPanel{
+		panel = append(panel, &panels.AlertPanel{
 			Type:  status,
 			Label: label,
 			HTML:  template.HTML(html.String()),
 		})
 	}
-	return panels, nil
+	return panel, nil
 }

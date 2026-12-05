@@ -33,7 +33,7 @@
         {{ end }}
 
         {{ range $field := .Data.form.Fields }}
-            {{ include $field "admin/shared/forms/form_panel.tmpl" }}
+            {{ include $field "panels.shared/forms/form_panel.tmpl" }}
         {{ end }}
         
         <div class="buttons">

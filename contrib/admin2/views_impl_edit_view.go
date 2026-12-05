@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -43,8 +43,8 @@ type AdminEditView[T attrs.Definer] struct {
 	Widgets map[string]widgets.Widget
 
 	// Panels configures the admin form layout panels.
-	// When empty, falls back to the model's GetEditPanels() []admin.Panel method if defined.
-	Panels []admin.Panel
+	// When empty, falls back to the model's GetEditPanels() []panels.Panel method if defined.
+	Panels []panels.Panel
 
 	// GetInstance overrides how the model instance is loaded from the route's model_id.
 	GetInstance func(r *http.Request, adminSite *Admin, model EditableModel[T], id string) (T, error)
@@ -66,7 +66,7 @@ type AdminEditView[T attrs.Definer] struct {
 
 	// OnSuccess runs after save and HOOK_MODEL_EDIT.
 	// Return true if the callback wrote the response (skipping the default message & redirect).
-	OnSuccess func(w http.ResponseWriter, r *http.Request, instance T, form *admin.AdminForm[modelforms.ModelForm[T], T]) bool
+	OnSuccess func(w http.ResponseWriter, r *http.Request, instance T, form *panels.PanelForm[modelforms.ModelForm[T], T]) bool
 }
 
 func (v AdminEditView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
@@ -145,7 +145,7 @@ func (v AdminEditView[T]) ModelForm(r *http.Request, instance T, fields ...strin
 	return v.formSpec(adminSite).modelForm(r, instance, fields...)
 }
 
-func (v AdminEditView[T]) GetPanels(instance T) []admin.Panel {
+func (v AdminEditView[T]) GetPanels(instance T) []panels.Panel {
 	return v.formSpec(v.Admin).getPanels(instance)
 }
 

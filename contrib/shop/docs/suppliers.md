@@ -64,8 +64,8 @@ type SupplierBackend interface {
 	Description(ctx context.Context) string
 
 	ProductType(ctx context.Context) products.ProductModel
-	ProductAddPanel(ctx context.Context) []admin.Panel
-	ProductEditPanel(ctx context.Context) []admin.Panel
+	ProductAddPanel(ctx context.Context) []panels.Panel
+	ProductEditPanel(ctx context.Context) []panels.Panel
 
 	OrderBlock(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 	OrderAccepted(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
@@ -80,8 +80,8 @@ type SupplierBackend interface {
 | `Label(ctx)` | Human-readable display name. |
 | `Description(ctx)` | Descriptive text shown when choosing a supplier in the admin. |
 | `ProductType(ctx)` | Returns a fresh `products.ProductModel` instance representing the supplier-specific product model. |
-| `ProductAddPanel(ctx)` | Returns the `admin.Panel` slice used when creating a product for this supplier. |
-| `ProductEditPanel(ctx)` | Returns the `admin.Panel` slice used when editing a product for this supplier. |
+| `ProductAddPanel(ctx)` | Returns the `panels.Panel` slice used when creating a product for this supplier. |
+| `ProductEditPanel(ctx)` | Returns the `panels.Panel` slice used when editing a product for this supplier. |
 | `OrderBlock(ctx, order, orderItem)` | Returns the `blocks.Block` schema used to bind `OrderItem.SupplierData` after querying. |
 | `OrderAccepted(ctx, order, orderItem)` | Returns a nil error when the supplier has confirmed delivery for the line. It can also return supplier data such as a receipt. Implement idempotent delivery for retries. |
 
@@ -107,8 +107,8 @@ type Supplier struct {
 	TextLabel       func(ctx context.Context) string
 	TextDescription func(ctx context.Context) string
 	ProductModel    func(ctx context.Context) products.ProductModel
-	AddPanel        func(ctx context.Context) []admin.Panel
-	EditPanel       func(ctx context.Context) []admin.Panel
+	AddPanel        func(ctx context.Context) []panels.Panel
+	EditPanel       func(ctx context.Context) []panels.Panel
 	OrderBlockType  func(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 	OrderIsAccepted func(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
 }
@@ -128,10 +128,10 @@ orders.RegisterSupplier(&orders.Supplier{
 	ProductModel: func(ctx context.Context) products.ProductModel {
 		return &MyDigitalProduct{}
 	},
-	AddPanel: func(ctx context.Context) []admin.Panel {
+	AddPanel: func(ctx context.Context) []panels.Panel {
 		return (&MyDigitalProduct{}).AddPanels(ctx)
 	},
-	EditPanel: func(ctx context.Context) []admin.Panel {
+	EditPanel: func(ctx context.Context) []panels.Panel {
 		return (&MyDigitalProduct{}).EditPanels(ctx)
 	},
 	OrderIsAccepted: deliverDownload,

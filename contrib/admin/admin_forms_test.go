@@ -16,6 +16,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/compare"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	qfields "github.com/Nigel2392/go-django/queries/src/fields"
@@ -326,16 +327,16 @@ func (m *FormTestDefaultPanelModel) FieldDefs(ctx context.Context) attrs.Definit
 	)
 }
 
-func (m *FormTestDefaultPanelModel) GetAddPanels() []admin.Panel {
-	return []admin.Panel{
-		admin.TitlePanel(admin.FieldPanel("Title")),
+func (m *FormTestDefaultPanelModel) GetAddPanels() []panels.Panel {
+	return []panels.Panel{
+		panels.TitlePanel(panels.FieldPanel("Title")),
 	}
 }
 
-func (m *FormTestDefaultPanelModel) GetEditPanels() []admin.Panel {
-	return []admin.Panel{
-		admin.TitlePanel(admin.FieldPanel("Title")),
-		admin.FieldPanel("Summary"),
+func (m *FormTestDefaultPanelModel) GetEditPanels() []panels.Panel {
+	return []panels.Panel{
+		panels.TitlePanel(panels.FieldPanel("Title")),
+		panels.FieldPanel("Summary"),
 	}
 }
 
@@ -346,7 +347,7 @@ func (m *FormTestDefaultPanelModel) AdminForm(r *http.Request, app *admin.AppDef
 }
 
 type customValidatorPanel struct {
-	admin.Panel
+	panels.Panel
 	validateFn func(r *http.Request, ctx context.Context, form forms.Form, data map[string]any) []error
 }
 
@@ -359,7 +360,7 @@ func (c *customValidatorPanel) Validate(r *http.Request, ctx context.Context, fo
 
 // Compile-time interface assertions.
 var (
-	_ admin.ValidatorPanel                          = (*customValidatorPanel)(nil)
+	_ panels.ValidatorPanel                         = (*customValidatorPanel)(nil)
 	_ admin.FormDefiner[*FormTestDefaultPanelModel] = (*FormTestDefaultPanelModel)(nil)
 )
 
@@ -442,8 +443,8 @@ func setupFormsTestDB(t *testing.T) drivers.Database {
 		})
 		contenttypes.Register(&contenttypes.ContentTypeDefinition{
 			ContentObject:  &FormTestDefaultPanelModel{},
-			GetLabel:       trans.S("Form Test Default Panel Model"),
-			GetPluralLabel: trans.S("Form Test Default Panel Models"),
+			GetLabel:       trans.S("Form Test Default panels.Panel Model"),
+			GetPluralLabel: trans.S("Form Test Default panels.Panel Models"),
 		})
 		contenttypes.Register(&contenttypes.ContentTypeDefinition{
 			ContentObject:  &FormTestAuthorBio{},
@@ -503,7 +504,7 @@ func setupFormsTestDB(t *testing.T) drivers.Database {
 	return formsTestDB
 }
 
-func newTestAdminForm[T attrs.Definer](req *http.Request, instance T, exclude []string, panels ...admin.Panel) *admin.AdminForm[modelforms.ModelForm[T], T] {
+func newTestAdminForm[T attrs.Definer](req *http.Request, instance T, exclude []string, panel ...panels.Panel) *panels.PanelForm[modelforms.ModelForm[T], T] {
 	if req == nil {
 		req = httptest.NewRequest(http.MethodGet, "/admin/test", nil)
 	}
@@ -512,7 +513,7 @@ func newTestAdminForm[T attrs.Definer](req *http.Request, instance T, exclude []
 		modelForm.SetExclude(exclude...)
 	}
 	var mf modelforms.ModelForm[T] = modelForm
-	af := admin.NewAdminForm(req, mf, panels...)
+	af := panels.NewPanelForm(req, mf, panel...)
 	af.Load()
 	return af
 }
@@ -526,11 +527,11 @@ func parseHTMLDoc(t *testing.T, htmlStr template.HTML) *goquery.Document {
 	return doc
 }
 
-func bindSinglePanelToForm(t *testing.T, instance attrs.Definer, panels ...admin.Panel) (*admin.AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer], *admin.PanelBoundForm) {
+func bindSinglePanelToForm(t *testing.T, instance attrs.Definer, panel ...panels.Panel) (*panels.PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer], *panels.PanelBoundForm) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/admin/test", nil)
-	af := newTestAdminForm(req, instance, nil, panels...)
-	bf := af.BoundForm().(*admin.PanelBoundForm)
+	af := newTestAdminForm(req, instance, nil, panel...)
+	bf := af.BoundForm().(*panels.PanelBoundForm)
 	return af, bf
 }
 
@@ -561,10 +562,10 @@ func TestAdminForm_DefaultPanelsAndFieldFiltering(t *testing.T) {
 		user := &FormTestUser{}
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		af := newTestAdminForm(req, user, nil,
-			admin.TitlePanel(admin.FieldPanel("Email")),
-			admin.RowPanel(
-				admin.FieldPanel("FirstName"),
-				admin.FieldPanel("LastName"),
+			panels.TitlePanel(panels.FieldPanel("Email")),
+			panels.RowPanel(
+				panels.FieldPanel("FirstName"),
+				panels.FieldPanel("LastName"),
 			),
 		)
 
@@ -603,14 +604,14 @@ func TestAdminForm_DefaultPanelsAndFieldFiltering(t *testing.T) {
 
 		// Without FieldOrder
 		bf := forms.NewBoundForm(req.Context(), base, nil)
-		pbf := admin.NewPanelBoundForm(req.Context(), req, user, base, bf, nil, nil)
+		pbf := panels.NewPanelBoundForm(req.Context(), req, user, base, bf, nil, nil)
 		if len(pbf.BoundPanels) != 4 {
 			t.Fatalf("expected 4 bound panels, got %d", len(pbf.BoundPanels))
 		}
 
 		// With explicit FieldOrder
 		base.Ordering([]string{"LastName", "Email"})
-		pbfOrdered := admin.NewPanelBoundForm(req.Context(), req, user, base, bf, nil, nil)
+		pbfOrdered := panels.NewPanelBoundForm(req.Context(), req, user, base, bf, nil, nil)
 		if len(pbfOrdered.BoundPanels) != 2 {
 			t.Fatalf("expected 2 bound panels for FieldOrder, got %d", len(pbfOrdered.BoundPanels))
 		}
@@ -647,8 +648,8 @@ func TestAdminForm_DefaultPanelsAndFieldFiltering(t *testing.T) {
 		user := &FormTestUser{Username: "delegate"}
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		af := newTestAdminForm(req, user, []string{"ID", "CreatedAt", "UpdatedAt"},
-			admin.FieldPanel("Email"),
-			admin.FieldPanel("Username"),
+			panels.FieldPanel("Email"),
+			panels.FieldPanel("Username"),
 		)
 
 		af.SetPrefix("usr")
@@ -713,13 +714,13 @@ func TestAdminForm_DefaultPanelsAndFieldFiltering(t *testing.T) {
 
 		c := ctx.NewContext(nil)
 		af.EditContext("form", c)
-		if _, ok := c.Get("form").(*admin.PanelBoundForm); !ok {
-			t.Errorf("EditContext expected *admin.PanelBoundForm, got %T", c.Get("form"))
+		if _, ok := c.Get("form").(*panels.PanelBoundForm); !ok {
+			t.Errorf("EditContext expected *panels.PanelBoundForm, got %T", c.Get("form"))
 		}
 
 		other := &FormTestUser{ID: 88, Username: "other_instance"}
 		unloadedMF := modelforms.ModelForm[*FormTestUser](modelforms.NewBaseModelForm(req.Context(), user))
-		unloadedAF := admin.NewAdminForm(req, unloadedMF, admin.FieldPanel("Email"))
+		unloadedAF := panels.NewPanelForm(req, unloadedMF, panels.FieldPanel("Email"))
 		unloadedAF.SetInstance(other)
 		unloadedAF.Load()
 		if unloadedAF.Instance() != other || unloadedAF.Instance().Username != "other_instance" {
@@ -758,18 +759,18 @@ func TestAdminForm_FieldPanelAndHiddenFieldPanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("FieldPanelPropertiesAndHTML", func(t *testing.T) {
-		p := admin.FieldPanel("Email", "custom-initial")
+		p := panels.FieldPanel("Email", "custom-initial")
 		if got := p.Fields(); len(got) != 1 || got[0] != "Email" {
 			t.Fatalf("Fields() = %v, want [Email]", got)
 		}
 		if p.ClassName() != "custom-initial" {
 			t.Fatalf("ClassName() = %q, want custom-initial", p.ClassName())
 		}
-		admin.PanelClass("extra-class", p)
+		panels.PanelClass("extra-class", p)
 		if p.ClassName() != "extra-class" {
 			t.Fatalf("PanelClass did not update ClassName: got %q", p.ClassName())
 		}
-		if vp, ok := p.(admin.ValidatorPanel); !ok || vp.Validate(nil, context.Background(), nil, nil) != nil {
+		if vp, ok := p.(panels.ValidatorPanel); !ok || vp.Validate(nil, context.Background(), nil, nil) != nil {
 			t.Errorf("FieldPanel.Validate expected nil")
 		}
 
@@ -809,7 +810,7 @@ func TestAdminForm_FieldPanelAndHiddenFieldPanel(t *testing.T) {
 	t.Run("FieldPanelRendersValidationErrors", func(t *testing.T) {
 		user := &FormTestUser{}
 		req := httptest.NewRequest(http.MethodPost, "/", nil)
-		af := newTestAdminForm(req, user, nil, admin.FieldPanel("Email"))
+		af := newTestAdminForm(req, user, nil, panels.FieldPanel("Email"))
 		af.WithData(url.Values{"Email": {""}}, nil, req)
 
 		if forms.IsValid(req.Context(), af) {
@@ -824,7 +825,7 @@ func TestAdminForm_FieldPanelAndHiddenFieldPanel(t *testing.T) {
 	})
 
 	t.Run("HiddenFieldPanelAndHiddenField", func(t *testing.T) {
-		hp := admin.HiddenFieldPanel("Username", "hidden-cls")
+		hp := panels.HiddenFieldPanel("Username", "hidden-cls")
 		if hp.ClassName() != "hidden-cls" {
 			t.Fatalf("HiddenFieldPanel ClassName = %q, want hidden-cls", hp.ClassName())
 		}
@@ -853,7 +854,7 @@ func TestAdminForm_FieldPanelAndHiddenFieldPanel(t *testing.T) {
 				t.Errorf("expected FieldPanel.Bind on missing field to panic")
 			}
 		}()
-		p := admin.FieldPanel("NonExistentField")
+		p := panels.FieldPanel("NonExistentField")
 		p.Bind(nil, nil, nil, context.Background(), &FormTestUser{}, map[string]forms.BoundField{}, nil)
 	})
 }
@@ -866,7 +867,7 @@ func TestAdminForm_TitlePanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("SingleFieldWithAndWithoutOutputFields", func(t *testing.T) {
-		tp := admin.TitlePanel(admin.FieldPanel("Email"), "title-cls")
+		tp := panels.TitlePanel(panels.FieldPanel("Email"), "title-cls")
 		if got := tp.Fields(); len(got) != 1 || got[0] != "Email" {
 			t.Fatalf("TitlePanel.Fields() = %v, want [Email]", got)
 		}
@@ -889,9 +890,9 @@ func TestAdminForm_TitlePanel(t *testing.T) {
 		}
 
 		// WithOutputFields
-		tpWithOut := admin.TitlePanel(admin.FieldPanel("Title")).WithOutputFields("Code", "Description")
+		tpWithOut := panels.TitlePanel(panels.FieldPanel("Title")).WithOutputFields("Code", "Description")
 		coupon := &FormTestCoupon{Title: "Spring Sale", Code: "SPRING26"}
-		_, bfOut := bindSinglePanelToForm(t, coupon, tpWithOut, admin.FieldPanel("Code"), admin.FieldPanel("Description"))
+		_, bfOut := bindSinglePanelToForm(t, coupon, tpWithOut, panels.FieldPanel("Code"), panels.FieldPanel("Description"))
 		docOut := parseHTMLDoc(t, bfOut.AsP())
 		tpOutDiv := docOut.Find(`.panel.panel-title[data-controller="titlepanel"]`)
 		if val, _ := tpOutDiv.Attr("data-titlepanel-outputids-value"); val != `["id_Code","id_Description"]` {
@@ -901,10 +902,10 @@ func TestAdminForm_TitlePanel(t *testing.T) {
 
 	t.Run("TitlePanelWrappingRowPanel", func(t *testing.T) {
 		// Pattern from contrib/openauth2/openauth2.go
-		tp := admin.TitlePanel(
-			admin.RowPanel(
-				admin.FieldPanel("FirstName"),
-				admin.FieldPanel("LastName"),
+		tp := panels.TitlePanel(
+			panels.RowPanel(
+				panels.FieldPanel("FirstName"),
+				panels.FieldPanel("LastName"),
 			),
 		)
 		if got := tp.Fields(); len(got) != 2 || got[0] != "FirstName" || got[1] != "LastName" {
@@ -932,15 +933,15 @@ func TestAdminForm_RowPanelAndLabeledRowPanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("UnlabeledRowPanel", func(t *testing.T) {
-		rp := admin.RowPanel(
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
+		rp := panels.RowPanel(
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
 		).Class("two-col")
 
 		if got := rp.Fields(); len(got) != 2 || got[0] != "FirstName" || got[1] != "LastName" {
 			t.Fatalf("RowPanel.Fields() = %v, want [FirstName LastName]", got)
 		}
-		mp, ok := rp.(admin.MultiPanel)
+		mp, ok := rp.(panels.MultiPanel)
 		if !ok || len(mp.Children()) != 2 {
 			t.Fatalf("expected MultiPanel with 2 children")
 		}
@@ -962,17 +963,17 @@ func TestAdminForm_RowPanelAndLabeledRowPanel(t *testing.T) {
 	})
 
 	t.Run("LabeledRowPanelAndIncrementingIDs", func(t *testing.T) {
-		rp1 := admin.LabeledRowPanel(
+		rp1 := panels.LabeledRowPanel(
 			trans.S("Full Name"),
 			trans.S("Enter your given and family names"),
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
 		)
-		rp2 := admin.LabeledRowPanel(
+		rp2 := panels.LabeledRowPanel(
 			"Credentials",
 			"Account credentials",
-			admin.FieldPanel("Username"),
-			admin.FieldPanel("Email"),
+			panels.FieldPanel("Username"),
+			panels.FieldPanel("Email"),
 		)
 
 		_, bf := bindSinglePanelToForm(t, &FormTestUser{}, rp1, rp2)
@@ -1001,10 +1002,10 @@ func TestAdminForm_RowPanelAndLabeledRowPanel(t *testing.T) {
 	})
 
 	t.Run("LabeledRowPanelWithPanelOverloadArgs", func(t *testing.T) {
-		rp := admin.LabeledRowPanel(
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
-			admin.FieldPanel("Username"),
+		rp := panels.LabeledRowPanel(
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
+			panels.FieldPanel("Username"),
 		)
 		if got := rp.Fields(); len(got) != 3 || got[0] != "LastName" || got[1] != "FirstName" || got[2] != "Username" {
 			t.Fatalf("expected Fields() to preserve prepended panel args [LastName FirstName Username], got %v", got)
@@ -1026,23 +1027,23 @@ func TestAdminForm_PanelGroupAndLabeledPanelGroup(t *testing.T) {
 
 	t.Run("LabeledPanelGroupWithPanelClass", func(t *testing.T) {
 		// Pattern from contrib/documents/admin.go
-		pg1 := admin.PanelClass("collapsed", admin.LabeledPanelGroup(
+		pg1 := panels.PanelClass("collapsed", panels.LabeledPanelGroup(
 			trans.S("File Metadata"),
 			trans.S("Metadata about the record"),
-			admin.FieldPanel("CreatedAt"),
-			admin.FieldPanel("UpdatedAt"),
+			panels.FieldPanel("CreatedAt"),
+			panels.FieldPanel("UpdatedAt"),
 		))
-		pg2 := admin.LabeledPanelGroup(
+		pg2 := panels.LabeledPanelGroup(
 			"Flags",
 			nil,
-			admin.FieldPanel("IsAdministrator"),
-			admin.FieldPanel("IsActive"),
+			panels.FieldPanel("IsAdministrator"),
+			panels.FieldPanel("IsActive"),
 		)
 
 		if got := pg1.Fields(); len(got) != 2 || got[0] != "CreatedAt" || got[1] != "UpdatedAt" {
 			t.Fatalf("Fields() = %v, want [CreatedAt UpdatedAt]", got)
 		}
-		if mp, ok := pg1.(admin.MultiPanel); !ok || len(mp.Children()) != 2 {
+		if mp, ok := pg1.(panels.MultiPanel); !ok || len(mp.Children()) != 2 {
 			t.Fatalf("expected MultiPanel with 2 children")
 		}
 		if pg1.ClassName() != "collapsed" {
@@ -1078,11 +1079,11 @@ func TestAdminForm_PanelGroupAndLabeledPanelGroup(t *testing.T) {
 	})
 
 	t.Run("UnlabeledPanelGroupAndPanelOverloadArgs", func(t *testing.T) {
-		unlabeled := admin.PanelGroup(admin.FieldPanel("Email"))
-		overloaded := admin.LabeledPanelGroup(
-			admin.FieldPanel("Username"),
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
+		unlabeled := panels.PanelGroup(panels.FieldPanel("Email"))
+		overloaded := panels.LabeledPanelGroup(
+			panels.FieldPanel("Username"),
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
 		)
 		if got := overloaded.Fields(); len(got) != 3 || got[0] != "FirstName" || got[1] != "Username" || got[2] != "LastName" {
 			t.Fatalf("expected Fields [FirstName Username LastName], got %v", got)
@@ -1110,7 +1111,7 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("AlertTypesAndTextFormats", func(t *testing.T) {
-		defaultAlert := &admin.AlertPanel{
+		defaultAlert := &panels.AlertPanel{
 			Label: "Notice",
 			HTML:  "Static notice body",
 		}
@@ -1121,8 +1122,8 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 		if comp != nil || err != nil {
 			t.Errorf("expected nil comparison for AlertPanel, got %v, %v", comp, err)
 		}
-		if defaultAlert.GetType() != admin.ALERT_INFO {
-			t.Errorf("default GetType() = %q, want %q", defaultAlert.GetType(), admin.ALERT_INFO)
+		if defaultAlert.GetType() != panels.ALERT_INFO {
+			t.Errorf("default GetType() = %q, want %q", defaultAlert.GetType(), panels.ALERT_INFO)
 		}
 		defaultAlert.Class("alert-extra")
 		if defaultAlert.ClassName() != "alert-extra" {
@@ -1131,7 +1132,7 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 
 		cases := []struct {
 			name      string
-			panel     *admin.AlertPanel
+			panel     *panels.AlertPanel
 			wantClass string
 			wantTitle string
 			wantBody  string
@@ -1145,8 +1146,8 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 			},
 			{
 				name: "SuccessFuncZeroArgs",
-				panel: &admin.AlertPanel{
-					Type:  admin.ALERT_SUCCESS,
+				panel: &panels.AlertPanel{
+					Type:  panels.ALERT_SUCCESS,
 					Label: func() string { return "Saved" },
 					HTML:  func() string { return "<b>All good</b>" },
 				},
@@ -1156,8 +1157,8 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 			},
 			{
 				name: "WarningTransS",
-				panel: &admin.AlertPanel{
-					Type:  admin.ALERT_WARNING,
+				panel: &panels.AlertPanel{
+					Type:  panels.ALERT_WARNING,
 					Label: trans.S("Heads up"),
 					HTML:  trans.S("Check fields carefully"),
 				},
@@ -1167,8 +1168,8 @@ func TestAdminForm_AlertPanel(t *testing.T) {
 			},
 			{
 				name: "DangerWithoutLabel",
-				panel: &admin.AlertPanel{
-					Type:  admin.ALERT_ERROR,
+				panel: &panels.AlertPanel{
+					Type:  panels.ALERT_ERROR,
 					Label: nil,
 					HTML:  "Critical error occurred",
 				},
@@ -1215,7 +1216,7 @@ func TestAdminForm_JSONDetailPanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("ValidJSONWithOrderingLabelsAndCustomWidgets", func(t *testing.T) {
-		jp := admin.JSONDetailPanel{
+		jp := panels.JSONDetailPanel{
 			FieldName: "Data",
 			Ordering: func(r *http.Request, fields map[string]forms.BoundField) []string {
 				return []string{"id", "login"}
@@ -1236,7 +1237,7 @@ func TestAdminForm_JSONDetailPanel(t *testing.T) {
 		if got := jp.Fields(); len(got) != 1 || got[0] != "Data" {
 			t.Fatalf("Fields() = %v, want [Data]", got)
 		}
-		jpUpdated := jp.Class("json-custom").(admin.JSONDetailPanel)
+		jpUpdated := jp.Class("json-custom").(panels.JSONDetailPanel)
 		if jpUpdated.ClassName() != "json-custom" {
 			t.Fatalf("ClassName() = %q, want json-custom", jpUpdated.ClassName())
 		}
@@ -1252,9 +1253,9 @@ func TestAdminForm_JSONDetailPanel(t *testing.T) {
 			t.Fatalf("expected 1 bound panel, got %d", len(bf.BoundPanels))
 		}
 
-		bjp, ok := bf.BoundPanels[0].(*admin.BoundJSONDetailPanel)
+		bjp, ok := bf.BoundPanels[0].(*panels.BoundJSONDetailPanel)
 		if !ok {
-			t.Fatalf("expected *admin.BoundJSONDetailPanel, got %T", bf.BoundPanels[0])
+			t.Fatalf("expected *panels.BoundJSONDetailPanel, got %T", bf.BoundPanels[0])
 		}
 		if bjp.Error != nil {
 			t.Fatalf("unexpected error in BoundJSONDetailPanel: %v", bjp.Error)
@@ -1294,13 +1295,13 @@ func TestAdminForm_JSONDetailPanel(t *testing.T) {
 	})
 
 	t.Run("InvalidJSONReturnsErrorAndHiddenClass", func(t *testing.T) {
-		jp := admin.JSONDetailPanel{FieldName: "Data"}.Class("hidden").(admin.JSONDetailPanel)
+		jp := panels.JSONDetailPanel{FieldName: "Data"}.Class("hidden").(panels.JSONDetailPanel)
 		user := &FormTestUser{Data: `{invalid json`}
 		_, bf := bindSinglePanelToForm(t, user, jp)
 
-		bjp, ok := bf.BoundPanels[0].(*admin.BoundJSONDetailPanel)
+		bjp, ok := bf.BoundPanels[0].(*panels.BoundJSONDetailPanel)
 		if !ok {
-			t.Fatalf("expected *admin.BoundJSONDetailPanel, got %T", bf.BoundPanels[0])
+			t.Fatalf("expected *panels.BoundJSONDetailPanel, got %T", bf.BoundPanels[0])
 		}
 		if bjp.Error == nil {
 			t.Errorf("expected JSON unmarshal error in BoundJSONDetailPanel")
@@ -1311,7 +1312,7 @@ func TestAdminForm_JSONDetailPanel(t *testing.T) {
 		}
 
 		// Valid JSON with "hidden" class checks Hidden() == true
-		validJP := admin.JSONDetailPanel{FieldName: "Data"}.Class("hidden")
+		validJP := panels.JSONDetailPanel{FieldName: "Data"}.Class("hidden")
 		_, bfValid := bindSinglePanelToForm(t, &FormTestUser{Data: `{"k":"v"}`}, validJP)
 		if !bfValid.BoundPanels[0].Hidden() {
 			t.Errorf("expected Hidden() == true when class is 'hidden'")
@@ -1327,29 +1328,29 @@ func TestAdminForm_TabbedPanel(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("MultiTabWithNestedPanelsAndEmptyTabSkipping", func(t *testing.T) {
-		tp := admin.TabbedPanel(
-			admin.PanelTab(
+		tp := panels.TabbedPanel(
+			panels.PanelTab(
 				trans.S("General"),
-				admin.TitlePanel(admin.FieldPanel("Email")),
-				admin.RowPanel(
-					admin.FieldPanel("FirstName"),
-					admin.FieldPanel("LastName"),
+				panels.TitlePanel(panels.FieldPanel("Email")),
+				panels.RowPanel(
+					panels.FieldPanel("FirstName"),
+					panels.FieldPanel("LastName"),
 				),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("EmptyTab"),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Details"),
-				&admin.AlertPanel{
-					Type:  admin.ALERT_INFO,
+				&panels.AlertPanel{
+					Type:  panels.ALERT_INFO,
 					Label: trans.S("User Data"),
 					HTML:  trans.S("Read-only metadata."),
 				},
-				admin.LabeledPanelGroup(
+				panels.LabeledPanelGroup(
 					trans.S("JSON Metadata"),
 					nil,
-					&admin.JSONDetailPanel{FieldName: "Data"},
+					&panels.JSONDetailPanel{FieldName: "Data"},
 				),
 			),
 		).Class("tabs-custom")
@@ -1367,7 +1368,7 @@ func TestAdminForm_TabbedPanel(t *testing.T) {
 				}
 			}
 		}
-		if mp, ok := tp.(admin.MultiPanel); !ok || len(mp.Children()) != 4 {
+		if mp, ok := tp.(panels.MultiPanel); !ok || len(mp.Children()) != 4 {
 			t.Fatalf("expected MultiPanel with 4 children across tabs, got %d", len(mp.Children()))
 		}
 
@@ -1403,20 +1404,20 @@ func TestAdminForm_TabbedPanel(t *testing.T) {
 	})
 
 	t.Run("EmptyTabbedPanelAndPanelTabOverload", func(t *testing.T) {
-		empty := admin.TabbedPanel()
+		empty := panels.TabbedPanel()
 		_, bfEmpty := bindSinglePanelToForm(t, &FormTestUser{}, empty)
 		if !bfEmpty.BoundPanels[0].Hidden() {
 			t.Errorf("expected empty TabbedPanel to report Hidden() = true")
 		}
 
-		overloaded := admin.TabbedPanel(
-			admin.PanelTab(
-				admin.FieldPanel("Email"),
-				admin.FieldPanel("Username"),
+		overloaded := panels.TabbedPanel(
+			panels.PanelTab(
+				panels.FieldPanel("Email"),
+				panels.FieldPanel("Username"),
 			),
 		)
 		if got := overloaded.Fields(); len(got) != 2 || got[0] != "Email" || got[1] != "Username" {
-			t.Fatalf("PanelTab(Panel, ...) Fields() = %v, want [Email Username]", got)
+			t.Fatalf("PanelTab(panels.Panel, ...) Fields() = %v, want [Email Username]", got)
 		}
 	})
 }
@@ -1428,16 +1429,16 @@ func TestAdminForm_TabbedPanel(t *testing.T) {
 func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 	setupFormsTestDB(t)
 
-	addPanels := []admin.Panel{
-		admin.TitlePanel(admin.FieldPanel("Email")),
-		admin.FieldPanel("Username"),
-		admin.RowPanel(
-			admin.FieldPanel("FirstName"),
-			admin.FieldPanel("LastName"),
+	addPanels := []panels.Panel{
+		panels.TitlePanel(panels.FieldPanel("Email")),
+		panels.FieldPanel("Username"),
+		panels.RowPanel(
+			panels.FieldPanel("FirstName"),
+			panels.FieldPanel("LastName"),
 		),
-		admin.FieldPanel("Password"),
-		admin.FieldPanel("IsAdministrator"),
-		admin.FieldPanel("IsActive"),
+		panels.FieldPanel("Password"),
+		panels.FieldPanel("IsAdministrator"),
+		panels.FieldPanel("IsActive"),
 	}
 
 	t.Run("AddViewSaveAndHasChanged", func(t *testing.T) {
@@ -1493,17 +1494,17 @@ func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 			t.Fatalf("failed to seed user: %v", err)
 		}
 
-		editPanels := []admin.Panel{
-			admin.TitlePanel(admin.FieldPanel("Email")),
-			admin.FieldPanel("Username"),
-			admin.RowPanel(
-				admin.FieldPanel("FirstName"),
-				admin.FieldPanel("LastName"),
+		editPanels := []panels.Panel{
+			panels.TitlePanel(panels.FieldPanel("Email")),
+			panels.FieldPanel("Username"),
+			panels.RowPanel(
+				panels.FieldPanel("FirstName"),
+				panels.FieldPanel("LastName"),
 			),
-			admin.FieldPanel("Password"),
-			admin.FieldPanel("PasswordConfirm"),
-			admin.FieldPanel("IsAdministrator"),
-			admin.FieldPanel("IsActive"),
+			panels.FieldPanel("Password"),
+			panels.FieldPanel("PasswordConfirm"),
+			panels.FieldPanel("IsAdministrator"),
+			panels.FieldPanel("IsActive"),
 		}
 
 		initAuthEdit := func(instance *FormTestUser, form modelforms.ModelForm[*FormTestUser]) {
@@ -1537,7 +1538,7 @@ func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 		badModelForm := modelforms.NewBaseModelForm(reqBad.Context(), savedUser)
 		badModelForm.SetExclude("ID", "CreatedAt", "UpdatedAt")
 		initAuthEdit(savedUser, badModelForm)
-		afBad := admin.NewAdminForm[modelforms.ModelForm[*FormTestUser]](reqBad, badModelForm, editPanels...)
+		afBad := panels.NewPanelForm[modelforms.ModelForm[*FormTestUser]](reqBad, badModelForm, editPanels...)
 		afBad.Load()
 		afBad.WithData(url.Values{
 			"Email":           {"edit@example.com"},
@@ -1561,7 +1562,7 @@ func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 		sameModelForm := modelforms.NewBaseModelForm(reqSame.Context(), savedUser)
 		sameModelForm.SetExclude("ID", "CreatedAt", "UpdatedAt")
 		initAuthEdit(savedUser, sameModelForm)
-		afSame := admin.NewAdminForm[modelforms.ModelForm[*FormTestUser]](reqSame, sameModelForm, editPanels...)
+		afSame := panels.NewPanelForm[modelforms.ModelForm[*FormTestUser]](reqSame, sameModelForm, editPanels...)
 		afSame.Load()
 		afSame.WithData(url.Values{
 			"Email":           {"edit@example.com"},
@@ -1584,7 +1585,7 @@ func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 		goodModelForm := modelforms.NewBaseModelForm(reqGood.Context(), savedUser)
 		goodModelForm.SetExclude("ID", "CreatedAt", "UpdatedAt")
 		initAuthEdit(savedUser, goodModelForm)
-		afGood := admin.NewAdminForm[modelforms.ModelForm[*FormTestUser]](reqGood, goodModelForm, editPanels...)
+		afGood := panels.NewPanelForm[modelforms.ModelForm[*FormTestUser]](reqGood, goodModelForm, editPanels...)
 		afGood.Load()
 		afGood.WithData(url.Values{
 			"Email":           {"edit@example.com"},
@@ -1619,26 +1620,26 @@ func TestAdminForm_AuthUserPanelsAndFormInit(t *testing.T) {
 // 10. Shop Coupon TabbedPanel + ModelFormPanel (contrib/shop/app.go)
 // ─────────────────────────────────────────────────────────────────────────────
 
-func buildShopCouponPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.TabbedPanel(
-			admin.PanelTab(
+func buildShopCouponPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.TabbedPanel(
+			panels.PanelTab(
 				trans.S("Coupon"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Description"),
-				admin.FieldPanel("Code"),
-				admin.RowPanel(
-					admin.FieldPanel("MaxDiscount"),
-					admin.FieldPanel("IsPercentage"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Description"),
+				panels.FieldPanel("Code"),
+				panels.RowPanel(
+					panels.FieldPanel("MaxDiscount"),
+					panels.FieldPanel("IsPercentage"),
 				),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Constraints"),
-				admin.FieldPanel("ValidFrom"),
-				admin.FieldPanel("ValidUntil"),
-				admin.FieldPanel("CreatedAt"),
+				panels.FieldPanel("ValidFrom"),
+				panels.FieldPanel("ValidUntil"),
+				panels.FieldPanel("CreatedAt"),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Items"),
 				&admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]]{
 					TargetType: &FormTestCouponItem{},
@@ -1647,10 +1648,10 @@ func buildShopCouponPanels(minNum, maxNum, extra int) []admin.Panel {
 					MinNum:     minNum,
 					MaxNum:     maxNum,
 					Extra:      extra,
-					Panels: []admin.Panel{
-						admin.FieldPanel("ID"),
-						admin.FieldPanel("ProductName"),
-						admin.FieldPanel("Quantity"),
+					Panels: []panels.Panel{
+						panels.FieldPanel("ID"),
+						panels.FieldPanel("ProductName"),
+						panels.FieldPanel("Quantity"),
 					},
 				},
 			),
@@ -2032,8 +2033,8 @@ func TestAdminForm_ShopCouponTabbedModelFormPanel(t *testing.T) {
 			p.MinNum = 3
 			p.MaxNum = 5
 			p.Extra = 2
-			p.Panels = []admin.Panel{
-				admin.FieldPanel("Name"),
+			p.Panels = []panels.Panel{
+				panels.FieldPanel("Name"),
 			}
 		})
 
@@ -2046,7 +2047,7 @@ func TestAdminForm_ShopCouponTabbedModelFormPanel(t *testing.T) {
 		if len(formsNew) != 1 {
 			t.Fatalf("expected 1 form wrapper, got %d", len(formsNew))
 		}
-		if orderable, ok := formsNew[0].(admin.ClusterOrderableForm); !ok || orderable.FormOrder() != admin.FORM_ORDERING_PRE {
+		if orderable, ok := formsNew[0].(panels.ClusterOrderableForm); !ok || orderable.FormOrder() != panels.FORM_ORDERING_PRE {
 			t.Errorf("expected FORM_ORDERING_PRE for unsaved parent, got %v", orderable.FormOrder())
 		}
 
@@ -2058,15 +2059,15 @@ func TestAdminForm_ShopCouponTabbedModelFormPanel(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		af := newTestAdminForm(req, savedCoupon, nil,
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Code"),
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Code"),
 			mPanel,
 		)
 		_, formsSaved, err := mPanel.Forms(req, req.Context(), savedCoupon)
 		if err != nil {
 			t.Fatalf("mPanel.Forms(saved) failed: %v", err)
 		}
-		if orderable, ok := formsSaved[0].(admin.ClusterOrderableForm); !ok || orderable.FormOrder() != admin.FORM_ORDERING_PRE {
+		if orderable, ok := formsSaved[0].(panels.ClusterOrderableForm); !ok || orderable.FormOrder() != panels.FORM_ORDERING_PRE {
 			t.Errorf("expected FORM_ORDERING_PRE for saved parent, got %v", orderable.FormOrder())
 		}
 
@@ -2109,16 +2110,16 @@ func TestAdminForm_ValidatorPanels(t *testing.T) {
 
 	cases := []struct {
 		name      string
-		build     func() []admin.Panel
+		build     func() []panels.Panel
 		wantError string
 	}{
 		{
 			name: "TopLevelValidatorPanel",
-			build: func() []admin.Panel {
-				return []admin.Panel{
-					admin.FieldPanel("Title"),
+			build: func() []panels.Panel {
+				return []panels.Panel{
+					panels.FieldPanel("Title"),
 					&customValidatorPanel{
-						Panel:      admin.FieldPanel("Code"),
+						Panel:      panels.FieldPanel("Code"),
 						validateFn: rejectCode("BAD1", "top-level validator failed"),
 					},
 				}
@@ -2127,11 +2128,11 @@ func TestAdminForm_ValidatorPanels(t *testing.T) {
 		},
 		{
 			name: "NestedInTitlePanel",
-			build: func() []admin.Panel {
-				return []admin.Panel{
-					admin.FieldPanel("Title"),
-					admin.TitlePanel(&customValidatorPanel{
-						Panel:      admin.FieldPanel("Code"),
+			build: func() []panels.Panel {
+				return []panels.Panel{
+					panels.FieldPanel("Title"),
+					panels.TitlePanel(&customValidatorPanel{
+						Panel:      panels.FieldPanel("Code"),
 						validateFn: rejectCode("BAD1", "title validator failed"),
 					}),
 				}
@@ -2140,12 +2141,12 @@ func TestAdminForm_ValidatorPanels(t *testing.T) {
 		},
 		{
 			name: "NestedInRowPanel",
-			build: func() []admin.Panel {
-				return []admin.Panel{
-					admin.RowPanel(
-						admin.FieldPanel("Title"),
+			build: func() []panels.Panel {
+				return []panels.Panel{
+					panels.RowPanel(
+						panels.FieldPanel("Title"),
 						&customValidatorPanel{
-							Panel:      admin.FieldPanel("Code"),
+							Panel:      panels.FieldPanel("Code"),
 							validateFn: rejectCode("BAD1", "row validator failed"),
 						},
 					),
@@ -2155,12 +2156,12 @@ func TestAdminForm_ValidatorPanels(t *testing.T) {
 		},
 		{
 			name: "NestedInPanelGroup",
-			build: func() []admin.Panel {
-				return []admin.Panel{
-					admin.PanelGroup(
-						admin.FieldPanel("Title"),
+			build: func() []panels.Panel {
+				return []panels.Panel{
+					panels.PanelGroup(
+						panels.FieldPanel("Title"),
 						&customValidatorPanel{
-							Panel:      admin.FieldPanel("Code"),
+							Panel:      panels.FieldPanel("Code"),
 							validateFn: rejectCode("BAD1", "group validator failed"),
 						},
 					),
@@ -2170,14 +2171,14 @@ func TestAdminForm_ValidatorPanels(t *testing.T) {
 		},
 		{
 			name: "NestedInTabbedPanel",
-			build: func() []admin.Panel {
-				return []admin.Panel{
-					admin.TabbedPanel(
-						admin.PanelTab(
+			build: func() []panels.Panel {
+				return []panels.Panel{
+					panels.TabbedPanel(
+						panels.PanelTab(
 							"Main",
-							admin.FieldPanel("Title"),
+							panels.FieldPanel("Title"),
 							&customValidatorPanel{
-								Panel:      admin.FieldPanel("Code"),
+								Panel:      panels.FieldPanel("Code"),
 								validateFn: rejectCode("BAD1", "tabbed validator failed"),
 							},
 						),
@@ -2216,17 +2217,17 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 	setupFormsTestDB(t)
 
 	t.Run("NewPanelTreeAndFindNode", func(t *testing.T) {
-		tree := admin.NewPanelTree(
-			admin.FieldPanel("Title"),
-			admin.RowPanel(
-				admin.FieldPanel("ValidFrom"),
-				admin.FieldPanel("ValidUntil"),
+		tree := panels.NewPanelTree(
+			panels.FieldPanel("Title"),
+			panels.RowPanel(
+				panels.FieldPanel("ValidFrom"),
+				panels.FieldPanel("ValidUntil"),
 			),
-			admin.PanelGroup(
-				admin.FieldPanel("Code"),
+			panels.PanelGroup(
+				panels.FieldPanel("Code"),
 			),
-			admin.TabbedPanel(
-				admin.PanelTab("Meta", admin.FieldPanel("Description")),
+			panels.TabbedPanel(
+				panels.PanelTab("Meta", panels.FieldPanel("Description")),
 			),
 		)
 
@@ -2251,20 +2252,20 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 	})
 
 	t.Run("PanelComparisonAcrossPanels", func(t *testing.T) {
-		panels := []admin.Panel{
-			admin.TitlePanel(admin.FieldPanel("Title")),
-			admin.RowPanel(
-				admin.FieldPanel("Code"),
-				admin.FieldPanel("MaxDiscount"),
+		panel := []panels.Panel{
+			panels.TitlePanel(panels.FieldPanel("Title")),
+			panels.RowPanel(
+				panels.FieldPanel("Code"),
+				panels.FieldPanel("MaxDiscount"),
 			),
-			admin.PanelGroup(
-				admin.FieldPanel("ValidFrom"),
+			panels.PanelGroup(
+				panels.FieldPanel("ValidFrom"),
 			),
-			admin.TabbedPanel(
-				admin.PanelTab("Extra", admin.FieldPanel("Description")),
+			panels.TabbedPanel(
+				panels.PanelTab("Extra", panels.FieldPanel("Description")),
 			),
-			&admin.AlertPanel{Type: admin.ALERT_INFO, HTML: "ignored"},
-			admin.JSONDetailPanel{FieldName: "CreatedAt"},
+			&panels.AlertPanel{Type: panels.ALERT_INFO, HTML: "ignored"},
+			panels.JSONDetailPanel{FieldName: "CreatedAt"},
 			&admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]]{
 				TargetType: &FormTestCouponItem{},
 				FieldName:  "Items",
@@ -2294,7 +2295,7 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 		}
 
 		// Identical instances -> HasChanged == false
-		compSame, err := admin.PanelComparison(context.Background(), panels, oldCoupon, sameCoupon)
+		compSame, err := panels.PanelComparison(context.Background(), panel, oldCoupon, sameCoupon)
 		if err != nil {
 			t.Fatalf("PanelComparison(same) failed: %v", err)
 		}
@@ -2307,7 +2308,7 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 		}
 
 		// Changed instances -> HasChanged == true and HTMLDiff markup present
-		compDiff, err := admin.PanelComparison(context.Background(), panels, oldCoupon, newCoupon)
+		compDiff, err := panels.PanelComparison(context.Background(), panel, oldCoupon, newCoupon)
 		if err != nil {
 			t.Fatalf("PanelComparison(diff) failed: %v", err)
 		}
@@ -2330,23 +2331,23 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 		}
 
 		// Only non-comparable panels -> returns nil, nil
-		emptyComp, err := admin.PanelComparison(context.Background(), []admin.Panel{
-			&admin.AlertPanel{HTML: "x"},
-			admin.JSONDetailPanel{FieldName: "CreatedAt"},
+		emptyComp, err := panels.PanelComparison(context.Background(), []panels.Panel{
+			&panels.AlertPanel{HTML: "x"},
+			panels.JSONDetailPanel{FieldName: "CreatedAt"},
 		}, oldCoupon, newCoupon)
 		if emptyComp != nil || err != nil {
 			t.Errorf("expected nil, nil when only non-comparable panels are present, got %v, %v", emptyComp, err)
 		}
 
 		// Single panel without mustWrap vs with mustWrap=true
-		singleUnwrapped, err := admin.PanelComparison(context.Background(), []admin.Panel{admin.FieldPanel("Title")}, oldCoupon, newCoupon)
+		singleUnwrapped, err := panels.PanelComparison(context.Background(), []panels.Panel{panels.FieldPanel("Title")}, oldCoupon, newCoupon)
 		if err != nil {
 			t.Fatalf("single PanelComparison failed: %v", err)
 		}
 		if _, isWrapper := singleUnwrapped.(compare.ComparisonWrapper); isWrapper {
 			t.Errorf("expected unwrapped comparison when mustWrap is omitted")
 		}
-		singleWrapped, err := admin.PanelComparison(context.Background(), []admin.Panel{admin.FieldPanel("Title")}, oldCoupon, newCoupon, true)
+		singleWrapped, err := panels.PanelComparison(context.Background(), []panels.Panel{panels.FieldPanel("Title")}, oldCoupon, newCoupon, true)
 		if err != nil {
 			t.Fatalf("wrapped PanelComparison failed: %v", err)
 		}
@@ -2356,17 +2357,17 @@ func TestAdminForm_PanelTreeAndPanelComparison(t *testing.T) {
 	})
 
 	t.Run("BuildPanelID", func(t *testing.T) {
-		if id := admin.BuildPanelID("k", nil, "email"); id != "panel-email" {
+		if id := panels.BuildPanelID("k", nil, "email"); id != "panel-email" {
 			t.Errorf("BuildPanelID with nil map = %q, want panel-email", id)
 		}
 		counts := make(map[string]int)
-		if id := admin.BuildPanelID("row", counts, "row"); id != "panel-row" {
+		if id := panels.BuildPanelID("row", counts, "row"); id != "panel-row" {
 			t.Errorf("first BuildPanelID = %q, want panel-row", id)
 		}
-		if id := admin.BuildPanelID("row", counts, "row"); id != "panel-row-1" {
+		if id := panels.BuildPanelID("row", counts, "row"); id != "panel-row-1" {
 			t.Errorf("second BuildPanelID = %q, want panel-row-1", id)
 		}
-		if id := admin.BuildPanelID("row", counts, "row"); id != "panel-row-2" {
+		if id := panels.BuildPanelID("row", counts, "row"); id != "panel-row-2" {
 			t.Errorf("third BuildPanelID = %q, want panel-row-2", id)
 		}
 	})
@@ -2468,26 +2469,26 @@ func TestAdminForm_FormViewOptionsAndGetAdminForm(t *testing.T) {
 // 14. ModelFormPanel with ManyToMany Relation (contrib/shop/app.go pattern)
 // ─────────────────────────────────────────────────────────────────────────────
 
-func buildShopCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.TabbedPanel(
-			admin.PanelTab(
+func buildShopCouponM2MPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.TabbedPanel(
+			panels.PanelTab(
 				trans.S("Coupon"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Description"),
-				admin.FieldPanel("Code"),
-				admin.RowPanel(
-					admin.FieldPanel("MaxDiscount"),
-					admin.FieldPanel("IsPercentage"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Description"),
+				panels.FieldPanel("Code"),
+				panels.RowPanel(
+					panels.FieldPanel("MaxDiscount"),
+					panels.FieldPanel("IsPercentage"),
 				),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Constraints"),
-				admin.FieldPanel("ValidFrom"),
-				admin.FieldPanel("ValidUntil"),
-				admin.FieldPanel("CreatedAt"),
+				panels.FieldPanel("ValidFrom"),
+				panels.FieldPanel("ValidUntil"),
+				panels.FieldPanel("CreatedAt"),
 			),
-			admin.PanelTab(
+			panels.PanelTab(
 				trans.S("Products"),
 				&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 					TargetType: &FormTestProduct{},
@@ -2496,11 +2497,11 @@ func buildShopCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
 					MinNum:     minNum,
 					MaxNum:     maxNum,
 					Extra:      extra,
-					Panels: []admin.Panel{
-						admin.FieldPanel("ID"),
-						admin.FieldPanel("Title"),
-						admin.FieldPanel("Slug"),
-						admin.FieldPanel("Price"),
+					Panels: []panels.Panel{
+						panels.FieldPanel("ID"),
+						panels.FieldPanel("Title"),
+						panels.FieldPanel("Slug"),
+						panels.FieldPanel("Price"),
 					},
 				},
 			),
@@ -2508,7 +2509,7 @@ func buildShopCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
 	}
 }
 
-func unwrapProductFormSet(t *testing.T, af *admin.AdminForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]) formsets.ListFormSet[modelforms.ModelForm[*FormTestProduct]] {
+func unwrapProductFormSet(t *testing.T, af *panels.PanelForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]) formsets.ListFormSet[modelforms.ModelForm[*FormTestProduct]] {
 	t.Helper()
 	fs := af.FormSet()
 	if fs == nil {
@@ -3037,9 +3038,9 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 	t.Run("Add_CreateCouponWithCustomFormAndSaveInstanceOnM2MPanel", func(t *testing.T) {
 		setupFormsTestDB(t)
 		var saveHookCalled bool
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Code"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Code"),
 			&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 				TargetType: &FormTestProduct{},
 				FieldName:  "Products",
@@ -3060,10 +3061,10 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 					inst.Slug = strings.ToUpper(inst.Slug)
 					return inst.Save(ctx)
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("Title"),
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("Price"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("Title"),
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("Price"),
 				},
 			},
 		}
@@ -3410,20 +3411,20 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 			MinNum:     0,
 			MaxNum:     5,
 			Extra:      1,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Price"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Price"),
 			},
 		}
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			subsetPanel,
 		}
 
@@ -3462,7 +3463,7 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 			baseCouponPOST("Subset M2M Coupon", "SUBSET1"),
 			inlineMgmtValues("Products", 1, 0, 0, 5),
 			url.Values{
-				"Products-0-Title":                           {"Panel Only Product"},
+				"Products-0-Title":                           {"panels.Panel Only Product"},
 				"Products-0-Price":                           {"123"},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
@@ -3487,7 +3488,7 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 		if len(linked) != 1 {
 			t.Fatalf("expected 1 linked product, got %d", len(linked))
 		}
-		if linked[0].Object.Title != "Panel Only Product" || linked[0].Object.Price != 123 {
+		if linked[0].Object.Title != "panels.Panel Only Product" || linked[0].Object.Price != 123 {
 			t.Errorf("unexpected saved product %+v", linked[0].Object)
 		}
 	})
@@ -3507,19 +3508,19 @@ func TestAdminForm_ModelFormPanelManyToMany(t *testing.T) {
 			MinNum:     0,
 			MaxNum:     5,
 			Extra:      1,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Quantity"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Quantity"),
 			},
 		}
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			itemSubsetPanel,
 		}
 
@@ -3673,7 +3674,7 @@ func inlineMgmtValues(prefix string, total, initial, minNum, maxNum int) url.Val
 	}
 }
 
-func submitAndSaveAdminForm[T attrs.Definer](t *testing.T, instance T, data url.Values, panels ...admin.Panel) *admin.AdminForm[modelforms.ModelForm[T], T] {
+func submitAndSaveAdminForm[T attrs.Definer](t *testing.T, instance T, data url.Values, panels ...panels.Panel) *panels.PanelForm[modelforms.ModelForm[T], T] {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/admin/test/submit", nil)
 	af := newTestAdminForm(req, instance, nil, panels...)
@@ -3695,7 +3696,7 @@ func submitAndSaveAdminForm[T attrs.Definer](t *testing.T, instance T, data url.
 	return af
 }
 
-func submitExpectInvalidAdminForm[T attrs.Definer](t *testing.T, instance T, data url.Values, panels ...admin.Panel) *admin.AdminForm[modelforms.ModelForm[T], T] {
+func submitExpectInvalidAdminForm[T attrs.Definer](t *testing.T, instance T, data url.Values, panels ...panels.Panel) *panels.PanelForm[modelforms.ModelForm[T], T] {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, "/admin/test/submit", nil)
 	af := newTestAdminForm(req, instance, nil, panels...)
@@ -3706,56 +3707,56 @@ func submitExpectInvalidAdminForm[T attrs.Definer](t *testing.T, instance T, dat
 	return af
 }
 
-func buildCouponOneToManyPanels(minNum, maxNum, extra int, opts ...func(*admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]])) []admin.Panel {
+func buildCouponOneToManyPanels(minNum, maxNum, extra int, opts ...func(*admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]])) []panels.Panel {
 	itemPanel := &admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]]{
 		TargetType: &FormTestCouponItem{},
 		FieldName:  "Items",
 		MinNum:     minNum,
 		MaxNum:     maxNum,
 		Extra:      extra,
-		Panels: []admin.Panel{
-			admin.FieldPanel("ID"),
-			admin.FieldPanel("ProductName"),
-			admin.FieldPanel("Quantity"),
+		Panels: []panels.Panel{
+			panels.FieldPanel("ID"),
+			panels.FieldPanel("ProductName"),
+			panels.FieldPanel("Quantity"),
 		},
 	}
 	for _, opt := range opts {
 		opt(itemPanel)
 	}
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Description"),
-		admin.FieldPanel("Code"),
-		admin.FieldPanel("MaxDiscount"),
-		admin.FieldPanel("IsPercentage"),
-		admin.FieldPanel("ValidFrom"),
-		admin.FieldPanel("ValidUntil"),
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Description"),
+		panels.FieldPanel("Code"),
+		panels.FieldPanel("MaxDiscount"),
+		panels.FieldPanel("IsPercentage"),
+		panels.FieldPanel("ValidFrom"),
+		panels.FieldPanel("ValidUntil"),
 		itemPanel,
 	}
 }
 
-func buildCouponManyToOnePanels(minNum, maxNum, extra int, opts ...func(*admin.ModelFormPanel[*FormTestCategory, modelforms.ModelForm[*FormTestCategory]])) []admin.Panel {
+func buildCouponManyToOnePanels(minNum, maxNum, extra int, opts ...func(*admin.ModelFormPanel[*FormTestCategory, modelforms.ModelForm[*FormTestCategory]])) []panels.Panel {
 	catPanel := &admin.ModelFormPanel[*FormTestCategory, modelforms.ModelForm[*FormTestCategory]]{
 		TargetType: &FormTestCategory{},
 		FieldName:  "Category",
 		MinNum:     minNum,
 		MaxNum:     maxNum,
 		Extra:      extra,
-		Panels: []admin.Panel{
-			admin.FieldPanel("Name"),
+		Panels: []panels.Panel{
+			panels.FieldPanel("Name"),
 		},
 	}
 	for _, opt := range opts {
 		opt(catPanel)
 	}
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Description"),
-		admin.FieldPanel("Code"),
-		admin.FieldPanel("MaxDiscount"),
-		admin.FieldPanel("IsPercentage"),
-		admin.FieldPanel("ValidFrom"),
-		admin.FieldPanel("ValidUntil"),
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Description"),
+		panels.FieldPanel("Code"),
+		panels.FieldPanel("MaxDiscount"),
+		panels.FieldPanel("IsPercentage"),
+		panels.FieldPanel("ValidFrom"),
+		panels.FieldPanel("ValidUntil"),
 		catPanel,
 	}
 }
@@ -3763,10 +3764,10 @@ func buildCouponManyToOnePanels(minNum, maxNum, extra int, opts ...func(*admin.M
 func buildAuthorOneToOnePanels(
 	includeBio bool, bioMin, bioMax, bioExtra int, bioOpts []func(*admin.ModelFormPanel[*FormTestAuthorBio, modelforms.ModelForm[*FormTestAuthorBio]]),
 	includeBadge bool, badgeMin, badgeMax, badgeExtra int, badgeOpts []func(*admin.ModelFormPanel[*FormTestAuthorBadge, modelforms.ModelForm[*FormTestAuthorBadge]]),
-) []admin.Panel {
-	panels := []admin.Panel{
-		admin.FieldPanel("Name"),
-		admin.FieldPanel("Email"),
+) []panels.Panel {
+	panel := []panels.Panel{
+		panels.FieldPanel("Name"),
+		panels.FieldPanel("Email"),
 	}
 	if includeBio {
 		bioPanel := &admin.ModelFormPanel[*FormTestAuthorBio, modelforms.ModelForm[*FormTestAuthorBio]]{
@@ -3775,16 +3776,16 @@ func buildAuthorOneToOnePanels(
 			MinNum:     bioMin,
 			MaxNum:     bioMax,
 			Extra:      bioExtra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("Headline"),
-				admin.FieldPanel("Website"),
-				admin.FieldPanel("ExperienceYears"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("Headline"),
+				panels.FieldPanel("Website"),
+				panels.FieldPanel("ExperienceYears"),
 			},
 		}
 		for _, opt := range bioOpts {
 			opt(bioPanel)
 		}
-		panels = append(panels, bioPanel)
+		panel = append(panel, bioPanel)
 	}
 	if includeBadge {
 		badgePanel := &admin.ModelFormPanel[*FormTestAuthorBadge, modelforms.ModelForm[*FormTestAuthorBadge]]{
@@ -3793,17 +3794,17 @@ func buildAuthorOneToOnePanels(
 			MinNum:     badgeMin,
 			MaxNum:     badgeMax,
 			Extra:      badgeExtra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("BadgeName"),
-				admin.FieldPanel("Tier"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("BadgeName"),
+				panels.FieldPanel("Tier"),
 			},
 		}
 		for _, opt := range badgeOpts {
 			opt(badgePanel)
 		}
-		panels = append(panels, badgePanel)
+		panel = append(panel, badgePanel)
 	}
-	return panels
+	return panel
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -4817,15 +4818,15 @@ func TestAdminForm_ModelFormPanelOneToOne(t *testing.T) {
 		if err != nil {
 			t.Fatalf("bioPanel.Forms failed: %v", err)
 		}
-		if bioForms[0].(admin.ClusterOrderableForm).FormOrder() != admin.FORM_ORDERING_PRE {
-			t.Errorf("expected direct O2O Bio FormOrder PRE, got %v", bioForms[0].(admin.ClusterOrderableForm).FormOrder())
+		if bioForms[0].(panels.ClusterOrderableForm).FormOrder() != panels.FORM_ORDERING_PRE {
+			t.Errorf("expected direct O2O Bio FormOrder PRE, got %v", bioForms[0].(panels.ClusterOrderableForm).FormOrder())
 		}
 		_, badgeForms, err := badgePanel.Forms(httptest.NewRequest(http.MethodGet, "/", nil), context.Background(), &FormTestAuthor{})
 		if err != nil {
 			t.Fatalf("badgePanel.Forms failed: %v", err)
 		}
-		if badgeForms[0].(admin.ClusterOrderableForm).FormOrder() != admin.FORM_ORDERING_POST {
-			t.Errorf("expected through O2O Badge FormOrder POST, got %v", badgeForms[0].(admin.ClusterOrderableForm).FormOrder())
+		if badgeForms[0].(panels.ClusterOrderableForm).FormOrder() != panels.FORM_ORDERING_POST {
+			t.Errorf("expected through O2O Badge FormOrder POST, got %v", badgeForms[0].(panels.ClusterOrderableForm).FormOrder())
 		}
 		if badgePanel.MaxNum != 1 {
 			t.Errorf("expected through O2O Badge MaxNum clamped to 1, got %d", badgePanel.MaxNum)

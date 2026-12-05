@@ -34,13 +34,13 @@ func Admin{{ $struct.Name }}ModelOptions() admin.ModelOptions {
         Model:                  &{{ $struct.Name }}{},
         Name:                   "{{ $struct.Name }}",
         AddView: admin.FormViewOptions{
-            Panels: []admin.Panel{ {{ range $i, $field := $struct.Fields }}
-                admin.FieldPanel("{{ $field.Name }}"),{{ end }}
+            Panels: []panels.Panel{ {{ range $i, $field := $struct.Fields }}
+                panels.FieldPanel("{{ $field.Name }}"),{{ end }}
             },
         },
         EditView: admin.FormViewOptions{
-            Panels: []admin.Panel{ {{ range $i, $field := $struct.Fields }}
-                admin.FieldPanel("{{ $field.Name }}"),{{ end }}
+            Panels: []panels.Panel{ {{ range $i, $field := $struct.Fields }}
+                panels.FieldPanel("{{ $field.Name }}"),{{ end }}
             },
         },
         ListView: admin.ListViewOptions{

@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 )
 
@@ -18,12 +19,12 @@ type PageDefinition struct {
 	// Panels for the model when creating a new page
 	//
 	// This contains fields from the custom model, as well as the underlying page node model.
-	AddPanels func(r *http.Request, page Page) []admin.Panel
+	AddPanels func(r *http.Request, page Page) []panels.Panel
 
 	// Panels for the model when editing a page
 	//
 	// This contains fields from the custom model, as well as the underlying page node model.
-	EditPanels func(r *http.Request, page Page) []admin.Panel
+	EditPanels func(r *http.Request, page Page) []panels.Panel
 
 	// Query for an instance of this model by its ID
 	GetForID func(ctx context.Context, ref *PageNode, id int64) (Page, error)

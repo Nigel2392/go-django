@@ -21,7 +21,7 @@
                 {{ include $Form.ErrorList "admin2/shared/forms/error_list.tmpl" }}
 
                 {{ range $Field := $Form.Fields }}
-                    {{ include $Field "admin2/shared/forms/form_panel.tmpl" }}
+                    {{ include $Field "panels./shared/forms/form_panel.tmpl" }}
                 {{ end }}
                 
                 <input class="button primary" type="submit" value="{{ T "Submit" }}">

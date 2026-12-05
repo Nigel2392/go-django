@@ -1,6 +1,6 @@
-# Admin Models, Forms, Panels, and Columns
+# panels.Models, Forms, Panels, and Columns
 
-Models registered with an admin app get full CRUD views (list, add, edit, single delete, and bulk delete), customizable form layouts via panels, inline relation formsets, sortable/actionable list columns, filters, search, and export.
+Models registered with an panels.app get full CRUD views (list, add, edit, single delete, and bulk delete), customizable form layouts via panels, inline relation formsets, sortable/actionable list columns, filters, search, and export.
 
 For site-level and app-level configuration, see:
 
@@ -166,15 +166,15 @@ admin.RegisterApp(
 			ViewOptions: admin.ViewOptions{
 				Exclude: []string{"ID", "CreatedAt", "UpdatedAt"},
 			},
-			Panels: []admin.Panel{
-				admin.TitlePanel(
-					admin.FieldPanel("Title"),
+			Panels: []panels.Panel{
+				panels.TitlePanel(
+					panels.FieldPanel("Title"),
 				).WithOutputFields("Slug"),
-				admin.RowPanel(
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("PublishedAt"),
+				panels.RowPanel(
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("PublishedAt"),
 				),
-				admin.FieldPanel("Body"),
+				panels.FieldPanel("Body"),
 			},
 		},
 		EditView: admin.FormViewOptions{
@@ -239,14 +239,14 @@ type AdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer] struct {
 	// ...
 }
 
-func NewAdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer](r *http.Request, form T1, panels ...Panel) *AdminForm[T1, T2]
+func Newpanels.orm[T1 modelforms.ModelForm[T2], T2 attrs.Definer](r *http.Request, form T1, panels ...Panel) *AdminForm[T1, T2]
 ```
 
 If a model implements `FormDefiner[T]`, `GetAdminForm` delegates form creation to `instance.AdminForm(r, app, model)`.
 
 Key behaviors of `AdminForm`:
 
-- **Field filtering from panels**: When `Panels` is non-empty, `AdminForm.Load()` collects every parent field referenced by non-`FormPanel` panels and removes unreferenced fields from the parent `ModelForm` via `DeleteField`. (If `Panels` is empty, `Load()` creates one `FieldPanel` per field.)
+- **Field filtering from panels**: When `Panels` is non-empty, `panels.orm.Load()` collects every parent field referenced by non-`FormPanel` panels and removes unreferenced fields from the parent `ModelForm` via `DeleteField`. (If `Panels` is empty, `Load()` creates one `FieldPanel` per field.)
 - **Transactional saving**: `AdminForm.Save()` / `SaveFunc()` starts a database transaction (`queries.StartTransaction`) when `APPVAR_DATABASE` is configured, commits only if all parent and inline forms save with zero errors, and rolls back on any error.
 - **Pre/post cluster save ordering (`ClusterOrderableForm`)**:
 
@@ -291,7 +291,7 @@ func HiddenFieldPanel(fieldname string, className ...string) Panel
 
 `FieldPanel` renders a collapsible `WidgetPanelComponent` containing the bound field's label, errors, help text, and widget.
 
-**Caveat on `HiddenFieldPanel`**: In `contrib/admin/form_panels.go`, `HiddenFieldPanel` currently constructs and returns `&fieldPanel{...}` identically to `FieldPanel`. Because `WidgetPanelComponent` omits `.panel__heading` and `.panel__help` only when `BoundField.Hidden()` is `true`, you must also hide the form field itself (for example with `fields.Hide(true)` in `attrs.Config.FormField` or `field.Hide(true)` inside `FormInit`) to render it purely as a hidden input.
+**Caveat on `HiddenFieldPanel`**: In `contrib/panels.form_panels.go`, `HiddenFieldPanel` currently constructs and returns `&fieldPanel{...}` identically to `FieldPanel`. Because `WidgetPanelComponent` omits `.panel__heading` and `.panel__help` only when `BoundField.Hidden()` is `true`, you must also hide the form field itself (for example with `fields.Hide(true)` in `attrs.Config.FormField` or `field.Hide(true)` inside `FormInit`) to render it purely as a hidden input.
 
 ### `TitlePanel`
 
@@ -336,7 +336,7 @@ type AlertPanel struct {
 }
 ```
 
-Renders an informational callout inside a form using either `HTML` (a `string`, `template.HTML`, or `trans.TranslateFunc`) or a custom `TemplateFile` rendered with `*admin.PanelContext`. Defaults to `ALERT_INFO`.
+Renders an informational callout inside a form using either `HTML` (a `string`, `template.HTML`, or `trans.TranslateFunc`) or a custom `TemplateFile` rendered with `*panels.PanelContext`. Defaults to `ALERT_INFO`.
 
 ### `TabbedPanel` and `PanelTab`
 
@@ -500,8 +500,8 @@ var BulkActionDelete *BaseBulkAction
 | Check ID | Level | Condition |
 | :--- | :--- | :--- |
 | `admin.model_not_fully_implemented` | Warning | Model does not implement both `models.ContextSaver` and `models.ContextDeleter` |
-| `admin.models.add_view.panels` | Warning | `!DisallowCreate` and `AddView` has no `GetHandler`, `Fields`, `Exclude`, or `Panels` |
-| `admin.models.edit_view.panels` | Warning | `!DisallowEdit` and `EditView` has no `GetHandler`, `Fields`, `Exclude`, or `Panels` |
-| `admin.models.list_view.panels` | Warning | `ListView` has no `GetHandler`, `Columns`, `Fields`, or `Exclude` |
+| `panels.models.add_view.panels` | Warning | `!DisallowCreate` and `AddView` has no `GetHandler`, `Fields`, `Exclude`, or `Panels` |
+| `panels.models.edit_view.panels` | Warning | `!DisallowEdit` and `EditView` has no `GetHandler`, `Fields`, `Exclude`, or `Panels` |
+| `panels.models.list_view.panels` | Warning | `ListView` has no `GetHandler`, `Columns`, `Fields`, or `Exclude` |
 | `admin.models.formfields.add` | Warning | `!DisallowCreate` and `AddView` includes model fields whose `FormField()` returns `nil` |
 | `admin.models.formfields.edit` | Warning | `!DisallowEdit` and form fields lack `FormField()` (note: `ModelDefinition.Check` currently inspects `m.AddView.ViewOptions` when checking `"edit"`) |

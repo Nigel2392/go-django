@@ -5,6 +5,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -48,34 +49,34 @@ var CouponsAdmin = admin.ModelOptions{
 		},
 	},
 	AddView: admin.FormViewOptions{
-		Panels: []admin.Panel{
-			admin.TabbedPanel(
-				admin.PanelTab(
+		Panels: []panels.Panel{
+			panels.TabbedPanel(
+				panels.PanelTab(
 					trans.S("Coupon"),
-					admin.TitlePanel(admin.FieldPanel("Title")),
-					admin.FieldPanel("Code"),
-					admin.FieldPanel("ShortDescription"),
-					admin.RowPanel(
-						admin.FieldPanel("MaxDiscount"),
-						admin.FieldPanel("IsPercentage"),
+					panels.TitlePanel(panels.FieldPanel("Title")),
+					panels.FieldPanel("Code"),
+					panels.FieldPanel("ShortDescription"),
+					panels.RowPanel(
+						panels.FieldPanel("MaxDiscount"),
+						panels.FieldPanel("IsPercentage"),
 					),
 				),
-				admin.PanelTab(
+				panels.PanelTab(
 					trans.S("Constraints"),
-					admin.FieldPanel("UsageLimit"),
-					admin.FieldPanel("MinOrderAmount"),
-					admin.FieldPanel("ValidFrom"),
-					admin.FieldPanel("ValidUntil"),
+					panels.FieldPanel("UsageLimit"),
+					panels.FieldPanel("MinOrderAmount"),
+					panels.FieldPanel("ValidFrom"),
+					panels.FieldPanel("ValidUntil"),
 				),
-				admin.PanelTab(
+				panels.PanelTab(
 					trans.S("Products"),
 					&admin.ModelFormPanel[*coupons.CouponProductThrough, modelforms.ModelForm[*coupons.CouponProductThrough]]{
 						TargetType: &coupons.CouponProductThrough{},
 						FieldName:  "Products",
 						Classname:  "collapsible",
 						MinNum:     1,
-						Panels: []admin.Panel{
-							admin.FieldPanel("Product"),
+						Panels: []panels.Panel{
+							panels.FieldPanel("Product"),
 						},
 					},
 				),
@@ -83,39 +84,39 @@ var CouponsAdmin = admin.ModelOptions{
 		},
 	},
 	EditView: admin.FormViewOptions{
-		Panels: []admin.Panel{
-			admin.TabbedPanel(
-				admin.PanelTab(
+		Panels: []panels.Panel{
+			panels.TabbedPanel(
+				panels.PanelTab(
 					trans.S("Coupon"),
-					admin.TitlePanel(admin.FieldPanel("Title")),
-					admin.FieldPanel("Code"),
-					admin.FieldPanel("ShortDescription"),
-					admin.FieldPanel("CreatedBy"),
-					admin.RowPanel(
-						admin.FieldPanel("MaxDiscount"),
-						admin.FieldPanel("IsPercentage"),
+					panels.TitlePanel(panels.FieldPanel("Title")),
+					panels.FieldPanel("Code"),
+					panels.FieldPanel("ShortDescription"),
+					panels.FieldPanel("CreatedBy"),
+					panels.RowPanel(
+						panels.FieldPanel("MaxDiscount"),
+						panels.FieldPanel("IsPercentage"),
 					),
 				),
-				admin.PanelTab(
+				panels.PanelTab(
 					// Constraints for the coupon
 					trans.S("Constraints"),
-					admin.FieldPanel("UsageCount"),
-					admin.FieldPanel("UsageLimit"),
-					admin.FieldPanel("MinOrderAmount"),
-					admin.FieldPanel("ValidFrom"),
-					admin.FieldPanel("ValidUntil"),
-					admin.FieldPanel("CreatedAt"),
-					admin.FieldPanel("UpdatedAt"),
+					panels.FieldPanel("UsageCount"),
+					panels.FieldPanel("UsageLimit"),
+					panels.FieldPanel("MinOrderAmount"),
+					panels.FieldPanel("ValidFrom"),
+					panels.FieldPanel("ValidUntil"),
+					panels.FieldPanel("CreatedAt"),
+					panels.FieldPanel("UpdatedAt"),
 				),
-				admin.PanelTab(
+				panels.PanelTab(
 					trans.S("Products"),
 					&admin.ModelFormPanel[*coupons.CouponProductThrough, modelforms.ModelForm[*coupons.CouponProductThrough]]{
 						TargetType: &coupons.CouponProductThrough{},
 						FieldName:  "Products",
 						Classname:  "collapsible",
 						MinNum:     1,
-						Panels: []admin.Panel{
-							admin.FieldPanel("Product"),
+						Panels: []panels.Panel{
+							panels.FieldPanel("Product"),
 						},
 					},
 				),

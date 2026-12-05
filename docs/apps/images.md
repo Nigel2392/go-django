@@ -1,13 +1,13 @@
 # Images
 
-The `images` app (`github.com/Nigel2392/go-django/contrib/images`) provides an `Image` model, an admin gallery list and search view, an image chooser modal with inline upload, HTTP serving endpoints (including 1-hour ID-based caching), and a home dashboard panel.
+The `images` app (`github.com/Nigel2392/go-django/contrib/images`) provides an `Image` model, an panels.gallery list and search view, an image chooser modal with inline upload, HTTP serving endpoints (including 1-hour ID-based caching), and a home dashboard panel.
 
 ## Table of Contents
 
 - [Installation and Options](#installation-and-options)
 - [The `Image` Model](#the-image-model)
 - [Routes and Template Usage](#routes-and-template-usage)
-- [Admin Gallery, Search, Chooser, and Dashboard Panel](#admin-gallery-search-chooser-and-dashboard-panel)
+- [panels.Gallery, Search, Chooser, and Dashboard Panel](#admin-gallery-search-chooser-and-dashboard-panel)
 - [Migrations and Table Creation](#migrations-and-table-creation)
 - [Notes and Caveats](#notes-and-caveats)
 
@@ -149,14 +149,14 @@ See [Routing](../routing.md) and [Rendering](../rendering.md) for template URL r
 
 ---
 
-## Admin Gallery, Search, Chooser, and Dashboard Panel
+## panels.Gallery, Search, Chooser, and Dashboard Panel
 
 During `Init`, `images` registers:
 
 - **Admin App & Gallery List**: Registers the `"images"` admin app (`MenuOrder: 10`) and `&Image{}` (`AdminImageModelOptions(App)`). Instead of a plain table, `ListView.GetHandler` renders a thumbnail gallery grid (`images/image_list.tmpl`) ordered by `-CreatedAt` (up to 25 items per page).
 - **Admin Search**: Configures `searches.SearchOptions` on `Title` and `Path` using `SearchComponent` (`images/image_search_list.tmpl`) to render thumbnail search results.
 - **Admin Chooser**: Registers a `contrib/admin/chooser` definition for `*Image` with a custom thumbnail modal grid (`images/images_chooser_list.tmpl`), search on `Title` and `Path`, `ExtraData` (`caption`, `filesize`), and inline image upload (`CreatePage`).
-- **Home Dashboard Panel**: Registers a display panel on `admin.RegisterHomePageDisplayPanelHook` displaying the `Image`/`Images` count and linking to the admin image gallery.
+- **Home Dashboard Panel**: Registers a display panel on `panels.RegisterHomePageDisplayPanelHook` displaying the `Image`/`Images` count and linking to the admin image gallery.
 
 See [Admin App](./admin/app.md) and [Admin Models](./admin/models.md) for admin integration details.
 

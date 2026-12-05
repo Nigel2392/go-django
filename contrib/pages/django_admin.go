@@ -10,6 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -206,11 +207,11 @@ var pageAdminModelOptions = admin.ModelOptions{
 	},
 	AddView: admin.FormViewOptions{
 		SaveInstance: saveInstanceFunc,
-		Panels: []admin.Panel{
-			admin.TitlePanel(
+		Panels: []panels.Panel{
+			panels.TitlePanel(
 				admin.FieldPanel("Title"),
 			),
-			admin.RowPanel(
+			panels.RowPanel(
 				admin.FieldPanel("Path"),
 				admin.FieldPanel("Depth"),
 			),
@@ -225,11 +226,11 @@ var pageAdminModelOptions = admin.ModelOptions{
 	EditView: admin.FormViewOptions{
 		SaveInstance: saveInstanceFunc,
 		// Change form interaction
-		Panels: []admin.Panel{
-			admin.TitlePanel(
+		Panels: []panels.Panel{
+			panels.TitlePanel(
 				admin.FieldPanel("Title"),
 			),
-			admin.RowPanel(
+			panels.RowPanel(
 				admin.FieldPanel("Path"),
 				admin.FieldPanel("Depth"),
 			),

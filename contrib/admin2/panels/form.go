@@ -1,4 +1,4 @@
-package admin
+package panels
 
 import (
 	"context"
@@ -29,35 +29,13 @@ import (
 )
 
 var (
-	_ forms.Form                          = (*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
-	_ modelforms.ModelForm[attrs.Definer] = (*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
+	_ forms.Form                          = (*PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
+	_ modelforms.ModelForm[attrs.Definer] = (*PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
 )
 
-type FORM_ORDERING int
+var _ modelforms.ModelForm[attrs.Definer] = (*PanelForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
 
-const (
-	FORM_ORDERING_PRE  FORM_ORDERING = -1
-	FORM_ORDERING_NONE FORM_ORDERING = 0
-	FORM_ORDERING_POST FORM_ORDERING = 1
-)
-
-type ClusterOrderableForm interface {
-	FormOrder() FORM_ORDERING
-}
-
-type postSaveForm interface {
-	FormField() string
-	ParentField() string
-}
-
-type ClusterOrderableFormT[FORMTYPE forms.Minimum] interface {
-	Form() FORMTYPE
-	ClusterOrderableForm
-}
-
-var _ modelforms.ModelForm[attrs.Definer] = (*AdminForm[modelforms.ModelForm[attrs.Definer], attrs.Definer])(nil)
-
-type AdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer] struct {
+type PanelForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer] struct {
 	Form    T1
 	Panels  []Panel
 	Request *http.Request
@@ -66,15 +44,15 @@ type AdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer] struct {
 	formset formsets.ListFormSet[formsets.BaseFormSetForm]
 }
 
-func NewAdminForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer](r *http.Request, form T1, panels ...Panel) *AdminForm[T1, T2] {
-	return &AdminForm[T1, T2]{
+func NewPanelForm[T1 modelforms.ModelForm[T2], T2 attrs.Definer](r *http.Request, form T1, panels ...Panel) *PanelForm[T1, T2] {
+	return &PanelForm[T1, T2]{
 		Form:    form,
 		Panels:  panels,
 		Request: r,
 	}
 }
 
-func (a *AdminForm[T1, T2]) Unwrap() []any {
+func (a *PanelForm[T1, T2]) Unwrap() []any {
 	var fs = a.FormSet()
 	if fs == nil {
 		return []any{a}
@@ -83,15 +61,15 @@ func (a *AdminForm[T1, T2]) Unwrap() []any {
 	return []any{a, fs}
 }
 
-func (a *AdminForm[T1, T2]) EditContext(key string, context ctx.Context) {
+func (a *PanelForm[T1, T2]) EditContext(key string, context ctx.Context) {
 	context.Set(key, a.BoundForm())
 }
 
-func (a *AdminForm[T1, T2]) Context() context.Context {
+func (a *PanelForm[T1, T2]) Context() context.Context {
 	return a.Form.Context()
 }
 
-func (a *AdminForm[T1, T2]) WithContext(ctx context.Context) {
+func (a *PanelForm[T1, T2]) WithContext(ctx context.Context) {
 	a.Form.WithContext(ctx)
 	var formset = a.FormSet()
 	if formset != nil {
@@ -99,63 +77,63 @@ func (a *AdminForm[T1, T2]) WithContext(ctx context.Context) {
 	}
 }
 
-func (a *AdminForm[T1, T2]) Media() media.Media {
+func (a *PanelForm[T1, T2]) Media() media.Media {
 	var m = a.Form.Media()
 	if fs := a.FormSet(); fs != nil {
 		m = m.Merge(fs.Media())
 	}
 	return m
 }
-func (a *AdminForm[T1, T2]) Prefix() string {
+func (a *PanelForm[T1, T2]) Prefix() string {
 	return a.Form.Prefix()
 }
-func (a *AdminForm[T1, T2]) SetPrefix(prefix string) {
+func (a *PanelForm[T1, T2]) SetPrefix(prefix string) {
 	a.Form.SetPrefix(prefix)
 
 	if a.FormSet() != nil {
 		a.FormSet().SetPrefix(prefix)
 	}
 }
-func (a *AdminForm[T1, T2]) Renderer() forms.FormRenderer {
+func (a *PanelForm[T1, T2]) Renderer() forms.FormRenderer {
 	return a.Form.Renderer()
 }
-func (a *AdminForm[T1, T2]) SetRenderer(renderer forms.FormRenderer) {
+func (a *PanelForm[T1, T2]) SetRenderer(renderer forms.FormRenderer) {
 	a.Form.SetRenderer(renderer)
 }
-func (a *AdminForm[T1, T2]) SetInitial(initial map[string]interface{}) {
+func (a *PanelForm[T1, T2]) SetInitial(initial map[string]interface{}) {
 	a.Form.SetInitial(initial)
 }
-func (a *AdminForm[T1, T2]) SetValidators(validators ...func(forms.Form, map[string]interface{}) []error) {
+func (a *PanelForm[T1, T2]) SetValidators(validators ...func(forms.Form, map[string]interface{}) []error) {
 	a.Form.SetValidators(validators...)
 }
-func (a *AdminForm[T1, T2]) Ordering(o []string) {
+func (a *PanelForm[T1, T2]) Ordering(o []string) {
 	a.Form.Ordering(o)
 }
-func (a *AdminForm[T1, T2]) FieldOrder() []string {
+func (a *PanelForm[T1, T2]) FieldOrder() []string {
 	return a.Form.FieldOrder()
 }
-func (a *AdminForm[T1, T2]) FormValue(name string) any {
+func (a *PanelForm[T1, T2]) FormValue(name string) any {
 	return a.Form.FormValue(name)
 }
-func (a *AdminForm[T1, T2]) Field(name string) (fields.Field, bool) {
+func (a *PanelForm[T1, T2]) Field(name string) (fields.Field, bool) {
 	return a.Form.Field(name)
 }
-func (a *AdminForm[T1, T2]) Widget(name string) (widgets.Widget, bool) {
+func (a *PanelForm[T1, T2]) Widget(name string) (widgets.Widget, bool) {
 	return a.Form.Widget(name)
 }
-func (a *AdminForm[T1, T2]) Fields() []fields.Field {
+func (a *PanelForm[T1, T2]) Fields() []fields.Field {
 	return a.Form.Fields()
 }
-func (a *AdminForm[T1, T2]) Widgets() []widgets.Widget {
+func (a *PanelForm[T1, T2]) Widgets() []widgets.Widget {
 	return a.Form.Widgets()
 }
-func (a *AdminForm[T1, T2]) AddField(name string, field fields.Field) {
+func (a *PanelForm[T1, T2]) AddField(name string, field fields.Field) {
 	a.Form.AddField(name, field)
 }
-func (a *AdminForm[T1, T2]) DeleteField(name string) bool {
+func (a *PanelForm[T1, T2]) DeleteField(name string) bool {
 	return a.Form.DeleteField(name)
 }
-func (a *AdminForm[T1, T2]) AddWidget(name string, widget widgets.Widget) {
+func (a *PanelForm[T1, T2]) AddWidget(name string, widget widgets.Widget) {
 	a.Form.AddWidget(name, widget)
 }
 
@@ -257,7 +235,7 @@ func collectFormSetBoundErrors(root any) (*orderedmap.OrderedMap[string, []error
 	return errMap, fieldLabels
 }
 
-func (a *AdminForm[T1, T2]) UnpackErrors(bound forms.BoundForm, boundErrors *orderedmap.OrderedMap[string, []error]) []forms.FieldError {
+func (a *PanelForm[T1, T2]) UnpackErrors(bound forms.BoundForm, boundErrors *orderedmap.OrderedMap[string, []error]) []forms.FieldError {
 	if a.formset == nil {
 		return forms.UnpackErrors(bound, a.Form, boundErrors, func(s string) (forms.Field, bool) {
 			return a.Form.Field(s)
@@ -302,7 +280,7 @@ func (a *AdminForm[T1, T2]) UnpackErrors(bound forms.BoundForm, boundErrors *ord
 	return errorsList
 }
 
-func (a *AdminForm[T1, T2]) BoundForm() forms.BoundForm {
+func (a *PanelForm[T1, T2]) BoundForm() forms.BoundForm {
 	var form = forms.NewBoundForm(a.Context(), a, nil)
 
 	return NewPanelBoundForm(
@@ -311,10 +289,10 @@ func (a *AdminForm[T1, T2]) BoundForm() forms.BoundForm {
 	)
 }
 
-func (a *AdminForm[T1, T2]) BoundFields() *orderedmap.OrderedMap[string, forms.BoundField] {
+func (a *PanelForm[T1, T2]) BoundFields() *orderedmap.OrderedMap[string, forms.BoundField] {
 	return a.Form.BoundFields()
 }
-func (a *AdminForm[T1, T2]) BoundErrors() *orderedmap.OrderedMap[string, []error] {
+func (a *PanelForm[T1, T2]) BoundErrors() *orderedmap.OrderedMap[string, []error] {
 	var baseErrs = a.Form.BoundErrors()
 	if a.formset == nil {
 		return baseErrs
@@ -342,7 +320,7 @@ func (a *AdminForm[T1, T2]) BoundErrors() *orderedmap.OrderedMap[string, []error
 	}
 	return merged
 }
-func (a *AdminForm[T1, T2]) ErrorList() []error {
+func (a *PanelForm[T1, T2]) ErrorList() []error {
 	var errList = a.Form.ErrorList()
 	if a.formset != nil {
 		var mgmt = a.formset.ManagementForm()
@@ -353,20 +331,20 @@ func (a *AdminForm[T1, T2]) ErrorList() []error {
 	}
 	return errList
 }
-func (a *AdminForm[T1, T2]) WithData(data url.Values, files map[string][]filesystem.FileHeader, r *http.Request) {
+func (a *PanelForm[T1, T2]) WithData(data url.Values, files map[string][]filesystem.FileHeader, r *http.Request) {
 	a.Request = r
 	a.Form.WithData(data, files, r)
 	if a.formset != nil {
 		a.formset.WithData(data, files, r)
 	}
 }
-func (a *AdminForm[T1, T2]) InitialData() map[string]interface{} {
+func (a *PanelForm[T1, T2]) InitialData() map[string]interface{} {
 	return a.Form.InitialData()
 }
-func (a *AdminForm[T1, T2]) CleanedData() map[string]interface{} {
+func (a *PanelForm[T1, T2]) CleanedData() map[string]interface{} {
 	return a.Form.CleanedData()
 }
-func (a *AdminForm[T1, T2]) HasChanged() bool {
+func (a *PanelForm[T1, T2]) HasChanged() bool {
 	var (
 		fields  = make([]string, 0)
 		fieldsM = make(map[string]struct{})
@@ -383,7 +361,7 @@ func (a *AdminForm[T1, T2]) HasChanged() bool {
 		}
 	}
 
-	// logger.Warnf("AdminForm: Checking for changes in fields: %v", fields)
+	// logger.Warnf("PanelForm: Checking for changes in fields: %v", fields)
 
 	for _, fieldName := range fields {
 		var f, ok = a.Form.Field(fieldName)
@@ -400,64 +378,64 @@ func (a *AdminForm[T1, T2]) HasChanged() bool {
 		}
 
 		if f.HasChanged(initial[fieldName], cleaned[fieldName]) {
-			// logger.Warnf("AdminForm: Field %s has changed (initial: %v, cleaned: %v)", fieldName, initial[fieldName], cleaned[fieldName])
+			// logger.Warnf("PanelForm: Field %s has changed (initial: %v, cleaned: %v)", fieldName, initial[fieldName], cleaned[fieldName])
 			return true
 		}
 	}
 
 	if a.formset != nil && a.formset.HasChanged() {
-		// logger.Warnf("AdminForm: Formset has changed")
+		// logger.Warnf("PanelForm: Formset has changed")
 		return true
 	}
 
-	// logger.Warnf("AdminForm: No fields have changed")
+	// logger.Warnf("PanelForm: No fields have changed")
 
 	return false
 }
-func (a *AdminForm[T1, T2]) PrefixName(name string) (prefixedName string) {
+func (a *PanelForm[T1, T2]) PrefixName(name string) (prefixedName string) {
 	return a.Form.PrefixName(name)
 }
-func (a *AdminForm[T1, T2]) FieldMap() *orderedmap.OrderedMap[string, forms.Field] {
+func (a *PanelForm[T1, T2]) FieldMap() *orderedmap.OrderedMap[string, forms.Field] {
 	return a.Form.FieldMap()
 }
 
-func (f *AdminForm[T1, T2]) Validators() []func(forms.Form, map[string]interface{}) []error {
+func (f *PanelForm[T1, T2]) Validators() []func(forms.Form, map[string]interface{}) []error {
 	return f.Form.Validators()
 }
 
-func (f *AdminForm[T1, T2]) OnValid() signals.Signal[forms.Form] {
+func (f *PanelForm[T1, T2]) OnValid() signals.Signal[forms.Form] {
 	return f.Form.OnValid()
 }
 
-func (f *AdminForm[T1, T2]) OnInvalid() signals.Signal[forms.Form] {
+func (f *PanelForm[T1, T2]) OnInvalid() signals.Signal[forms.Form] {
 	return f.Form.OnInvalid()
 }
 
-func (f *AdminForm[T1, T2]) OnFinalize() signals.Signal[forms.Form] {
+func (f *PanelForm[T1, T2]) OnFinalize() signals.Signal[forms.Form] {
 	return f.Form.OnFinalize()
 }
 
-func (f *AdminForm[T1, T2]) BindCleanedData(invalid, defaults, cleaned map[string]interface{}) {
+func (f *PanelForm[T1, T2]) BindCleanedData(invalid, defaults, cleaned map[string]interface{}) {
 	f.Form.BindCleanedData(invalid, defaults, cleaned)
 }
 
-func (f *AdminForm[T1, T2]) CleanedDataUnsafe() map[string]interface{} {
+func (f *PanelForm[T1, T2]) CleanedDataUnsafe() map[string]interface{} {
 	return f.Form.CleanedDataUnsafe()
 }
 
-func (f *AdminForm[T1, T2]) Data() (url.Values, map[string][]filesystem.FileHeader) {
+func (f *PanelForm[T1, T2]) Data() (url.Values, map[string][]filesystem.FileHeader) {
 	return f.Form.Data()
 }
-func (f *AdminForm[T1, T2]) WasCleaned() bool {
+func (f *PanelForm[T1, T2]) WasCleaned() bool {
 	return f.Form.WasCleaned()
 }
-func (a *AdminForm[T1, T2]) AddFormError(errorList ...error) {
+func (a *PanelForm[T1, T2]) AddFormError(errorList ...error) {
 	a.Form.AddFormError(errorList...)
 }
-func (a *AdminForm[T1, T2]) AddError(name string, errorList ...error) {
+func (a *PanelForm[T1, T2]) AddError(name string, errorList ...error) {
 	a.Form.AddError(name, errorList...)
 }
-func (a *AdminForm[T1, T2]) IsValid(ctx context.Context) (valid bool) {
+func (a *PanelForm[T1, T2]) IsValid(ctx context.Context) (valid bool) {
 	valid = true
 
 	if validDef, ok := any(a.Form).(forms.IsValidDefiner); ok {
@@ -472,11 +450,11 @@ func (a *AdminForm[T1, T2]) IsValid(ctx context.Context) (valid bool) {
 	return valid
 }
 
-func (a *AdminForm[T1, T2]) SetOnLoad(fn func(model T2, initialData map[string]interface{})) {
+func (a *PanelForm[T1, T2]) SetOnLoad(fn func(model T2, initialData map[string]interface{})) {
 	a.Form.SetOnLoad(fn)
 }
 
-func walkPanels(panels []Panel, walk func(Panel) (stop bool)) {
+func walkPanels(panel []Panel, walk func(Panel) (stop bool)) {
 	var _walk func(list []Panel)
 	_walk = func(list []Panel) {
 		for _, p := range list {
@@ -498,10 +476,10 @@ func walkPanels(panels []Panel, walk func(Panel) (stop bool)) {
 		}
 	}
 
-	_walk(panels)
+	_walk(panel)
 }
 
-func collectParentFormFields(panels []Panel) map[string]struct{} {
+func collectParentFormFields(panel []Panel) map[string]struct{} {
 	var fields = make(map[string]struct{})
 	var walk func(list []Panel)
 	walk = func(list []Panel) {
@@ -521,11 +499,11 @@ func collectParentFormFields(panels []Panel) map[string]struct{} {
 			}
 		}
 	}
-	walk(panels)
+	walk(panel)
 	return fields
 }
 
-func (a *AdminForm[T1, T2]) Load() {
+func (a *PanelForm[T1, T2]) Load() {
 	a.Form.Load()
 
 	var fields = a.FieldMap()
@@ -578,7 +556,7 @@ func (a *AdminForm[T1, T2]) Load() {
 	}
 }
 
-func (a *AdminForm[T1, T2]) FormSet() formsets.ListFormSet[formsets.BaseFormSetForm] {
+func (a *PanelForm[T1, T2]) FormSet() formsets.ListFormSet[formsets.BaseFormSetForm] {
 	if a.formset != nil {
 		return a.formset
 	}
@@ -619,7 +597,7 @@ func (a *AdminForm[T1, T2]) FormSet() formsets.ListFormSet[formsets.BaseFormSetF
 				continue
 			}
 
-			formSets[panelPathPart(panel, i)] = fMap
+			formSets[PathPart(panel, i)] = fMap
 			formsList = append(formsList, formList...)
 		}
 	}
@@ -664,7 +642,7 @@ func (a *AdminForm[T1, T2]) FormSet() formsets.ListFormSet[formsets.BaseFormSetF
 	//return formsList //, nil
 }
 
-func (a *AdminForm[T1, T2]) startSaveTx(origCtx context.Context) (context.Context, drivers.DatabaseSpecificTransaction, error) {
+func (a *PanelForm[T1, T2]) startSaveTx(origCtx context.Context) (context.Context, drivers.DatabaseSpecificTransaction, error) {
 	if django.Global == nil || django.Global.Settings == nil || djangoapps.CONFIG.Get[any](django.APPVAR_DATABASE) == nil {
 		return origCtx, nil, nil
 	}
@@ -676,7 +654,7 @@ func (a *AdminForm[T1, T2]) startSaveTx(origCtx context.Context) (context.Contex
 	return txCtx, tx, nil
 }
 
-func (a *AdminForm[T1, T2]) SaveFunc(fn func(context.Context, T1) (map[string]interface{}, error)) (map[string]interface{}, error) {
+func (a *PanelForm[T1, T2]) SaveFunc(fn func(context.Context, T1) (map[string]interface{}, error)) (map[string]interface{}, error) {
 	if len(a.forms) == 0 {
 		a.FormSet()
 	}
@@ -758,7 +736,7 @@ outer:
 			continue
 		}
 
-		if p, ok := clusterable.(postSaveForm); ok && p.ParentField() != "" && p.FormField() != "" {
+		if p, ok := clusterable.(PostSaveForm); ok && p.ParentField() != "" && p.FormField() != "" {
 			v, ok := data[p.ParentField()]
 			if !ok || attrs.IsZero(v) {
 				if inst := a.Form.Instance(); !versatile.IsZero(inst) {
@@ -824,13 +802,13 @@ outer:
 
 // Forms() ([]formsets.BaseFormSetForm, error)
 
-func (a *AdminForm[T1, T2]) Save() (map[string]interface{}, error) {
+func (a *PanelForm[T1, T2]) Save() (map[string]interface{}, error) {
 	return a.SaveFunc(func(ctx context.Context, t T1) (map[string]interface{}, error) {
 		return a.Form.Save()
 	})
 }
 
-func (a *AdminForm[T1, T2]) SaveForms(formList ...forms.Form) (err error) {
+func (a *PanelForm[T1, T2]) SaveForms(formList ...forms.Form) (err error) {
 	if len(formList) == 0 && len(a.forms) == 0 {
 		a.FormSet()
 	}
@@ -884,7 +862,7 @@ func (a *AdminForm[T1, T2]) SaveForms(formList ...forms.Form) (err error) {
 	return nil
 }
 
-func (a *AdminForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
+func (a *PanelForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 	var rV = reflect.ValueOf(form)
 	var cleaned = form.CleanedData()
 	var deleted, _ = cleaned["__DELETED__"].(string)
@@ -922,7 +900,7 @@ func (a *AdminForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 			return
 		}
 
-		logger.Debugf("AdminForm: deleting form %T, instance: %v", form, instanceVal)
+		logger.Debugf("PanelForm: deleting form %T, instance: %v", form, instanceVal)
 		deleted, err := models.DeleteModel(a.Context(), instanceVal.(attrs.Definer))
 		if err != nil {
 			logger.Errorf("could not delete model %T: %v", instanceVal, err)
@@ -954,15 +932,15 @@ func (a *AdminForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 	}
 }
 
-func (a *AdminForm[T1, T2]) SetFields(fields ...string) {
+func (a *PanelForm[T1, T2]) SetFields(fields ...string) {
 	a.Form.SetFields(fields...)
 }
-func (a *AdminForm[T1, T2]) SetExclude(exclude ...string) {
+func (a *PanelForm[T1, T2]) SetExclude(exclude ...string) {
 	a.Form.SetExclude(exclude...)
 }
-func (a *AdminForm[T1, T2]) Instance() T2 {
+func (a *PanelForm[T1, T2]) Instance() T2 {
 	return a.Form.Instance()
 }
-func (a *AdminForm[T1, T2]) SetInstance(model T2) {
+func (a *PanelForm[T1, T2]) SetInstance(model T2) {
 	a.Form.SetInstance(model)
 }

@@ -325,18 +325,18 @@ func NewAppConfig() django.AppConfig {
 				},
 				AddView: admin.FormViewOptions{
 					ViewOptions: admin.ViewOptions{Exclude: []string{"ID"}},
-					Panels: []admin.Panel{
-						admin.TitlePanel(admin.FieldPanel("Title")),
-						admin.FieldPanel("Description"),
-						admin.FieldPanel("Done"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(panels.FieldPanel("Title")),
+						panels.FieldPanel("Description"),
+						panels.FieldPanel("Done"),
 					},
 				},
 				EditView: admin.FormViewOptions{
 					ViewOptions: admin.ViewOptions{Exclude: []string{"ID"}},
-					Panels: []admin.Panel{
-						admin.TitlePanel(admin.FieldPanel("Title")),
-						admin.FieldPanel("Description"),
-						admin.FieldPanel("Done"),
+					Panels: []panels.Panel{
+						panels.TitlePanel(panels.FieldPanel("Title")),
+						panels.FieldPanel("Description"),
+						panels.FieldPanel("Done"),
 					},
 				},
 				ListView: admin.ListViewOptions{

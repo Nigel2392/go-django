@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/pages"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
@@ -107,24 +108,24 @@ func NewAppConfig() django.AppConfig {
 					"github.com/Nigel2392/go-django/example/chocolaterie/src/chocolaterie.ChocolateListPage",
 				},
 			},
-			AddPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-				return []admin.Panel{
-					admin.TitlePanel(
+			AddPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+				return []panels.Panel{
+					panels.TitlePanel(
 						admin.FieldPanel("Title"),
 					),
-					admin.RowPanel(
+					panels.RowPanel(
 						admin.FieldPanel("UrlPath"),
 						admin.FieldPanel("Slug"),
 					),
 					admin.FieldPanel("Description"),
 				}
 			},
-			EditPanels: func(r *http.Request, page pages.Page) []admin.Panel {
-				return []admin.Panel{
-					admin.TitlePanel(
+			EditPanels: func(r *http.Request, page pages.Page) []panels.Panel {
+				return []panels.Panel{
+					panels.TitlePanel(
 						admin.FieldPanel("Title"),
 					),
-					admin.RowPanel(
+					panels.RowPanel(
 						admin.FieldPanel("UrlPath"),
 						admin.FieldPanel("Slug"),
 					),

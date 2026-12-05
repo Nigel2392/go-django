@@ -3,6 +3,7 @@ package adminsite
 import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -31,18 +32,18 @@ var CustomersAdmin = admin.ModelOptions{
 		ViewOptions: admin.ViewOptions{
 			Fields: []string{"Email", "FirstName", "LastName"},
 		},
-		Panels: []admin.Panel{
+		Panels: []panels.Panel{
 			admin.FieldPanel("Email"),
-			admin.RowPanel(admin.FieldPanel("FirstName"), admin.FieldPanel("LastName")),
+			panels.RowPanel(admin.FieldPanel("FirstName"), admin.FieldPanel("LastName")),
 		},
 	},
 	EditView: admin.FormViewOptions{
 		ViewOptions: admin.ViewOptions{
 			Fields: []string{"Email", "FirstName", "LastName"},
 		},
-		Panels: []admin.Panel{
+		Panels: []panels.Panel{
 			admin.FieldPanel("Email"),
-			admin.RowPanel(admin.FieldPanel("FirstName"), admin.FieldPanel("LastName")),
+			panels.RowPanel(admin.FieldPanel("FirstName"), admin.FieldPanel("LastName")),
 		},
 	},
 }

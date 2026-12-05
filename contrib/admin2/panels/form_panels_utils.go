@@ -1,4 +1,4 @@
-package admin
+package panels
 
 import (
 	"context"
@@ -94,7 +94,7 @@ func BindPanels(panels []Panel, r *http.Request, panelCount map[string]int, form
 	return func(yield func(int, BoundPanel) bool) {
 		var idx = 0
 		for i, panel := range panels {
-			var boundPanel = panel.Bind(r, panelCount, form, ctx, instance, boundFields, fMap[panelPathPart(panel, i)])
+			var boundPanel = panel.Bind(r, panelCount, form, ctx, instance, boundFields, fMap[PathPart(panel, i)])
 			if boundPanel == nil {
 				continue
 			}

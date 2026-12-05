@@ -5,7 +5,7 @@ import (
 	"html/template"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -36,8 +36,8 @@ type Supplier struct {
 	TextLabel       func(ctx context.Context) string
 	TextDescription func(ctx context.Context) string
 	ProductModel    func(ctx context.Context) products.ProductModel
-	AddPanel        func(ctx context.Context) []admin.Panel
-	EditPanel       func(ctx context.Context) []admin.Panel
+	AddPanel        func(ctx context.Context) []panels.Panel
+	EditPanel       func(ctx context.Context) []panels.Panel
 	OrderBlockType  func(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 	OrderIsAccepted func(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
 }
@@ -79,14 +79,14 @@ func (s *Supplier) ProductType(ctx context.Context) products.ProductModel {
 	return s.ProductModel(ctx)
 }
 
-func (s *Supplier) ProductAddPanel(ctx context.Context) []admin.Panel {
+func (s *Supplier) ProductAddPanel(ctx context.Context) []panels.Panel {
 	if s.AddPanel == nil {
 		return nil
 	}
 	return s.AddPanel(ctx)
 }
 
-func (s *Supplier) ProductEditPanel(ctx context.Context) []admin.Panel {
+func (s *Supplier) ProductEditPanel(ctx context.Context) []panels.Panel {
 	if s.EditPanel == nil {
 		return nil
 	}

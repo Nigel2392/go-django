@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin2"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
@@ -256,33 +257,33 @@ func NewAppConfig(cnf Config) django.AppConfig {
 						ViewOptions: admin.ViewOptions{},
 					},
 					EditView: admin.FormViewOptions{
-						Panels: []admin.Panel{
-							admin.TabbedPanel(
-								admin.PanelTab(
+						Panels: []panels.Panel{
+							panels.TabbedPanel(
+								panels.PanelTab(
 									trans.S("General"),
-									admin.TitlePanel(admin.RowPanel(
-										admin.FieldPanel("ID"),
-										admin.FieldPanel("UniqueIdentifier"),
+									panels.TitlePanel(panels.RowPanel(
+										panels.FieldPanel("ID"),
+										panels.FieldPanel("UniqueIdentifier"),
 									)),
-									admin.FieldPanel("ProviderName"),
-									admin.FieldPanel("CreatedAt"),
-									admin.FieldPanel("UpdatedAt"),
+									panels.FieldPanel("ProviderName"),
+									panels.FieldPanel("CreatedAt"),
+									panels.FieldPanel("UpdatedAt"),
 								),
-								admin.PanelTab(
+								panels.PanelTab(
 									trans.S("Authentication"),
-									admin.FieldPanel("TokenType"),
-									admin.FieldPanel("AccessToken"),
-									admin.FieldPanel("RefreshToken"),
-									admin.FieldPanel("ExpiresAt"),
+									panels.FieldPanel("TokenType"),
+									panels.FieldPanel("AccessToken"),
+									panels.FieldPanel("RefreshToken"),
+									panels.FieldPanel("ExpiresAt"),
 								),
-								admin.PanelTab(
+								panels.PanelTab(
 									trans.S("Details"),
-									&admin.AlertPanel{
-										Type:  admin.ALERT_INFO,
+									&panels.AlertPanel{
+										Type:  panels.ALERT_INFO,
 										Label: trans.S("User Data"),
 										HTML:  trans.S("User data retrieved from the OAuth2 provider."),
 									},
-									&admin.JSONDetailPanel{
+									&panels.JSONDetailPanel{
 										FieldName: "Data",
 										Ordering: func(r *http.Request, fields map[string]forms.BoundField) []string {
 											var providerField, _ = fields["ProviderName"]
@@ -301,14 +302,14 @@ func NewAppConfig(cnf Config) django.AppConfig {
 										},
 									},
 								),
-								admin.PanelTab(
+								panels.PanelTab(
 									trans.S("Authorization"),
-									admin.RowPanel(
-										admin.FieldPanel("IsAdministrator"),
-										admin.FieldPanel("IsActive"),
+									panels.RowPanel(
+										panels.FieldPanel("IsAdministrator"),
+										panels.FieldPanel("IsActive"),
 									),
-									admin.FieldPanel("Groups"),
-									admin.FieldPanel("Permissions"),
+									panels.FieldPanel("Groups"),
+									panels.FieldPanel("Permissions"),
 								),
 							),
 						},

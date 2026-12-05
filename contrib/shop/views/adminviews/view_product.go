@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
@@ -238,7 +239,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(transactionCtx)
 
 	var model = supplierVal.ProductType(r.Context())
-	var form = forms.NewAdminForm(r, model, func(p products.ProductModel) []admin.Panel {
+	var form = forms.NewAdminForm(r, model, func(p products.ProductModel) []panels.Panel {
 		return supplierVal.ProductAddPanel(r.Context())
 	})
 
@@ -269,7 +270,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 		return nil
 	}
 
-	var view = &views.FormView[*admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]]{
+	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/products/admin/add.tmpl",
@@ -289,7 +290,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel] {
 			return form
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
@@ -300,7 +301,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 			initial["Supplier"] = supplierVal.InternalName()
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]) {
 			var instance = form.Instance()
 			except.Assert(
 				instance != nil,
@@ -414,7 +415,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 		)
 	}
 
-	var form = forms.NewAdminForm(r, specific, func(p products.ProductModel) []admin.Panel {
+	var form = forms.NewAdminForm(r, specific, func(p products.ProductModel) []panels.Panel {
 		return backend.ProductEditPanel(r.Context())
 	})
 
@@ -441,7 +442,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 		return err
 	}
 
-	var view = &views.FormView[*admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]]{
+	var view = &views.FormView[*panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]]{
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/products/admin/edit.tmpl",
@@ -462,7 +463,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 
 			return context, nil
 		},
-		GetFormFn: func(req *http.Request) *admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel] {
+		GetFormFn: func(req *http.Request) *panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel] {
 			return form
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
@@ -475,7 +476,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 			}
 			return initial
 		},
-		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *admin.AdminForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]) {
+		SuccessFn: func(w http.ResponseWriter, req *http.Request, form *panels.PanelForm[*modelforms.BaseModelForm[products.ProductModel], products.ProductModel]) {
 			var instance = form.Instance()
 			except.Assert(
 				instance != nil,

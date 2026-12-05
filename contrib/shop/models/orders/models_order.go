@@ -5,6 +5,7 @@ import (
 	"html/template"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/paystate"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
@@ -37,9 +38,9 @@ func (m *Order) BeforeCreate(ctx context.Context) error {
 	return nil
 }
 
-func (m *Order) AddPanels(ctx context.Context) []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("State"),
+func (m *Order) AddPanels(ctx context.Context) []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("State"),
 		&admin.ModelFormPanel[*OrderItem, modelforms.ModelForm[*OrderItem]]{
 			TargetType: &OrderItem{},
 			FieldName:  "OrderItems",
@@ -48,15 +49,15 @@ func (m *Order) AddPanels(ctx context.Context) []admin.Panel {
 			MinNum: 1,
 			// DisallowAdd:    true,
 			// DisallowRemove: true,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Amount"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Amount"),
 			},
 		},
 	}
 }
 
-func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
+func (m *Order) EditPanels(ctx context.Context) ([]panels.Panel, error) {
 	if m.Payments == nil {
 		attrs.Define(ctx, m).Get("Payments")
 	}
@@ -70,13 +71,13 @@ func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
 		return nil, errors.Wrap(err, "EditPanels")
 	}
 
-	var paymentPanels = make([]admin.Panel, 0, n)
+	var paymentPanels = make([]panels.Panel, 0, n)
 	for row, err := range paymentRows {
 		if err != nil {
 			return nil, errors.Wrap(err, "EditPanels/paymentRows")
 		}
 
-		var alertType = admin.ALERT_INFO
+		var alertType = panels.ALERT_INFO
 		switch row.Object.State {
 		case paystate.STATUS_CANCEL,
 			paystate.STATUS_EXPIRED,
@@ -84,21 +85,21 @@ func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
 			paystate.STATUS_FAILURE,
 			paystate.STATUS_CHARGEBACK,
 			paystate.STATUS_PARTIAL_REFUND:
-			alertType = admin.ALERT_ERROR
+			alertType = panels.ALERT_ERROR
 
 		case paystate.STATUS_VERIFY,
 			paystate.STATUS_AUTHORIZE,
 			paystate.STATUS_REFUNDING,
 			paystate.STATUS_REFUND,
 			paystate.STATUS_PARTLY_CAPTURED:
-			alertType = admin.ALERT_WARNING
+			alertType = panels.ALERT_WARNING
 
 		case paystate.STATUS_PAID,
 			paystate.STATUS_NO_PAYMENT_REQUIRED:
-			alertType = admin.ALERT_SUCCESS
+			alertType = panels.ALERT_SUCCESS
 		}
 
-		paymentPanels = append(paymentPanels, &admin.AlertPanel{
+		paymentPanels = append(paymentPanels, &panels.AlertPanel{
 			Type:  alertType,
 			Label: trans.S("Payment %s", row.Object.ID.String()),
 			HTML:  paymentHistoryHTML(ctx, row.Object),
@@ -106,8 +107,8 @@ func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
 	}
 
 	if len(paymentPanels) == 0 {
-		paymentPanels = append(paymentPanels, &admin.AlertPanel{
-			Type:  admin.ALERT_ERROR,
+		paymentPanels = append(paymentPanels, &panels.AlertPanel{
+			Type:  panels.ALERT_ERROR,
 			Label: trans.S("No payments"),
 			HTML: template.HTMLEscapeString(trans.T(
 				ctx, "No payments on record for order %q",
@@ -121,23 +122,23 @@ func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
 		return nil, errors.Wrap(err, "EditPanels/coupons")
 	}
 	if len(couponPanels) == 0 {
-		couponPanels = []admin.Panel{
-			&admin.AlertPanel{
-				Type: admin.ALERT_INFO,
+		couponPanels = []panels.Panel{
+			&panels.AlertPanel{
+				Type: panels.ALERT_INFO,
 				HTML: trans.S("No coupons redeemed for this order."),
 			},
 		}
 	}
 
-	tabs := []admin.TabPanel{
-		admin.PanelTab(
+	tabs := []panels.TabPanel{
+		panels.PanelTab(
 			trans.S("Product Details"),
-			admin.FieldPanel("ID"),
-			admin.FieldPanel("State"),
-			admin.FieldPanel("Processed"),
-			admin.FieldPanel("Completed"),
+			panels.FieldPanel("ID"),
+			panels.FieldPanel("State"),
+			panels.FieldPanel("Processed"),
+			panels.FieldPanel("Completed"),
 		),
-		admin.PanelTab(
+		panels.PanelTab(
 			trans.S("Order Items"),
 			&admin.ModelFormPanel[*OrderItem, modelforms.ModelForm[*OrderItem]]{
 				TargetType: &OrderItem{},
@@ -147,23 +148,23 @@ func (m *Order) EditPanels(ctx context.Context) ([]admin.Panel, error) {
 				MinNum: 1,
 				// DisallowAdd:    true,
 				// DisallowRemove: true,
-				Panels: []admin.Panel{
-					admin.FieldPanel("ID"),
-					admin.FieldPanel("Amount"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("ID"),
+					panels.FieldPanel("Amount"),
 				},
 			},
 		),
-		admin.PanelTab(
+		panels.PanelTab(
 			trans.S("Payment Details"),
 			paymentPanels...,
 		),
-		admin.PanelTab(
+		panels.PanelTab(
 			trans.S("Redeemed Coupons"),
 			couponPanels...,
 		),
 	}
 
-	return []admin.Panel{admin.TabbedPanel(tabs...)}, nil
+	return []panels.Panel{panels.TabbedPanel(tabs...)}, nil
 }
 
 func (m *Order) FieldDefs(ctx context.Context) attrs.Definitions {

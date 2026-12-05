@@ -74,25 +74,6 @@ type AppDefinition struct {
 	modelsByName map[string]*ModelDefinition
 }
 
-// BuildRouting mounts the app index and its models beneath the admin route.
-func (a *AppDefinition) BuildRouting(rt mux.Multiplexer, admin *AdminApplication) {
-	appRoute := rt.Any("apps/"+a.Name+"/", views.Serve(&AdminAppIndexView{
-		AdminSite: admin,
-		App:       a,
-	}), a.Name)
-
-	if a.Models != nil {
-		for entry := a.Models.Front(); entry != nil; entry = entry.Next() {
-			model := entry.Value
-			if current, ok := a.modelsByName[model.GetName()]; ok && current != model {
-				continue
-			}
-			model.BuildRouting(appRoute, admin, a)
-		}
-	}
-	restoreAdminRouteVars(appRoute, a.Name, "")
-}
-
 func (a *AppDefinition) Register(opts ModelOptions) *ModelDefinition {
 
 	if opts.Model == nil {

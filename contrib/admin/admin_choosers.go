@@ -3,6 +3,7 @@ package admin
 import (
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	django "github.com/Nigel2392/go-django/src"
@@ -54,7 +55,7 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 				form.AddWidget(name, widget)
 			}
 
-			var adminForm = &AdminForm[modelforms.ModelForm[T], T]{
+			var adminForm = &panels.PanelForm[modelforms.ModelForm[T], T]{
 				Panels:  adminModel.AddView.Panels,
 				Form:    form,
 				Request: req,

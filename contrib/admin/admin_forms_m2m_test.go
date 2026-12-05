@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin2/panels"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	qfields "github.com/Nigel2392/go-django/queries/src/fields"
@@ -561,7 +562,7 @@ func setupM2MExtendedTestDB(t *testing.T) drivers.Database {
 func assertAdminFormSaveReportedError[T1 modelforms.ModelForm[T2], T2 attrs.Definer](
 	t *testing.T,
 	saveErr error,
-	af *admin.AdminForm[T1, T2],
+	af *panels.PanelForm[T1, T2],
 	wantErr error,
 	wantSubstr string,
 ) {
@@ -620,77 +621,77 @@ func couponEditPOST(c *FormTestCoupon) url.Values {
 	return v
 }
 
-func buildStrictCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Code"),
+func buildStrictCouponM2MPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Code"),
 		&admin.ModelFormPanel[*M2MTestStrictProduct, modelforms.ModelForm[*M2MTestStrictProduct]]{
 			TargetType: &M2MTestStrictProduct{},
 			FieldName:  "Products",
 			MinNum:     minNum,
 			MaxNum:     maxNum,
 			Extra:      extra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Price"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Price"),
 			},
 		},
 	}
 }
 
-func buildGuardedCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Code"),
+func buildGuardedCouponM2MPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Code"),
 		&admin.ModelFormPanel[*M2MTestGuardedProduct, modelforms.ModelForm[*M2MTestGuardedProduct]]{
 			TargetType: &M2MTestGuardedProduct{},
 			FieldName:  "Products",
 			MinNum:     minNum,
 			MaxNum:     maxNum,
 			Extra:      extra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("SKU"),
-				admin.FieldPanel("Price"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("SKU"),
+				panels.FieldPanel("Price"),
 			},
 		},
 	}
 }
 
-func buildFattrsULIDCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Code"),
+func buildFattrsULIDCouponM2MPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Code"),
 		&admin.ModelFormPanel[*M2MTestFattrsULIDProduct, modelforms.ModelForm[*M2MTestFattrsULIDProduct]]{
 			TargetType: &M2MTestFattrsULIDProduct{},
 			FieldName:  "Products",
 			MinNum:     minNum,
 			MaxNum:     maxNum,
 			Extra:      extra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
-				admin.FieldPanel("Price"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
+				panels.FieldPanel("Price"),
 			},
 		},
 	}
 }
 
-func buildNoSaverCouponM2MPanels(minNum, maxNum, extra int) []admin.Panel {
-	return []admin.Panel{
-		admin.FieldPanel("Title"),
-		admin.FieldPanel("Code"),
+func buildNoSaverCouponM2MPanels(minNum, maxNum, extra int) []panels.Panel {
+	return []panels.Panel{
+		panels.FieldPanel("Title"),
+		panels.FieldPanel("Code"),
 		&admin.ModelFormPanel[*M2MTestNoSaverProduct, modelforms.ModelForm[*M2MTestNoSaverProduct]]{
 			TargetType: &M2MTestNoSaverProduct{},
 			FieldName:  "Products",
 			MinNum:     minNum,
 			MaxNum:     maxNum,
 			Extra:      extra,
-			Panels: []admin.Panel{
-				admin.FieldPanel("ID"),
-				admin.FieldPanel("Title"),
+			Panels: []panels.Panel{
+				panels.FieldPanel("ID"),
+				panels.FieldPanel("Title"),
 			},
 		},
 	}
@@ -756,9 +757,9 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 		setupM2MExtendedTestDB(t)
 		sentinelErr := errors.New("custom SaveInstance failed on add")
 		coupon := &FormTestCoupon{}
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Code"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Code"),
 			&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 				TargetType: &FormTestProduct{},
 				FieldName:  "Products",
@@ -768,11 +769,11 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 				SaveInstance: func(_ context.Context, _ modelforms.ModelForm[*FormTestProduct], _ *FormTestProduct) error {
 					return sentinelErr
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("ID"),
-					admin.FieldPanel("Title"),
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("Price"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("ID"),
+					panels.FieldPanel("Title"),
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("Price"),
 				},
 			},
 		}
@@ -830,14 +831,14 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 			t.Fatalf("link product: %v", err)
 		}
 
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 				TargetType: &FormTestProduct{},
 				FieldName:  "Products",
@@ -847,11 +848,11 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 				SaveInstance: func(_ context.Context, _ modelforms.ModelForm[*FormTestProduct], _ *FormTestProduct) error {
 					return sentinelErr
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("ID"),
-					admin.FieldPanel("Title"),
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("Price"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("ID"),
+					panels.FieldPanel("Title"),
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("Price"),
 				},
 			},
 		}
@@ -897,9 +898,9 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 		errSecondFailed := errors.New("second product save failed")
 		coupon := &FormTestCoupon{}
 
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Code"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Code"),
 			&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 				TargetType: &FormTestProduct{},
 				FieldName:  "Products",
@@ -912,11 +913,11 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 					}
 					return inst.Save(ctx)
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("ID"),
-					admin.FieldPanel("Title"),
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("Price"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("ID"),
+					panels.FieldPanel("Title"),
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("Price"),
 				},
 			},
 		}
@@ -1071,19 +1072,19 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 	// 8. End-to-end views.FormView: inline M2M save failure must NOT call SuccessFn and must re-render with errors.
 	t.Run("FormView_PostInlineM2MSaveFailureDoesNotInvokeSuccessFn", func(t *testing.T) {
 		setupM2MExtendedTestDB(t)
-		panels := buildStrictCouponM2MPanels(0, 5, 1)
+		panel := buildStrictCouponM2MPanels(0, 5, 1)
 		var successCalled bool
 
-		fv := &views.FormView[*admin.AdminForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon]]{
+		fv := &views.FormView[*panels.PanelForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon]]{
 			BaseView: views.BaseView{
 				AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 				BaseTemplateKey: "m2m_test_views",
 				TemplateName:    "m2m_test_views/form.tmpl",
 			},
-			GetFormFn: func(req *http.Request) *admin.AdminForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon] {
-				return newTestAdminForm(req, &M2MTestStrictCoupon{}, nil, panels...)
+			GetFormFn: func(req *http.Request) *panels.PanelForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon] {
+				return newTestAdminForm(req, &M2MTestStrictCoupon{}, nil, panel...)
 			},
-			SuccessFn: func(w http.ResponseWriter, _ *http.Request, _ *admin.AdminForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon]) {
+			SuccessFn: func(w http.ResponseWriter, _ *http.Request, _ *panels.PanelForm[modelforms.ModelForm[*M2MTestStrictCoupon], *M2MTestStrictCoupon]) {
 				successCalled = true
 				w.WriteHeader(http.StatusSeeOther)
 			},
@@ -1122,20 +1123,20 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 	// 9. End-to-end views.FormView happy path: valid coupon + inline M2M product invokes SuccessFn and persists.
 	t.Run("FormView_PostInlineM2MSaveSuccessInvokesSuccessFnAndPersists", func(t *testing.T) {
 		setupM2MExtendedTestDB(t)
-		panels := buildShopCouponM2MPanels(0, 5, 1)
+		panel := buildShopCouponM2MPanels(0, 5, 1)
 		var successCalled bool
 		var savedCoupon *FormTestCoupon
 
-		fv := &views.FormView[*admin.AdminForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]]{
+		fv := &views.FormView[*panels.PanelForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]]{
 			BaseView: views.BaseView{
 				AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 				BaseTemplateKey: "m2m_test_views",
 				TemplateName:    "m2m_test_views/form.tmpl",
 			},
-			GetFormFn: func(req *http.Request) *admin.AdminForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon] {
-				return newTestAdminForm(req, &FormTestCoupon{}, nil, panels...)
+			GetFormFn: func(req *http.Request) *panels.PanelForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon] {
+				return newTestAdminForm(req, &FormTestCoupon{}, nil, panel...)
 			},
-			SuccessFn: func(w http.ResponseWriter, _ *http.Request, form *admin.AdminForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]) {
+			SuccessFn: func(w http.ResponseWriter, _ *http.Request, form *panels.PanelForm[modelforms.ModelForm[*FormTestCoupon], *FormTestCoupon]) {
 				successCalled = true
 				savedCoupon = form.Instance()
 				w.WriteHeader(http.StatusSeeOther)
@@ -1689,14 +1690,14 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 			t.Fatalf("link p1: %v", err)
 		}
 
-		panels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+		panels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 				TargetType:     &FormTestProduct{},
 				FieldName:      "Products",
@@ -1705,11 +1706,11 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 				Extra:          0,
 				DisallowAdd:    true,
 				DisallowRemove: true,
-				Panels: []admin.Panel{
-					admin.FieldPanel("ID"),
-					admin.FieldPanel("Title"),
-					admin.FieldPanel("Slug"),
-					admin.FieldPanel("Price"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("ID"),
+					panels.FieldPanel("Title"),
+					panels.FieldPanel("Slug"),
+					panels.FieldPanel("Price"),
 				},
 			},
 		}
@@ -1768,34 +1769,34 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 
 	// 18. Multiple inline ModelFormPanels (O2M Items + M2M Products) in the same TabbedPanel.
 	t.Run("MultipleInlinePanels_O2MAndM2MInSameTabbedAdminForm", func(t *testing.T) {
-		buildMultiInlinePanels := func(m2mSaveHook func(context.Context, modelforms.ModelForm[*FormTestProduct], *FormTestProduct) error) []admin.Panel {
-			return []admin.Panel{
-				admin.TabbedPanel(
-					admin.PanelTab(
+		buildMultiInlinePanels := func(m2mSaveHook func(context.Context, modelforms.ModelForm[*FormTestProduct], *FormTestProduct) error) []panels.Panel {
+			return []panels.Panel{
+				panels.TabbedPanel(
+					panels.PanelTab(
 						trans.S("Coupon"),
-						admin.FieldPanel("Title"),
-						admin.FieldPanel("Description"),
-						admin.FieldPanel("Code"),
-						admin.FieldPanel("MaxDiscount"),
-						admin.FieldPanel("IsPercentage"),
-						admin.FieldPanel("ValidFrom"),
-						admin.FieldPanel("ValidUntil"),
+						panels.FieldPanel("Title"),
+						panels.FieldPanel("Description"),
+						panels.FieldPanel("Code"),
+						panels.FieldPanel("MaxDiscount"),
+						panels.FieldPanel("IsPercentage"),
+						panels.FieldPanel("ValidFrom"),
+						panels.FieldPanel("ValidUntil"),
 					),
-					admin.PanelTab(
+					panels.PanelTab(
 						trans.S("Items"),
 						&admin.ModelFormPanel[*FormTestCouponItem, modelforms.ModelForm[*FormTestCouponItem]]{
 							TargetType: &FormTestCouponItem{},
 							FieldName:  "Items",
 							MinNum:     0,
 							MaxNum:     5,
-							Panels: []admin.Panel{
-								admin.FieldPanel("ID"),
-								admin.FieldPanel("ProductName"),
-								admin.FieldPanel("Quantity"),
+							Panels: []panels.Panel{
+								panels.FieldPanel("ID"),
+								panels.FieldPanel("ProductName"),
+								panels.FieldPanel("Quantity"),
 							},
 						},
 					),
-					admin.PanelTab(
+					panels.PanelTab(
 						trans.S("Products"),
 						&admin.ModelFormPanel[*FormTestProduct, modelforms.ModelForm[*FormTestProduct]]{
 							TargetType:   &FormTestProduct{},
@@ -1803,11 +1804,11 @@ func TestAdminForm_ModelFormPanelManyToMany_Extended(t *testing.T) {
 							MinNum:       0,
 							MaxNum:       5,
 							SaveInstance: m2mSaveHook,
-							Panels: []admin.Panel{
-								admin.FieldPanel("ID"),
-								admin.FieldPanel("Title"),
-								admin.FieldPanel("Slug"),
-								admin.FieldPanel("Price"),
+							Panels: []panels.Panel{
+								panels.FieldPanel("ID"),
+								panels.FieldPanel("Title"),
+								panels.FieldPanel("Slug"),
+								panels.FieldPanel("Price"),
 							},
 						},
 					),
@@ -1915,15 +1916,15 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 		return pA, pB, pC
 	}
 
-	buildPanels := func(minNum, maxNum, extra int, saveFn func(context.Context, modelforms.ModelForm[*FormTestCouponProduct], *FormTestCouponProduct) error) []admin.Panel {
-		return []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+	buildPanels := func(minNum, maxNum, extra int, saveFn func(context.Context, modelforms.ModelForm[*FormTestCouponProduct], *FormTestCouponProduct) error) []panels.Panel {
+		return []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			&admin.ModelFormPanel[*FormTestCouponProduct, modelforms.ModelForm[*FormTestCouponProduct]]{
 				TargetType:   &FormTestCouponProduct{},
 				FieldName:    "Products",
@@ -1943,8 +1944,8 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 					})
 					return mf
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("Product"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("Product"),
 				},
 			},
 		}
@@ -1991,7 +1992,7 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Single Through", "THRU1"),
 			inlineMgmtValues("Products", 1, 0, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2015,10 +2016,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Multi Through", "THRU2"),
 			inlineMgmtValues("Products", 2, 0, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(pB.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pB.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2051,7 +2052,7 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Blank PK", "BLANKPK"),
 			inlineMgmtValues("Products", 1, 0, 1, 5),
 			url.Values{
-				"Products-0-Product":                           {""},
+				"Products-0-Product":                         {""},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2073,14 +2074,14 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 		// 2. Non-existent PK on ForeignKeyFormField / ModelSelect fails validation.
 		cBad := &FormTestCoupon{}
 		reqBad := httptest.NewRequest(http.MethodPost, "/admin/coupon/add", nil)
-		fkPanels := []admin.Panel{
-			admin.FieldPanel("Title"),
-			admin.FieldPanel("Description"),
-			admin.FieldPanel("Code"),
-			admin.FieldPanel("MaxDiscount"),
-			admin.FieldPanel("IsPercentage"),
-			admin.FieldPanel("ValidFrom"),
-			admin.FieldPanel("ValidUntil"),
+		fkPanels := []panels.Panel{
+			panels.FieldPanel("Title"),
+			panels.FieldPanel("Description"),
+			panels.FieldPanel("Code"),
+			panels.FieldPanel("MaxDiscount"),
+			panels.FieldPanel("IsPercentage"),
+			panels.FieldPanel("ValidFrom"),
+			panels.FieldPanel("ValidUntil"),
 			&admin.ModelFormPanel[*FormTestCouponProduct, modelforms.ModelForm[*FormTestCouponProduct]]{
 				TargetType: &FormTestCouponProduct{},
 				FieldName:  "Products",
@@ -2097,8 +2098,8 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 					})
 					return mf
 				},
-				Panels: []admin.Panel{
-					admin.FieldPanel("Product"),
+				Panels: []panels.Panel{
+					panels.FieldPanel("Product"),
 				},
 			},
 		}
@@ -2107,7 +2108,7 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Bad FK PK", "BADFKPK"),
 			inlineMgmtValues("Products", 1, 0, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {"999999"},
+				"Products-0-Product":                         {"999999"},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2137,10 +2138,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Dup Add", "DUPADD"),
 			inlineMgmtValues("Products", 2, 0, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2189,10 +2190,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2239,10 +2240,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(existing[0])},
+				"Products-0-Product":                         {fmt.Sprint(existing[0])},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(existing[1])},
+				"Products-1-Product":                         {fmt.Sprint(existing[1])},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2275,10 +2276,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(initialIDs[1])},
+				"Products-0-Product":                         {fmt.Sprint(initialIDs[1])},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(initialIDs[0])},
+				"Products-1-Product":                         {fmt.Sprint(initialIDs[0])},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2309,10 +2310,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pB.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pB.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(pC.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pC.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2343,10 +2344,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"true"},
-				"Products-1-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
@@ -2375,10 +2376,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			couponEditPOST(c),
 			inlineMgmtValues("Products", 2, 2, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"true"},
-				"Products-1-Product":                           {fmt.Sprint(pB.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pB.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"true"},
 			},
@@ -2413,10 +2414,10 @@ func TestAdminForm_ModelFormPanelManyToMany_ThroughModel(t *testing.T) {
 			baseCouponPOST("Rollback Test", "ROLLBK1"),
 			inlineMgmtValues("Products", 2, 0, 0, 5),
 			url.Values{
-				"Products-0-Product":                           {fmt.Sprint(pA.ID)},
+				"Products-0-Product":                         {fmt.Sprint(pA.ID)},
 				"Products-0-" + formsets.ORDERING_FIELD_NAME: {"0"},
 				"Products-0-" + formsets.DELETION_FIELD_NAME: {"false"},
-				"Products-1-Product":                           {fmt.Sprint(pB.ID)},
+				"Products-1-Product":                         {fmt.Sprint(pB.ID)},
 				"Products-1-" + formsets.ORDERING_FIELD_NAME: {"1"},
 				"Products-1-" + formsets.DELETION_FIELD_NAME: {"false"},
 			},
