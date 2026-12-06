@@ -49,6 +49,10 @@ func (a *Application) GetDescription(ctx context.Context) string {
 func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 	var menuLabel = a.MenuLabel
 	if a.MenuLabel == nil {
+		menuLabel = a.Label
+	}
+
+	if menuLabel == nil {
 		menuLabel = trans.T(r.Context(), a.Name)
 	}
 
