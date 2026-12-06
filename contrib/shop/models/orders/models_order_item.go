@@ -66,7 +66,9 @@ func (m *OrderItem) AfterQuery(ctx context.Context) (err error) {
 }
 
 func (m *OrderItem) BeforeCreate(ctx context.Context) error {
-	m.ID = drivers.NewULID()
+	if m.ID.IsZero() {
+		m.ID = drivers.NewULID()
+	}
 	return nil
 }
 

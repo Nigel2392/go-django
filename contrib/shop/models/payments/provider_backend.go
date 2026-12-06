@@ -2,6 +2,7 @@ package payments
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"strings"
 
@@ -25,6 +26,73 @@ type ProviderBackend interface {
 	FixedFee(ctx context.Context) decimal.Decimal
 	PercentageFee(ctx context.Context) decimal.Decimal
 	Provider(ctx context.Context, account *ProviderAccount) (Provider, error)
+}
+
+// CurrencySupporter is an optional ProviderBackend capability allowing a single
+// PSP backend to accept multiple currencies. When unimplemented, BackendSupportsCurrency
+// falls back to comparing ProviderBackend.Currency(ctx).
+type CurrencySupporter interface {
+	SupportsCurrency(ctx context.Context, unit currency.Unit) bool
+}
+
+// PaymentMethodSpec describes a selectable payment method exposed by a multi-method PSP
+// (e.g. "ideal", "bancontact", "paypal", "card" under a single merchant account).
+type PaymentMethodSpec struct {
+	Code          string
+	Label         string
+	IconURL       string
+	MinAmount     decimal.Decimal
+	MaxAmount     decimal.Decimal
+	FixedFee      decimal.Decimal
+	PercentageFee decimal.Decimal
+}
+
+// AvailableForSubtotal reports whether this method's min/max bounds permit subtotal.
+func (s PaymentMethodSpec) AvailableForSubtotal(subtotal decimal.Decimal) bool {
+	if s.MinAmount.IsPositive() && subtotal.LessThan(s.MinAmount) {
+		return false
+	}
+	if s.MaxAmount.IsPositive() && subtotal.GreaterThan(s.MaxAmount) {
+		return false
+	}
+	return true
+}
+
+// MethodCatalogBackend is an optional ProviderBackend capability allowing one
+// ProviderAccount to expose multiple selectable payment methods in GET /api/payments/options
+// and quote/validate a chosen method code at checkout.
+// Implementations returning ErrNoMethodCatalog fall back to single-method account quoting.
+type MethodCatalogBackend interface {
+	PaymentMethods(ctx context.Context, subtotal price.Money) ([]PaymentMethodSpec, error)
+}
+
+// BackendSupportsCurrency reports whether backend accepts unit.
+func BackendSupportsCurrency(ctx context.Context, backend ProviderBackend, unit currency.Unit) bool {
+	if backend == nil || unit == (currency.Unit{}) {
+		return false
+	}
+	if supporter, ok := backend.(CurrencySupporter); ok {
+		return supporter.SupportsCurrency(ctx, unit)
+	}
+	supported := backend.Currency(ctx)
+	return supported != (currency.Unit{}) && supported == unit
+}
+
+// BackendPaymentMethods resolves a backend's dynamic method catalog when supported.
+// hasCatalog is false when backend does not implement MethodCatalogBackend or returns ErrNoMethodCatalog.
+func BackendPaymentMethods(ctx context.Context, backend ProviderBackend, subtotal price.Money) (methods []PaymentMethodSpec, hasCatalog bool, err error) {
+	catalog, ok := backend.(MethodCatalogBackend)
+	if !ok {
+		return nil, false, nil
+	}
+	methods, err = catalog.PaymentMethods(ctx, subtotal)
+	if errors.Is(err, ErrNoMethodCatalog) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, true, err
+	}
+	return methods, true, nil
 }
 
 // RegisterProvider registers (or replaces) a PSP backend keyed by its InternalName.
@@ -95,5 +163,9 @@ func (b *BoundProviderBackend) PercentageFee() decimal.Decimal {
 }
 
 func (b *BoundProviderBackend) Quote(subtotal price.Money) (price.Quote, error) {
-	return quoteBackend(b.Context, b.ProviderBackend, subtotal)
+	return quoteBackend(b.Context, b.ProviderBackend, subtotal, "")
+}
+
+func (b *BoundProviderBackend) QuoteMethod(subtotal price.Money, method string) (price.Quote, error) {
+	return quoteBackend(b.Context, b.ProviderBackend, subtotal, method)
 }

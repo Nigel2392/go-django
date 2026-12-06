@@ -299,8 +299,22 @@ func TestServiceOperations(t *testing.T) {
 		require.Error(t, err)
 
 		beforeCreates, beforeGets, beforeRefunds, beforeCancels := psp.creates, psp.gets, psp.refunds, psp.cancels
+
+		// Signal veto rolls back CreateFreePayment
+		vetoRecv, err := Signals.Start.Listen(ctx, func(context.Context, signals.Signal[PaymentStartedSignal], PaymentStartedSignal) error {
+			return errors.New("free start veto")
+		})
+		require.NoError(t, err)
+		_, err = CreateFreePayment(ctx, order, currency.EUR, id)
+		Signals.Start.Disconnect(ctx, vetoRecv)
+		require.Error(t, err)
+		_, err = getAttempt(ctx, id)
+		require.Error(t, err)
+
+		startsBefore := starts
 		p, err := CreateFreePayment(ctx, order, currency.EUR, id)
 		require.NoError(t, err)
+		require.Equal(t, startsBefore+1, starts, "CreateFreePayment must emit Signals.Start")
 		require.True(t, p.IsFreeCheckout())
 		require.Equal(t, "EUR", p.Currency)
 		require.Equal(t, currency.EUR, p.CurrencyUnit())
@@ -504,5 +518,124 @@ func TestServiceOperations(t *testing.T) {
 	require.Positive(t, refundSignals)
 	require.Positive(t, cancelSignals)
 
+	t.Run("Multi-currency and multi-method catalog quoting and webhook attempt ID routing", func(t *testing.T) {
+		var lastReq CreatePaymentRequest
+		var lastWebhook WebhookRequest
+		multiPSP := &servicePSP{
+			createStatusFn: func(req CreatePaymentRequest) PaymentStatus {
+				lastReq = req
+				return PaymentStatus{
+					ProviderRef: "multi-ref-" + req.Method,
+					State:       paystate.STATUS_PENDING,
+					Amount:      req.Amount,
+				}
+			},
+		}
+		RegisterProvider(&PSP{
+			Name:       "multi-method-psp",
+			Currencies: []currency.Unit{currency.EUR, currency.USD},
+			Methods: func(_ context.Context, _ price.Money) ([]PaymentMethodSpec, error) {
+				return []PaymentMethodSpec{
+					{
+						Code:      "ideal",
+						Label:     "iDEAL",
+						FixedFee:  decimal.RequireFromString("0.29"),
+						MinAmount: decimal.NewFromInt(1),
+						MaxAmount: decimal.NewFromInt(500),
+					},
+					{
+						Code:          "paypal",
+						Label:         "PayPal",
+						FixedFee:      decimal.RequireFromString("0.35"),
+						PercentageFee: decimal.NewFromInt(3),
+						MaxAmount:     decimal.NewFromInt(100),
+					},
+				}, nil
+			},
+			Factory: func(context.Context, *ProviderAccount) (Provider, error) {
+				return &webhookCaptureProvider{servicePSP: multiPSP, onWebhook: func(r WebhookRequest) { lastWebhook = r }}, nil
+			},
+		})
+		multiAcc, err := queries.GetQuerySet(&ProviderAccount{}).Create(&ProviderAccount{
+			InternalName: "multi-method-psp",
+			Enabled:      true,
+		})
+		require.NoError(t, err)
+
+		// Missing method rejected when catalog is active
+		usdSub := price.Money{Amount: decimal.NewFromInt(50), Currency: currency.USD}
+		_, err = multiAcc.Quote(ctx, usdSub)
+		require.ErrorIs(t, err, ErrPaymentMethodRequired)
+
+		// Unknown or out-of-range method rejected
+		_, err = multiAcc.QuoteMethod(ctx, usdSub, "bancontact")
+		require.ErrorIs(t, err, ErrPaymentMethodUnavailable)
+		_, err = multiAcc.QuoteMethod(ctx, price.Money{Amount: decimal.NewFromInt(150), Currency: currency.EUR}, "paypal")
+		require.ErrorIs(t, err, ErrPaymentMethodUnavailable)
+
+		// Unsupported currency rejected
+		_, err = multiAcc.QuoteMethod(ctx, price.Money{Amount: decimal.NewFromInt(50), Currency: currency.GBP}, "ideal")
+		require.Error(t, err)
+
+		// Valid USD PayPal quote + checkout + webhook with explicit attemptID
+		attemptID := drivers.NewULID()
+		order := seedOrder()
+		quote, chk, err := OpenCheckoutWithOptions(ctx, OpenCheckoutOptions{
+			Account:       multiAcc,
+			AttemptID:     attemptID,
+			OrderID:       order.ID,
+			Method:        "paypal",
+			Subtotal:      usdSub,
+			Locale:        "en-US",
+			CustomerEmail: "buyer@example.test",
+			ReturnURL:     "https://ret",
+			WebhookURL:    "https://wh",
+		})
+		require.NoError(t, err)
+		require.True(t, quote.Fee.Equal(decimal.RequireFromString("1.85")))
+		require.True(t, quote.Total.Equal(decimal.RequireFromString("51.85")))
+		require.Equal(t, "paypal", lastReq.Method)
+		require.Equal(t, order.ID, lastReq.OrderID)
+		require.Equal(t, "buyer@example.test", lastReq.CustomerEmail)
+
+		recorded, err := RecordPaymentWithMethod(ctx, order, multiAcc, attemptID, "paypal", quote, chk)
+		require.NoError(t, err)
+		require.Equal(t, "paypal", recorded.Method)
+
+		multiPSP.status = PaymentStatus{
+			ProviderRef: "multi-ref-paypal",
+			State:       paystate.STATUS_PAID,
+			Amount:      price.Money{Amount: quote.Total, Currency: currency.USD},
+		}
+
+		// Invalid attempt ULID -> 404
+		badRec := httptest.NewRecorder()
+		ServeWebhook(badRec, httptest.NewRequest(http.MethodPost, "/webhook", nil), multiAcc.ID.String(), "not-a-ulid")
+		require.Equal(t, http.StatusNotFound, badRec.Code)
+
+		// Valid attempt ULID routes directly and passes AttemptID into WebhookRequest
+		okRec := httptest.NewRecorder()
+		ServeWebhook(okRec, httptest.NewRequest(http.MethodPost, "/webhook", nil), multiAcc.ID.String(), attemptID.String())
+		require.Equal(t, http.StatusOK, okRec.Code)
+		require.Equal(t, attemptID, lastWebhook.AttemptID)
+
+		reloaded, err := getAttempt(ctx, attemptID)
+		require.NoError(t, err)
+		require.Equal(t, paystate.STATUS_PAID, reloaded.State)
+		require.Equal(t, "paypal", reloaded.Method)
+	})
+
 	t.Run("provider sync", testProviderSync)
+}
+
+type webhookCaptureProvider struct {
+	*servicePSP
+	onWebhook func(WebhookRequest)
+}
+
+func (w *webhookCaptureProvider) HandleWebhook(ctx context.Context, req WebhookRequest) (WebhookResult, error) {
+	if w.onWebhook != nil {
+		w.onWebhook(req)
+	}
+	return w.servicePSP.HandleWebhook(ctx, req)
 }

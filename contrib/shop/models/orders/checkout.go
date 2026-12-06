@@ -2,10 +2,13 @@ package orders
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/mail"
+	"reflect"
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -14,6 +17,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
+	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	dberrors "github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -32,14 +36,55 @@ func (fn CheckoutPricer) CheckoutSubtotal(ctx context.Context, cart *carts.CartR
 	return fn(ctx, cart)
 }
 
+// CheckoutContext carries the evaluated cart, buyer, and selected payment account/method
+// before contacting a PSP or recording an order.
+type CheckoutContext struct {
+	Request  *http.Request
+	Cart     *carts.CartRow
+	Customer *customers.Customer
+	Account  *payments.ProviderAccount // nil for zero-total free checkouts
+	Method   string
+	Subtotal price.Money
+}
+
+// CheckoutGuard validates a checkout attempt before opening a PSP session or creating an order
+// (e.g. GeoIP/country restrictions, spend velocity limits, KYC checks).
+type CheckoutGuard interface {
+	ValidateCheckout(ctx context.Context, chk CheckoutContext) error
+}
+
+type CheckoutGuardFunc func(ctx context.Context, chk CheckoutContext) error
+
+func (fn CheckoutGuardFunc) ValidateCheckout(ctx context.Context, chk CheckoutContext) error {
+	return fn(ctx, chk)
+}
+
+// CustomerResolver resolves an existing Customer or prepares a pending Customer to create inside
+// the checkout transaction.
+type CustomerResolver interface {
+	ResolveCustomer(ctx context.Context, r *http.Request, cart *carts.Cart) (existing *customers.Customer, pending *customers.Customer, err error)
+}
+
+type CustomerResolverFunc func(ctx context.Context, r *http.Request, cart *carts.Cart) (*customers.Customer, *customers.Customer, error)
+
+func (fn CustomerResolverFunc) ResolveCustomer(ctx context.Context, r *http.Request, cart *carts.Cart) (*customers.Customer, *customers.Customer, error) {
+	return fn(ctx, r, cart)
+}
+
 type CheckoutOptions struct {
-	Cart        *carts.Cart
-	AccountID   drivers.ULID
-	Currency    currency.Unit
-	GetCurrency func(context.Context) currency.Unit
-	ReturnURL   func(paymentID, orderID drivers.ULID) string
-	WebhookURL  func(account *payments.ProviderAccount) string
-	Pricer      CheckoutPricer
+	Cart              *carts.Cart
+	AccountID         drivers.ULID
+	Method            string
+	Currency          currency.Unit
+	GetCurrency       func(context.Context) currency.Unit
+	ReturnURL         func(paymentID, orderID drivers.ULID) string
+	WebhookURL        func(account *payments.ProviderAccount) string
+	AttemptWebhookURL func(account *payments.ProviderAccount, paymentID drivers.ULID) string
+	Pricer            CheckoutPricer
+	Guard             CheckoutGuard
+	CustomerResolver  CustomerResolver
+	Description       string
+	Metadata          map[string]string
 }
 
 func (opts CheckoutOptions) resolveCurrency(ctx context.Context) currency.Unit {
@@ -92,9 +137,32 @@ func CheckoutCart(r *http.Request, opts CheckoutOptions) (*CheckoutResult, error
 		return nil, ErrCheckoutEmpty
 	}
 
-	customer, pendingCustomer, authUser, err := resolveCheckoutCustomer(ctx, r, pricedCart.Object)
-	if err != nil {
-		return nil, err
+	var (
+		customer        *customers.Customer
+		pendingCustomer *customers.Customer
+		authUser        users.User
+	)
+	if u, ok := authentication.Retrieve(r).(users.User); ok && u != nil && !attrs.IsZero(u) && u.IsAuthenticated() {
+		authUser = u
+	}
+	if opts.CustomerResolver != nil {
+		customer, pendingCustomer, err = opts.CustomerResolver.ResolveCustomer(ctx, r, pricedCart.Object)
+		if err != nil {
+			return nil, err
+		}
+		if customer == nil && pendingCustomer == nil {
+			return nil, ErrCustomerRequired
+		}
+	} else {
+		customer, pendingCustomer, authUser, err = resolveCheckoutCustomer(ctx, r, pricedCart.Object)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	effectiveCustomer := customer
+	if effectiveCustomer == nil {
+		effectiveCustomer = pendingCustomer
 	}
 
 	unit := opts.resolveCurrency(ctx)
@@ -120,16 +188,33 @@ func CheckoutCart(r *http.Request, opts CheckoutOptions) (*CheckoutResult, error
 		return nil, fmt.Errorf("price checkout: %w", err)
 	}
 
+	if err := runSupplierPrechecks(ctx, pricedCart); err != nil {
+		return nil, errors.Join(ErrCheckoutBlocked, err)
+	}
+
+	method := strings.TrimSpace(opts.Method)
+	orderID := drivers.NewULID()
 	paymentID := drivers.NewULID()
 	if zeroQuote.Total.IsZero() {
+		if opts.Guard != nil {
+			if err := opts.Guard.ValidateCheckout(ctx, CheckoutContext{
+				Request:  r,
+				Cart:     pricedCart,
+				Customer: effectiveCustomer,
+				Subtotal: subtotal,
+			}); err != nil {
+				return nil, errors.Join(ErrCheckoutBlocked, err)
+			}
+		}
 		return finalizeCheckout(
 			r,
+			orderID,
 			pricedCart,
 			customer,
 			pendingCustomer,
 			authUser,
 			func(txCtx context.Context, order *Order) (*payments.Payment, error) {
-				return payments.CreateFreePayment(txCtx, order, subtotal.Currency, paymentID)
+				return payments.CreateFreePayment(txCtx, order, subtotal.Currency, paymentID, r)
 			},
 			payments.Checkout{},
 			true,
@@ -140,33 +225,73 @@ func CheckoutCart(r *http.Request, opts CheckoutOptions) (*CheckoutResult, error
 		return nil, errors.New("provider checkout requires a context outside an existing transaction")
 	}
 
-	account, err := loadCheckoutAccount(ctx, opts.AccountID, subtotal.Currency)
+	account, err := loadCheckoutAccount(ctx, opts.AccountID, method, subtotal)
 	if err != nil {
 		return nil, err
 	}
 
+	if opts.Guard != nil {
+		if err := opts.Guard.ValidateCheckout(ctx, CheckoutContext{
+			Request:  r,
+			Cart:     pricedCart,
+			Customer: effectiveCustomer,
+			Account:  account,
+			Method:   method,
+			Subtotal: subtotal,
+		}); err != nil {
+			return nil, errors.Join(ErrCheckoutBlocked, err)
+		}
+	}
+
 	var returnURL string
 	if opts.ReturnURL != nil {
-		returnURL = opts.ReturnURL(paymentID, drivers.ULID{})
+		returnURL = opts.ReturnURL(paymentID, orderID)
 	}
 	var webhookURL string
-	if opts.WebhookURL != nil {
+	switch {
+	case opts.AttemptWebhookURL != nil:
+		webhookURL = opts.AttemptWebhookURL(account, paymentID)
+	case opts.WebhookURL != nil:
 		webhookURL = opts.WebhookURL(account)
 	}
 
-	quote, checkout, err := payments.OpenCheckout(ctx, account, paymentID, subtotal, returnURL, webhookURL)
+	var customerEmail string
+	if effectiveCustomer != nil && effectiveCustomer.Email != nil {
+		customerEmail = effectiveCustomer.Email.Address
+	}
+
+	quote, checkout, err := payments.OpenCheckoutWithOptions(ctx, payments.OpenCheckoutOptions{
+		Account:       account,
+		AttemptID:     paymentID,
+		OrderID:       orderID,
+		Method:        method,
+		Subtotal:      subtotal,
+		CustomerEmail: customerEmail,
+		ClientIP:      clientIPFromRequest(r),
+		Description:   opts.Description,
+		Metadata:      opts.Metadata,
+		ReturnURL:     returnURL,
+		WebhookURL:    webhookURL,
+	})
 	if err != nil {
+		switch {
+		case errors.Is(err, payments.ErrPaymentMethodRequired):
+			return nil, errors.Join(ErrCheckoutMethodRequired, err)
+		case errors.Is(err, payments.ErrPaymentMethodUnavailable):
+			return nil, errors.Join(ErrCheckoutMethodUnavailable, err)
+		}
 		return nil, err
 	}
 
 	return finalizeCheckout(
 		r,
+		orderID,
 		pricedCart,
 		customer,
 		pendingCustomer,
 		authUser,
 		func(txCtx context.Context, order *Order) (*payments.Payment, error) {
-			return payments.RecordPayment(txCtx, order, account, paymentID, quote, checkout)
+			return payments.RecordPaymentWithMethod(txCtx, order, account, paymentID, method, quote, checkout, r)
 		},
 		checkout,
 		false,
@@ -247,7 +372,69 @@ func resolveCheckoutCustomer(ctx context.Context, r *http.Request, cart *carts.C
 	}
 }
 
-func loadCheckoutAccount(ctx context.Context, accountID drivers.ULID, unit currency.Unit) (*payments.ProviderAccount, error) {
+func clientIPFromRequest(r *http.Request) string {
+	if r == nil || r.RemoteAddr == "" {
+		return ""
+	}
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
+}
+
+func runSupplierPrechecks(ctx context.Context, pricedCart *carts.CartRow) error {
+	for _, itemRow := range pricedCart.Items {
+		if itemRow == nil || itemRow.CartItem == nil || itemRow.CartItem.Product == nil {
+			continue
+		}
+		prod := itemRow.CartItem.Product
+		backend, ok := RetrieveSupplier(prod.Supplier)
+		if !ok {
+			continue
+		}
+		if decl, isDecl := backend.(*Supplier); isDecl && decl.PrecheckItem == nil {
+			continue
+		}
+		prechecker, ok := backend.(PrecheckSupplierBackend)
+		if !ok {
+			continue
+		}
+		specific, err := loadSingleSpecificProduct(ctx, prod)
+		if err != nil {
+			return err
+		}
+		if err := prechecker.ValidateOrderItem(ctx, prod, specific, int(itemRow.CartItem.Amount)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func loadSingleSpecificProduct(ctx context.Context, prod *products.Product) (products.ProductModel, error) {
+	if prod == nil || prod.SpecificContentType == nil || prod.SpecificID == "" {
+		return nil, nil
+	}
+	model, err := newSnapshotProduct(prod)
+	if err != nil {
+		return nil, err
+	}
+	primary := attrs.GetModelMeta(model).Primary()
+	pk := reflect.New(primary.Type())
+	if err := json.Unmarshal([]byte(prod.SpecificID), pk.Interface()); err != nil {
+		return nil, err
+	}
+	row, err := queries.
+		GetQuerySet(model).
+		WithContext(ctx).
+		Filter(primary.Name(), pk.Elem().Interface()).
+		Get()
+	if err != nil {
+		return nil, err
+	}
+	return row.Object, nil
+}
+
+func loadCheckoutAccount(ctx context.Context, accountID drivers.ULID, method string, subtotal price.Money) (*payments.ProviderAccount, error) {
 	if accountID.IsZero() {
 		return nil, ErrCheckoutAccountRequired
 	}
@@ -271,14 +458,25 @@ func loadCheckoutAccount(ctx context.Context, accountID drivers.ULID, unit curre
 	if !ok || backend == nil {
 		return nil, ErrCheckoutAccountUnavailable
 	}
-	if backendCurrency := backend.Currency(ctx); backendCurrency == (currency.Unit{}) || backendCurrency != unit {
+	if !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
 		return nil, ErrCheckoutAccountUnavailable
+	}
+	if _, err := account.QuoteMethod(ctx, subtotal, method); err != nil {
+		switch {
+		case errors.Is(err, payments.ErrPaymentMethodRequired):
+			return nil, errors.Join(ErrCheckoutMethodRequired, err)
+		case errors.Is(err, payments.ErrPaymentMethodUnavailable):
+			return nil, errors.Join(ErrCheckoutMethodUnavailable, err)
+		default:
+			return nil, err
+		}
 	}
 	return account, nil
 }
 
 func finalizeCheckout(
 	r *http.Request,
+	orderID drivers.ULID,
 	pricedCart *carts.CartRow,
 	customer *customers.Customer,
 	pendingCustomer *customers.Customer,
@@ -334,7 +532,7 @@ func finalizeCheckout(
 		return nil, ErrCheckoutConflict
 	}
 
-	order, items, err := CreateOrderFromCart(r.WithContext(txCtx), customer, pricedCart)
+	order, items, err := createOrderFromCartWithID(r.WithContext(txCtx), orderID, customer, pricedCart)
 	if errors.Is(err, ErrCartRedemptionsChanged) {
 		return nil, ErrCheckoutConflict
 	}

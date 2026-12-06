@@ -21,6 +21,7 @@ In `contrib/shop/app.go`, `SHOP.Ready` mounts all public endpoints under the `/a
 | `api:payments:options` | `GET` | `/api/payments/options` | `public.PaymentsAPI.PaymentOptions` |
 | `api:payments:checkout` | `POST` | `/api/payments/checkout` | `public.CheckoutAPI.Checkout` |
 | `api:payments:webhook` | `POST` | `/api/payments/webhook/<<account>>` | `payments.ServeWebhook` |
+| `api:payments:webhook_payment` | `POST` | `/api/payments/webhook/<<account>>/<<payment>>` | `payments.ServeWebhook` |
 
 ### Admin API Routes (`app.Routing`)
 
@@ -389,30 +390,41 @@ Decimal values are serialized as strings (`shopspring/decimal` default).
   - JSON:
     ```json
     {
-      "account_id": "01JABCDEF..."
+      "account_id": "01JABCDEF...",
+      "method": "ideal"
     }
     ```
-  - Form (`application/x-www-form-urlencoded`): `account_id=<ULID>`
+  - Form (`application/x-www-form-urlencoded`): `account_id=<ULID>&method=ideal`
   - `account_id` may be empty (`""`) for free checkouts (`total == 0`). If non-empty, must be a valid ULID.
+  - `method` (`string`, optional): Required when the selected PSP backend exposes a dynamic `MethodCatalogBackend`.
 - **Configuration Requirements:**
   - `APPVAR_SHOP_CURRENCY` must resolve to a non-zero `currency.Unit`.
   - `APPVAR_SHOP_CHECKOUT_ORIGIN` must be an `http` or `https` origin with hostname, no userinfo, no query, no fragment, and empty/`/` path.
   - `APPVAR_SHOP_CHECKOUT_RETURN_PATH` (defaults to `"/"`) must be a relative path starting with `/` (not `//`).
 - **Behavior:**
-  - Delegates to `orders.CheckoutCart(r, orders.CheckoutOptions{...})`, which prices the active cart, resolves the customer, opens checkout with the payment provider (`payments.OpenCheckout`) **before** creating the order or deactivating the cart, and then atomically deactivates the cart, creates the `Order`/`OrderItem` snapshots, invalidates unapplied cart coupons, and saves the `Payment` (`payments.RecordPayment` or `payments.CreateFreePayment`).
-  - **Free checkout (`result.Free`):** Redirects (`303 See Other`) to `<Origin><ReturnPath>?payment_id=<payment_id>&order_id=<order_id>`.
-  - **Paid checkout:**
-    - If the provider immediately reports a terminal state (`PAID`, `CANCEL`, `EXPIRED`, `DENIED`, `FAILURE`, `REFUND`, `PARTIAL_REFUND`, `CHARGEBACK`), redirects (`303 See Other`) to `<Origin><ReturnPath>?payment_id=<payment_id>`.
-    - Otherwise validates that `result.Checkout.URL` is an `https://` URL with a hostname and no userinfo, and redirects (`303 See Other`) to `result.Checkout.URL`.
-- **Response (`303 See Other`):** HTTP redirect to return URL or provider checkout URL.
+  - Delegates to `orders.CheckoutCart(r, orders.CheckoutOptions{...})`, which prices the active cart, resolves the customer, runs any `PrecheckSupplierBackend` and `CheckoutGuard`, opens checkout with the payment provider (`payments.OpenCheckoutWithOptions`) **before** creating the order or deactivating the cart, and then atomically deactivates the cart, creates the `Order`/`OrderItem` snapshots, invalidates unapplied cart coupons, and saves the `Payment` (`payments.RecordPaymentWithMethod` or `payments.CreateFreePayment`).
+- **Response (`200 OK`):** `DataResponse` wrapping `PaymentCheckoutResponse`:
+  ```json
+  {
+    "status_code": 200,
+    "data": {
+      "order_id": "01JORDER...",
+      "payment_id": "01JPAY...",
+      "method": "ideal",
+      "state": "pending",
+      "redirect_url": "https://checkout.psp.example/pay/..."
+    }
+  }
+  ```
+  - For zero-total checkouts (`free: true`) or immediate terminal provider states, `redirect_url` points to `<Origin><ReturnPath>?order_id=<order_id>&payment_id=<payment_id>`.
 - **Error Responses:**
-  - `400 Bad Request` (`ErrorResponse`): Invalid JSON/form, non-ULID `account_id`, or `orders.ErrCheckoutAccountRequired` (`"select a payment account"`).
-  - `404 Not Found` (`ErrorResponse`): Active cart not found (`"cart not found"`), or `orders.ErrCheckoutAccountUnavailable` (`"payment account is unavailable"`).
+  - `400 Bad Request` (`ErrorResponse`): Invalid JSON/form, non-ULID `account_id`, `orders.ErrCheckoutAccountRequired` (`"select a payment account"`), or `orders.ErrCheckoutMethodRequired` (`"select a payment method"`).
+  - `404 Not Found` (`ErrorResponse`): Active cart not found (`"cart not found"`), `orders.ErrCheckoutAccountUnavailable` (`"payment account is unavailable"`), or `orders.ErrCheckoutMethodUnavailable` (`"payment method is unavailable"`).
   - `405 Method Not Allowed` (`ErrorResponse`): Non-`POST` request (`Allow: POST`).
   - `409 Conflict` (`ErrorResponse`): Cart is empty (`"cart is empty"`), or cart changed / multiple active carts / already has a checkout (`"cart changed or already has a checkout"`).
   - `413 Request Entity Too Large` (`ErrorResponse`): Request body exceeds 8 KiB.
   - `415 Unsupported Media Type` (`ErrorResponse`): Unsupported `Content-Type`.
-  - `422 Unprocessable Entity` (`ErrorResponse`): Missing/invalid customer email (`"a customer email address is required"`), or `payments.ErrNonPositiveTotal` (`"payment total must be positive"`).
+  - `422 Unprocessable Entity` (`ErrorResponse`): Missing/invalid customer email (`"a customer email address is required"`), `orders.ErrCheckoutBlocked` (`"checkout cannot proceed"`), or `payments.ErrNonPositiveTotal` (`"payment total must be positive"`).
   - `500 Internal Server Error` (`ErrorResponse`): Endpoint called inside an existing/non-commit transaction context.
   - `502 Bad Gateway` (`ErrorResponse`): Provider checkout failed (`"could not open provider checkout"`) or provider returned an invalid/non-HTTPS checkout URL.
   - `503 Service Unavailable` (`ErrorResponse`): Invalid `SHOP_CURRENCY`, `SHOP_CHECKOUT_ORIGIN`, or `SHOP_CHECKOUT_RETURN_PATH`.

@@ -55,12 +55,12 @@ flowchart TD
         reconcile["payments.ServeWebhook & payments.Refresh"]
     end
 
-    subgraph SignalsFlow["Signals, Fulfillment & Audit"]
+    subgraph SignalsFlow["Signals, Dev Acceptance & Audit"]
         paySignals["payments.Signals.Start / Update"]
-        appPolicy["App Acceptance Policy Listener"]
-        startFulfillment["Start supplier workflow"]
-        confirmDelivery["SupplierBackend.OrderAccepted for each line"]
-        orderComplete["Set order completed and reconcile coupons"]
+        appPolicy["App Acceptance Policy (e.g. Sift / Support)"]
+        acceptOrder["orders.Accept / orders.Reject (NO auto-refund)"]
+        confirmDelivery["Dev Worker: orders.FulfillItem / orders.Ledger -> CompleteOrderItem"]
+        orderComplete["orders.TryComplete: set Completed & reconcile coupons"]
         audit["handlers.RegisterAuditLogs() -> audit_logs"]
     end
 
@@ -72,19 +72,19 @@ flowchart TD
     payAPI --> checkout
     checkout -->|"Paid checkout"| paySvc
     checkout -->|"Zero-total free checkout"| paySvc
-    paySvc -->|"OpenCheckout before DB write"| psp
+    paySvc -->|"OpenCheckoutWithOptions before DB write"| psp
     psp -->|"Webhook callback"| webhookAPI
     webhookAPI --> reconcile
     reconcile -->|"GetPayment / HandleWebhook"| psp
-    paySvc -->|"RecordPayment emits Start"| paySignals
+    paySvc -->|"RecordPayment & CreateFreePayment emit Start"| paySignals
     reconcile -->|"State change emits Update"| paySignals
     paySignals --> appPolicy
-    appPolicy -->|"Order eligible and payment confirmed"| startFulfillment
-    startFulfillment --> confirmDelivery
+    appPolicy --> acceptOrder
+    acceptOrder -->|"Accepted"| confirmDelivery
     confirmDelivery --> suppliers
-    confirmDelivery -->|"Every line confirmed"| orderComplete
+    confirmDelivery -->|"Every line Complete"| orderComplete
     paySignals -.-> audit
-    startFulfillment -.-> audit
+    acceptOrder -.-> audit
     orderComplete -.-> audit
 ```
 
@@ -92,28 +92,28 @@ flowchart TD
 
 ## Package Map
 
-| Package | Purpose |
-| :--- | :--- |
-| `contrib/shop` (`app.go`, `http.go`, `command_sync_*.go`) | `ShopAppConfig` (`SHOP`, `NewAppConfig()`), model/admin/route/command registration (`sync-psp`, `sync-suppliers`), `ShopHandler`, `ShopInstanceHandler`. |
-| `contrib/shop/adminsite` | Admin `ModelOptions` (`CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), `ShopHandler`, `ShopInstanceHandler`. |
-| `contrib/shop/models` | `Category` model and `CategoryQuery`. |
-| `contrib/shop/products` | `Product` base model, `ProductModel` interface, `SupplierValue`, `ProductQuery`, and product signals. |
-| `contrib/shop/customers` | `Customer` model linked optionally to `users.User`. |
-| `contrib/shop/carts` | `Cart` (with optional `Customer`), `CartItem`, `CustomerDetails`, `SetCustomer`, `CartQuery` (`Calc`, `CalcOne`, `CalcOneWithProducts`, `CartForRequest`), `CartRow`, `CartItemRow`, and cart signals. |
-| `contrib/shop/coupons` | `Coupon`, `CouponCode`, `CouponProductThrough`, `Redemption`, and coupon signals. |
-| `contrib/shop/coupons/generators` | Configurable coupon code generation (`CodePart`, `GenerateCouponCode`, `CouponGeneratorWidget`). |
-| `contrib/shop/orders` | `Order`, `OrderItem`, `OrderItemPricing`, `ProductData` snapshot, `OrderState`, `InternalOrderState` (`OrderState*`), `OrderQuery`, `CreateOrder`/`CreateOrderFromCart`, `CheckoutCart`, `ReconcileCouponRedemptions`, supplier registry/backends/workflow (`supplier_workflow.go`), panels.panels, and order signals. |
-| `contrib/shop/payments` | `ProviderBackend`, `PSP`, `BoundProviderBackend`, `ProviderQuery`, `ProviderAccount`, `Payment`, `PaymentEvent`, `Provider`/`Refunder`/`Canceller` interfaces, service lifecycle (`OpenCheckout`, `RecordPayment`, `CreateFreePayment`, `Refresh`, `ServeWebhook`, `Refund`, `Cancel`), and payment signals. |
-| `contrib/shop/shared/api` | Request/response helpers (`Response`, `DataResponse[T]`, `ErrorResponse`, `APIRequest`, `BaseAPIRequest`, `RequestRegistry`, `Decode`, `Respond`, `RespondError`). |
-| `contrib/shop/shared/price` | Decimal pricing and currency helpers (`Money`, `Quote`, `QuoteFee`, `AmountValue`, `Price`, `Totals`, `PriceCalculation`). |
-| `contrib/shop/shared/relations/modelkeys` | Content-type keys and lazy registries (`ProductModelKey`, `OrderModelKey`, `CartModelKey`, `CategoryModelKey`, `PaymentModelKey`, `CustomerModelKey`). |
-| `contrib/shop/shared/signals` | Typed signal pool (`Pool`, `Signal[T]`, `BaseSignal`, `Changed[TYP]`, `ModelSignals`). |
-| `contrib/shop/util/paystate` | `PayState` type, `PAYSTATE` checker, and 17 `STATUS_*` constants. |
-| `contrib/shop/util/forms` | `NewAdminForm` helper for building `admin.AdminForm` instances. |
-| `contrib/shop/handlers` | Signal listeners and `audit_logs` definitions (`RegisterAuditLogs()`). |
-| `contrib/shop/views/public` | Public HTTP handlers for carts (including guest customer details), coupon redemption, payment options, and checkout. |
-| `contrib/shop/views/adminviews` | Admin list/add/edit views for products and orders, coupon generator endpoint, and generic list/filter helpers. |
-| `contrib/shop/assets` | Embedded templates (`assets/templates`), built static assets (`assets/static`), and TypeScript sources (`assets/static_src`). |
+| Package                                                           | Purpose                                                                                                                                                                                                                                                                                                                                          |
+| :---------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contrib/shop` (`app.go`, `http.go`, `command_sync_*.go`) | `ShopAppConfig` (`SHOP`, `NewAppConfig()`), model/admin/route/command registration (`sync-psp`, `sync-suppliers`), `ShopHandler`, `ShopInstanceHandler`.                                                                                                                                                                           |
+| `contrib/shop/adminsite`                                        | Admin `ModelOptions` (`CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), `ShopHandler`, `ShopInstanceHandler`.                                                                                                                                                                                   |
+| `contrib/shop/models`                                           | `Category` model and `CategoryQuery`.                                                                                                                                                                                                                                                                                                        |
+| `contrib/shop/products`                                         | `Product` base model, `ProductModel` interface, `SupplierValue`, `ProductQuery`, and product signals.                                                                                                                                                                                                                                    |
+| `contrib/shop/customers`                                        | `Customer` model linked optionally to `users.User`.                                                                                                                                                                                                                                                                                          |
+| `contrib/shop/carts`                                            | `Cart` (with optional `Customer`), `CartItem`, `CustomerDetails`, `SetCustomer`, `CartQuery` (`Calc`, `CalcOne`, `CalcOneWithProducts`, `CartForRequest`), `CartRow`, `CartItemRow`, and cart signals.                                                                                                                   |
+| `contrib/shop/coupons`                                          | `Coupon`, `CouponCode`, `CouponProductThrough`, `Redemption`, and coupon signals.                                                                                                                                                                                                                                                        |
+| `contrib/shop/coupons/generators`                               | Configurable coupon code generation (`CodePart`, `GenerateCouponCode`, `CouponGeneratorWidget`).                                                                                                                                                                                                                                           |
+| `contrib/shop/orders`                                           | `Order`, `OrderItem`, `OrderItemPricing`, `ProductData` snapshot, `OrderState`, `InternalOrderState` (`OrderState*`), `OrderQuery`, `CreateOrder`/`CreateOrderFromCart`, `CheckoutCart`, `ReconcileCouponRedemptions`, supplier registry/backends/workflow (`supplier_workflow.go`), panels.panels, and order signals. |
+| `contrib/shop/payments`                                         | `ProviderBackend`, `PSP`, `BoundProviderBackend`, `ProviderQuery`, `ProviderAccount`, `Payment`, `PaymentEvent`, `Provider`/`Refunder`/`Canceller` interfaces, service lifecycle (`OpenCheckout`, `RecordPayment`, `CreateFreePayment`, `Refresh`, `ServeWebhook`, `Refund`, `Cancel`), and payment signals.   |
+| `contrib/shop/shared/api`                                       | Request/response helpers (`Response`, `DataResponse[T]`, `ErrorResponse`, `APIRequest`, `BaseAPIRequest`, `RequestRegistry`, `Decode`, `Respond`, `RespondError`).                                                                                                                                                             |
+| `contrib/shop/shared/price`                                     | Decimal pricing and currency helpers (`Money`, `Quote`, `QuoteFee`, `AmountValue`, `Price`, `Totals`, `PriceCalculation`).                                                                                                                                                                                                         |
+| `contrib/shop/shared/relations/modelkeys`                       | Content-type keys and lazy registries (`ProductModelKey`, `OrderModelKey`, `CartModelKey`, `CategoryModelKey`, `PaymentModelKey`, `CustomerModelKey`).                                                                                                                                                                               |
+| `contrib/shop/shared/signals`                                   | Typed signal pool (`Pool`, `Signal[T]`, `BaseSignal`, `Changed[TYP]`, `ModelSignals`).                                                                                                                                                                                                                                                 |
+| `contrib/shop/util/paystate`                                    | `PayState` type, `PAYSTATE` checker, and 17 `STATUS_*` constants.                                                                                                                                                                                                                                                                          |
+| `contrib/shop/util/forms`                                       | `NewAdminForm` helper for building `admin.AdminForm` instances.                                                                                                                                                                                                                                                                              |
+| `contrib/shop/handlers`                                         | Signal listeners and `audit_logs` definitions (`RegisterAuditLogs()`).                                                                                                                                                                                                                                                                       |
+| `contrib/shop/views/public`                                     | Public HTTP handlers for carts (including guest customer details), coupon redemption, payment options, and checkout.                                                                                                                                                                                                                             |
+| `contrib/shop/views/adminviews`                                 | Admin list/add/edit views for products and orders, coupon generator endpoint, and generic list/filter helpers.                                                                                                                                                                                                                                   |
+| `contrib/shop/assets`                                           | Embedded templates (`assets/templates`), built static assets (`assets/static`), and TypeScript sources (`assets/static_src`).                                                                                                                                                                                                              |
 
 ---
 
@@ -138,11 +138,11 @@ Register `contrib/shop` in your Go-Django application using `shop.NewAppConfig()
 
 Configure `contrib/shop` behavior via `django.Settings` / `djangoapps.CONFIG`:
 
-| Constant | Setting Key | Default | Description |
-| :--- | :--- | :--- | :--- |
-| `shop.APPVAR_SHOP_CURRENCY` | `"SHOP_CURRENCY"` | *(zero `currency.Unit`)* | Accepts a `currency.Unit` (e.g. `currency.EUR`), an ISO currency code `string` (e.g. `"EUR"`), or a dynamic `func(context.Context) currency.Unit` resolver passed to `public.PaymentsAPI` and `public.CheckoutAPI`. |
-| `shop.APPVAR_SHOP_CHECKOUT_ORIGIN` | `"SHOP_CHECKOUT_ORIGIN"` | `""` | Base origin URL used by `public.CheckoutAPI` to build return and webhook URLs. |
-| `shop.APPVAR_SHOP_CHECKOUT_RETURN_PATH` | `"SHOP_CHECKOUT_RETURN_PATH"` | `"/"` | Path appended to the origin for post-checkout customer redirects. |
+| Constant                                  | Setting Key                     | Default                      | Description                                                                                                                                                                                                                       |
+| :---------------------------------------- | :------------------------------ | :--------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shop.APPVAR_SHOP_CURRENCY`             | `"SHOP_CURRENCY"`             | *(zero `currency.Unit`)* | Accepts a `currency.Unit` (e.g. `currency.EUR`), an ISO currency code `string` (e.g. `"EUR"`), or a dynamic `func(context.Context) currency.Unit` resolver passed to `public.PaymentsAPI` and `public.CheckoutAPI`. |
+| `shop.APPVAR_SHOP_CHECKOUT_ORIGIN`      | `"SHOP_CHECKOUT_ORIGIN"`      | `""`                       | Base origin URL used by `public.CheckoutAPI` to build return and webhook URLs.                                                                                                                                                  |
+| `shop.APPVAR_SHOP_CHECKOUT_RETURN_PATH` | `"SHOP_CHECKOUT_RETURN_PATH"` | `"/"`                      | Path appended to the origin for post-checkout customer redirects.                                                                                                                                                                 |
 
 ### CLI Commands
 
@@ -190,6 +190,7 @@ func setupApp() *django.Application {
 ```
 
 On startup, `NewAppConfig()` registers:
+
 - Content-type aliases for legacy `SupplierModel` paths, embedded templates/static files, the funnel icon, and the `sync-psp` / `sync-suppliers` CLI commands.
 - Audit log definitions and signal listeners via `handlers.RegisterAuditLogs()`.
 - All 14 shop models (`CartItem`, `Cart`, `OrderState`, `OrderItem`, `Order`, `ProviderAccount`, `Payment`, `Product`, `Category`, `SupplierModel`, `Coupon`, `CouponProductThrough`, `Redemption`, `Customer`).
@@ -256,11 +257,12 @@ flowchart TD
 
 ## Documentation Index
 
-- [Configuration & Models](./docs/configuration-and-models.md) — `ShopAppConfig`, CLI sync commands, `shared/price`, `modelkeys`, `paystate`, `util/forms`, and all data models & interfaces.
+- [Step-by-Step Shop Tutorial](./docs/tutorial.md) — Complete zero-to-production developer guide with copy-pasteable code blocks and runnable companion app (`examples/commerce/tutorial`).
+- [Configuration &amp; Models](./docs/configuration-and-models.md) — `ShopAppConfig`, CLI sync commands, `shared/price`, `modelkeys`, `paystate`, `util/forms`, and all data models & interfaces.
 - [HTTP API](./docs/http-api.md) — `shared/api` response envelopes and all public/admin HTTP endpoints, schemas, guest checkout, auth/CSRF rules, and status codes.
 - [Frontend TypeScript API](./docs/frontend-api.md) — Storefront TypeScript API client, `DataResponse` / `ErrorResponse` types, Stimulus/UI controllers, and admin widgets.
-- [Coupons & Discounts](./docs/coupons.md) — Coupon models, code generators, redemption, usage accounting, `CartQuery.Calc()` discount rules, and order reconciliation.
-- [Payments & Checkout](./docs/payments-and-checkout.md) — `orders.CheckoutCart`, free checkouts, code-first `ProviderBackend` / `PSP` registry, `sync-psp`, webhooks, `payments` service operations, and `Provider` capability interfaces.
-- [Signals & Order Flow](./docs/signals-and-order-flow.md) — `shared/signals`, all domain signals across `products`/`carts`/`coupons`/`orders`/`payments`, `CreateOrder`, built-in `orders.Signals.Completed` supplier workflow, state transitions, and audit logging.
+- [Coupons &amp; Discounts](./docs/coupons.md) — Coupon models, code generators, redemption, usage accounting, `CartQuery.Calc()` discount rules, and order reconciliation.
+- [Payments &amp; Checkout](./docs/payments-and-checkout.md) — `orders.CheckoutCart`, free checkouts, code-first `ProviderBackend` / `PSP` registry, `sync-psp`, webhooks, `payments` service operations, and `Provider` capability interfaces.
+- [Signals &amp; Order Flow](./docs/signals-and-order-flow.md) — `shared/signals`, all domain signals across `products`/`carts`/`coupons`/`orders`/`payments`, `CreateOrder`, built-in `orders.Signals.Completed` supplier workflow, state transitions, and audit logging.
 - [Suppliers](./docs/suppliers.md) — `SupplierBackend`, `CatalogableSupplierBackend`, `BoundSupplierBackend`, supplier registry, `sync-suppliers` / `SuppliersQuery().Sync()`, fulfillment workflow, and product/order integration.
-- [panels.Integration](./docs/admin.md) — `contrib/shop/adminsite` model registrations, custom admin views, order coupon/payment panels, and generic list/filter utilities.
+- [Admin Integration](./docs/admin.md) — `contrib/shop/adminsite` model registrations, custom admin views, order coupon/payment panels, and generic list/filter utilities.

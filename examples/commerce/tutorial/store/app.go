@@ -10,18 +10,19 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/mux/v2"
-	"golang.org/x/text/currency"
 )
+
+const CheckoutReturnPath = "/checkout/return"
 
 //go:embed templates/store/*.tmpl
 var templates embed.FS
 
-var shopCurrency = currency.EUR
+var PSP *paymentproviders.DemoPSP
 
 func NewAppConfig() *apps.DBRequiredAppConfig {
 	config := apps.NewDBAppConfig("store")
 	config.Deps = []string{"shop"}
-	config.ModelObjects = []attrs.Definer{&Product{}, &Delivery{}}
+	config.ModelObjects = []attrs.Definer{&DigitalProduct{}}
 	config.Init = initializeDemo
 	config.Ready = registerSignals
 	config.TemplateConfig = &tpl.Config{
@@ -30,17 +31,19 @@ func NewAppConfig() *apps.DBRequiredAppConfig {
 		Matches: filesystem.MatchExt(".tmpl"),
 	}
 
-	registerSuppliers()
-	provider := paymentproviders.RegisterDemo()
+	RegisterSuppliers()
+	PSP = paymentproviders.RegisterPayVault("payvault-tutorial-hmac-secret")
+
 	config.Routing = func(m mux.Multiplexer) {
-		store := m.Any("", nil, "store")
-		store.Get("/", http.HandlerFunc(checkoutPage), "home")
-		store.Post("/checkout", http.HandlerFunc(checkout), "checkout")
-		store.Get("/orders/<<id>>", http.HandlerFunc(orderPage), "order")
-		store.Post("/orders/<<id>>/pay", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			pay(w, r, provider)
-		}), "pay")
-		store.Post("/orders/<<id>>/deliveries/<<delivery>>/confirm", http.HandlerFunc(confirmDelivery), "confirm")
+		s := m.Any("", nil, "store")
+		s.Get("/", http.HandlerFunc(storefrontPage), "home")
+		s.Get(CheckoutReturnPath, http.HandlerFunc(checkoutReturn), "return")
+		s.Get("/orders/<<id>>", http.HandlerFunc(orderPage), "order")
+		s.Post("/orders/<<id>>/webhook", http.HandlerFunc(simulateWebhook), "webhook")
+		s.Post("/orders/<<id>>/accept", http.HandlerFunc(supportAccept), "accept")
+		s.Post("/orders/<<id>>/reject", http.HandlerFunc(supportReject), "reject")
+		s.Post("/orders/<<id>>/refund", http.HandlerFunc(supportRefund), "refund")
+		s.Post("/orders/<<id>>/cancel-payment", http.HandlerFunc(supportCancelPayment), "cancel_payment")
 	}
 	return config
 }

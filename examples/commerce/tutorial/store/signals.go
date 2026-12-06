@@ -3,96 +3,78 @@ package store
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/paystate"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/drivers"
+	"github.com/shopspring/decimal"
 )
 
-type DeliveryConfirmedSignal struct {
-	signals.BaseSignal
-	Order *orders.Order
-}
+var (
+	signalsOnce     sync.Once
+	completedMu     sync.RWMutex
+	completedEmails = make(map[drivers.ULID]string)
+)
 
-var DeliveryConfirmed = signals.Pool.Get[DeliveryConfirmedSignal]("tutorial.store.Delivery.Confirmed")
+func CompletedRecipient(orderID drivers.ULID) string {
+	completedMu.RLock()
+	defer completedMu.RUnlock()
+	return completedEmails[orderID]
+}
 
 func registerSignals() error {
-	ctx := context.Background()
-	if _, err := orders.Signals.Created.Listen(ctx, reviewOrder); err != nil {
-		return err
-	}
-	if _, err := payments.Signals.Start.Listen(ctx, func(ctx context.Context, _ signals.Signal[payments.PaymentStartedSignal], event payments.PaymentStartedSignal) error {
-		return scheduleDeliveries(ctx, event.Payment)
-	}); err != nil {
-		return err
-	}
-	if _, err := payments.Signals.Update.Listen(ctx, func(ctx context.Context, _ signals.Signal[payments.PaymentUpdatedSignal], event payments.PaymentUpdatedSignal) error {
-		return scheduleDeliveries(ctx, event.Payment)
-	}); err != nil {
-		return err
-	}
-	_, err := DeliveryConfirmed.Listen(ctx, finishOrder)
-	return err
+	var regErr error
+	signalsOnce.Do(func() {
+		ctx := context.Background()
+		if _, err := payments.Signals.Start.Listen(ctx, func(ctx context.Context, _ signals.Signal[payments.PaymentStartedSignal], ev payments.PaymentStartedSignal) error {
+			return onPaymentSettled(ctx, ev.Payment, ev.Request)
+		}); err != nil {
+			regErr = err
+			return
+		}
+		if _, err := payments.Signals.Update.Listen(ctx, func(ctx context.Context, _ signals.Signal[payments.PaymentUpdatedSignal], ev payments.PaymentUpdatedSignal) error {
+			return onPaymentSettled(ctx, ev.Payment, ev.Request)
+		}); err != nil {
+			regErr = err
+			return
+		}
+		_, regErr = orders.Signals.Completed.Listen(ctx, func(_ context.Context, _ signals.Signal[orders.OrderCompletedSignal], ev orders.OrderCompletedSignal) error {
+			if ev.Order != nil && ev.Order.Customer != nil && ev.Order.Customer.Email != nil {
+				completedMu.Lock()
+				completedEmails[ev.Order.ID] = ev.Order.Customer.Email.Address
+				completedMu.Unlock()
+			}
+			return nil
+		})
+	})
+	return regErr
 }
 
-func reviewOrder(ctx context.Context, _ signals.Signal[orders.OrderCreatedSignal], event orders.OrderCreatedSignal) error {
-	// Make the decision from the saved product snapshots in the checkout transaction.
-	decision := orders.OrderStateAccepted
-review:
-	for _, line := range event.Lines {
-		product, ok := line.Product.Data.Specific.(*Product)
-		if !ok || product == nil {
-			return fmt.Errorf("order line %s has no tutorial product snapshot", line.ID)
-		}
-		switch product.Availability {
-		case inStock:
-		case discontinued:
-			decision = orders.OrderStateRejected
-			break review
-		case backordered:
-			decision = orders.OrderStatePending
-		default:
-			return fmt.Errorf("unknown product availability %q", product.Availability)
-		}
-	}
-	if event.Order.State == decision {
+// onPaymentSettled runs Sift-style fraud evaluation once a payment is PAID or IsFreeCheckout():
+//   - Reject ("fraud@..."): calls orders.Reject (releases coupons, strictly NEVER auto-refunds!)
+//   - Hold   ("review@...", HighValue item, or total >= 75): leaves OrderStatePending for Support
+//   - Accept (trusted): calls orders.Accept + orders.EnqueueOrderItems
+func onPaymentSettled(ctx context.Context, payment *payments.Payment, req *http.Request) error {
+	if payment == nil || (payment.State != paystate.STATUS_PAID && !payment.IsFreeCheckout()) {
 		return nil
 	}
-	event.Order.State = decision
-	if _, err := orders.Query().WithContext(ctx).Filter("ID", event.Order.ID).
-		Select("State").Update(event.Order); err != nil {
-		return err
-	}
-	if decision == orders.OrderStateRejected {
-		return orders.ReconcileCouponRedemptions(ctx, event.Order.ID)
-	}
-	return nil
-}
-
-func scheduleDeliveries(ctx context.Context, payment *payments.Payment) error {
-	if payment.State != paystate.STATUS_PAID && !payment.IsFreeCheckout() {
-		return nil
-	}
-	order, ok := payment.Order.(*orders.Order)
-	if !ok || order == nil || order.ID.IsZero() {
+	stub, ok := payment.Order.(*orders.Order)
+	if !ok || stub == nil || stub.ID.IsZero() {
 		return fmt.Errorf("payment %s has no order", payment.ID)
 	}
 
-	// The payment signals already own a transaction. A free checkout uses
-	// this same handler after checkout returns, so it starts a transaction here.
-	ctx, tx, err := queries.StartTransaction(ctx)
+	row, err := orders.Query().WithContext(ctx).Select("*", "Customer.*").Filter("ID", stub.ID).Get()
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx)
-	row, err := orders.Query().WithContext(ctx).Filter("ID", order.ID).Get()
-	if err != nil {
-		return err
-	}
-	order = row.Object
-	if order.Processed || (order.State != orders.OrderStateAccepted && order.State != orders.OrderStatePending) {
+	order := row.Object
+	if order.Completed || order.State != orders.OrderStatePending {
 		return nil
 	}
 
@@ -100,26 +82,31 @@ func scheduleDeliveries(ctx context.Context, payment *payments.Payment) error {
 	if err != nil {
 		return err
 	}
-	// One job per line. Repeated payment notifications reuse the existing jobs.
-	for _, line := range lines {
-		if _, _, err := queries.GetQuerySet(&Delivery{}).WithContext(ctx).Filter("Line", line.Object.ID).
-			GetOrCreate(&Delivery{Line: line.Object}); err != nil {
-			return err
-		}
-	}
-	return tx.Commit(ctx)
-}
 
-func finishOrder(ctx context.Context, _ signals.Signal[DeliveryConfirmedSignal], event DeliveryConfirmedSignal) error {
-	remaining, err := queries.GetQuerySet(&Delivery{}).WithContext(ctx).
-		Filter("Line.Order", event.Order.ID).Filter("Receipt", "").Count()
-	if err != nil || remaining > 0 {
+	var email string
+	if order.Customer != nil && order.Customer.Email != nil {
+		email = strings.ToLower(strings.TrimSpace(order.Customer.Email.Address))
+	}
+
+	if strings.HasPrefix(email, "fraud@") {
+		_, err := orders.Reject(ctx, order.ID, req)
 		return err
 	}
-	// The built-in workflow calls each supplier to verify its stored receipt.
-	// It saves completion only after every OrderAccepted callback succeeds.
-	return orders.Signals.Completed.Send(ctx, orders.OrderCompletedSignal{
-		BaseSignal: event.BaseSignal,
-		Order:      event.Order,
-	})
+	if strings.HasPrefix(email, "review@") || payment.Amount.GreaterThanOrEqual(decimal.NewFromInt(75)) {
+		return nil // Stay in orders.OrderStatePending until Support accepts or rejects.
+	}
+	for _, line := range lines {
+		if dp, ok := line.Object.Product.Data.Specific.(*DigitalProduct); ok && dp != nil && dp.HighValue {
+			return nil
+		}
+	}
+
+	if _, _, err := orders.Accept(ctx, order.ID, req); err != nil {
+		return err
+	}
+	if _, err := orders.EnqueueOrderItems(ctx, order.ID); err != nil {
+		return err
+	}
+	NudgeFulfillmentWorker()
+	return nil
 }

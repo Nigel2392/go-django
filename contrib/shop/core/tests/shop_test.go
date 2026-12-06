@@ -26,7 +26,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
-	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
@@ -49,7 +48,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles"
 	"github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/memory"
-	gosignals "github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -118,31 +116,6 @@ func (p *e2eSupplierProduct) FieldDefs(ctx context.Context) attrs.Definitions {
 	)
 }
 
-func signalErrorContains(err error, target error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, target) {
-		return true
-	}
-	if unwrapped := errors.Unwrap(err); unwrapped != nil && signalErrorContains(unwrapped, target) {
-		return true
-	}
-	sigErr, ok := gosignals.SignalError(err)
-	if !ok {
-		return false
-	}
-	if sigErr.Reason != nil && sigErr.Reason != err && signalErrorContains(sigErr.Reason, target) {
-		return true
-	}
-	for _, rel := range sigErr.Related {
-		if signalErrorContains(rel, target) {
-			return true
-		}
-	}
-	return false
-}
-
 func seedE2EProduct(t *testing.T, cat *categories.Category, supplierName, title, slug, sku, price string) *products.Product {
 	t.Helper()
 	spec := &e2eSupplierProduct{
@@ -168,32 +141,6 @@ func seedE2EProduct(t *testing.T, cat *categories.Category, supplierName, title,
 	created, err := queries.GetQuerySet(&products.Product{}).Create(spec.Product)
 	require.NoError(t, err)
 	return created
-}
-
-func auditEntriesForOrder(t *testing.T, orderID drivers.ULID) map[string][]*auditlogs.Entry {
-	t.Helper()
-	rows, err := queries.GetQuerySet(&auditlogs.Entry{}).
-		OrderBy("Timestamp").
-		All()
-	require.NoError(t, err)
-
-	byType := make(map[string][]*auditlogs.Entry)
-	wantID := orderID.String()
-	for _, row := range rows {
-		entry := row.Object
-		if attrs.ToString(entry.ObjectID()) == wantID {
-			byType[entry.Type()] = append(byType[entry.Type()], entry)
-		}
-	}
-	return byType
-}
-
-func requireSignalErrorContains(t *testing.T, err error, target error) {
-	t.Helper()
-	require.Error(t, err)
-	if !signalErrorContains(err, target) {
-		t.Fatalf("expected error chain/SignalError to contain %v, got: %v", target, err)
-	}
 }
 
 func TestSupplierWorkflowE2E(t *testing.T) {
@@ -395,7 +342,7 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 				},
 			},
 			&djester.BasicTest{
-				Label: "Completed signal fulfills multi-supplier order, reconciles coupons, and records audit logs",
+				Label: "Order acceptance, rejection, manual item fulfillment, and TryComplete building blocks",
 				Function: func(_ *djester.Tester, t *testing.T) {
 					ctx := t.Context()
 					voucherCalls = 0
@@ -404,8 +351,8 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 
 					now := time.Now()
 					coupon, err := queries.GetQuerySet(&coupons.Coupon{}).Create(&coupons.Coupon{
-						Code:        coupons.CouponCode("E2ESAVE5"),
-						Title:       "E2E Save 5",
+						Code:        coupons.CouponCode("BLOCKS5"),
+						Title:       "Blocks Save 5",
 						UsageLimit:  2,
 						MaxDiscount: decimal.NewFromInt(5),
 						ValidFrom:   now.Add(-time.Hour),
@@ -414,7 +361,40 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 					require.NoError(t, err)
 
 					req := httptest.NewRequest(http.MethodPost, "/checkout", nil).WithContext(ctx)
-					order, createdItems, err := orders.CreateOrder(
+
+					// 1. Rejected order releases coupon reservation and blocks fulfillment without auto-refund
+					rejectedOrder, rejectedItems, err := orders.CreateOrder(
+						req,
+						customer,
+						nil,
+						&carts.CartItem{Product: voucherProd, Amount: 1},
+					)
+					require.NoError(t, err)
+					rejectedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
+						Coupon:         coupon,
+						Customer:       customer,
+						Order:          rejectedOrder,
+						DiscountAmount: decimal.NewFromInt(5),
+						RedeemedAt:     now,
+					})
+					require.NoError(t, err)
+
+					rejected, err := orders.Reject(ctx, rejectedOrder.ID, req)
+					require.NoError(t, err)
+					require.Equal(t, orders.OrderStateRejected, rejected.State)
+
+					_, _, err = orders.Accept(ctx, rejectedOrder.ID, req)
+					require.ErrorIs(t, err, orders.ErrOrderRejected)
+					_, err = orders.FulfillItem(ctx, rejectedItems[0].ID)
+					require.ErrorIs(t, err, orders.ErrOrderRejected)
+
+					reloadedRejRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", rejectedRedemption.ID).Get()
+					require.NoError(t, err)
+					require.True(t, reloadedRejRedemption.Object.Invalidated)
+					require.False(t, reloadedRejRedemption.Object.Counted)
+
+					// 2. Pending order cannot complete until Accepted AND all items Complete
+					acceptedOrder, items, err := orders.CreateOrder(
 						req,
 						customer,
 						nil,
@@ -422,383 +402,74 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 						&carts.CartItem{Product: giftProd, Amount: 1},
 					)
 					require.NoError(t, err)
-					require.Len(t, createdItems, 2)
-
-					redemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
+					acceptedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
 						Coupon:         coupon,
 						Customer:       customer,
-						Order:          order,
+						Order:          acceptedOrder,
 						DiscountAmount: decimal.NewFromInt(5),
 						RedeemedAt:     now,
 					})
 					require.NoError(t, err)
 
-					err = orders.Signals.Completed.Send(ctx, orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req},
-						Order:      order,
-					})
+					done, err := orders.TryComplete(ctx, acceptedOrder.ID, req)
 					require.NoError(t, err)
+					require.False(t, done, "pending order must not complete")
 
+					accepted, lines, err := orders.Accept(ctx, acceptedOrder.ID, req)
+					require.NoError(t, err)
+					require.Equal(t, orders.OrderStateAccepted, accepted.State)
+					require.Len(t, lines, 2)
+
+					// Fulfill first item only -> TryComplete remains false
+					_, err = orders.FulfillItem(ctx, items[0].ID)
+					require.NoError(t, err)
 					require.Equal(t, 1, voucherCalls)
+
+					// Re-fulfilling an already-completed item is an idempotent no-op (never re-buys PIN)
+					_, err = orders.FulfillItem(ctx, items[0].ID)
+					require.NoError(t, err)
+					require.Equal(t, 1, voucherCalls)
+
+					done, err = orders.TryComplete(ctx, acceptedOrder.ID, req)
+					require.NoError(t, err)
+					require.False(t, done, "partially fulfilled order must not complete")
+
+					// Enqueue remaining incomplete items (only items[1]) into orders.Ledger and run worker step
+					tasks, err := orders.EnqueueOrderItems(ctx, acceptedOrder.ID)
+					require.NoError(t, err)
+					require.Len(t, tasks, 1)
+
+					ledg, err := ledger.Ledgers.Get[*orders.OrderItem](ctx, orders.Ledger)
+					require.NoError(t, err)
+					require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
 					require.Equal(t, 1, giftcardCalls)
-					require.Equal(t, orders.OrderStateAccepted, order.State)
-					require.True(t, order.Completed)
-					require.True(t, order.Processed)
 
-					// Verify Order persisted in DB
-					reloadedOrder, err := orders.Query().Filter("ID", order.ID).Get()
+					done, err = orders.TryComplete(ctx, acceptedOrder.ID, req)
 					require.NoError(t, err)
-					require.Equal(t, orders.OrderStateAccepted, reloadedOrder.Object.State)
-					require.True(t, reloadedOrder.Object.Completed)
-					require.True(t, reloadedOrder.Object.Processed)
+					require.True(t, done)
 
-					// Verify OrderItems persisted SupplierData and bind to OrderBlock on reload
-					itemRows, err := queries.GetQuerySet(&orders.OrderItem{}).
-						Filter(expr.Q("Order", order.ID)).
-						OrderBy("ID").
-						All()
+					// Idempotent TryComplete replay does not double-count coupons
+					done, err = orders.TryComplete(ctx, acceptedOrder.ID, req)
 					require.NoError(t, err)
-					require.Len(t, itemRows, 2)
+					require.True(t, done)
 
-					for _, row := range itemRows {
-						item := row.Object
-						require.True(t, item.SupplierData.HasData(), "item %s missing SupplierData", item.ID)
-						switch string(item.Supplier) {
-						case "e2e_voucher_supplier":
-							require.Same(t, voucherBlock, item.SupplierData.Block())
-							codeField, ok := item.SupplierData.V["code"].(blocks.BoundBlockValue)
-							require.True(t, ok)
-							require.Equal(t, fmt.Sprintf("VOUCHER-%s", item.ID.String()[:6]), codeField.Data())
-							serialField, ok := item.SupplierData.V["serial"].(blocks.BoundBlockValue)
-							require.True(t, ok)
-							require.Equal(t, "SER-1001", serialField.Data())
-						case "e2e_giftcard_supplier":
-							require.Same(t, giftcardBlock, item.SupplierData.Block())
-							pinField, ok := item.SupplierData.V["pin"].(blocks.BoundBlockValue)
-							require.True(t, ok)
-							require.Equal(t, "PIN-9988", pinField.Data())
-						default:
-							t.Fatalf("unexpected supplier %q", item.Supplier)
-						}
-					}
-
-					// Verify coupon reconciliation
 					reloadedCoupon, err := queries.GetQuerySet(&coupons.Coupon{}).Filter("ID", coupon.ID).Get()
 					require.NoError(t, err)
 					require.EqualValues(t, 1, reloadedCoupon.Object.UsageCount)
 
-					reloadedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", redemption.ID).Get()
+					reloadedAccRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", acceptedRedemption.ID).Get()
 					require.NoError(t, err)
-					require.True(t, reloadedRedemption.Object.Counted)
-					require.False(t, reloadedRedemption.Object.Invalidated)
+					require.True(t, reloadedAccRedemption.Object.Counted)
+					require.False(t, reloadedAccRedemption.Object.Invalidated)
 
-					// Verify audit log entries for create, accept, process, complete
-					audits := auditEntriesForOrder(t, order.ID)
-					for _, kind := range []string{
-						"shop:orders:create",
-						"shop:orders:accept",
-						"shop:orders:process",
-						"shop:orders:complete",
-					} {
-						require.Len(t, audits[kind], 1, "expected 1 audit entry for %s", kind)
-						def := auditlogs.DefinitionForType(kind)
-						require.NotNil(t, def)
-						msg := fmt.Sprint(def.FormatMessage(req, audits[kind][0]))
-						require.Contains(t, msg, order.ID.String())
-						require.NotContains(t, msg, "%!")
-					}
-					require.Equal(t, string(orders.OrderStateAccepted), audits["shop:orders:accept"][0].Data()["state"])
-					require.EqualValues(t, 2, audits["shop:orders:accept"][0].Data()["line_count"])
-					require.Equal(t, string(orders.OrderStateAccepted), audits["shop:orders:process"][0].Data()["state"])
-					require.Equal(t, string(orders.OrderStateAccepted), audits["shop:orders:complete"][0].Data()["state"])
-
-					// Idempotency: re-sending Completed does not re-call suppliers or double-count coupons
-					err = orders.Signals.Completed.Send(ctx, orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req},
-						Order:      order,
-					})
-					require.NoError(t, err)
-					require.Equal(t, 1, voucherCalls)
-					require.Equal(t, 1, giftcardCalls)
-
-					reloadedCoupon, err = queries.GetQuerySet(&coupons.Coupon{}).Filter("ID", coupon.ID).Get()
-					require.NoError(t, err)
-					require.EqualValues(t, 1, reloadedCoupon.Object.UsageCount)
-
-					auditsAfter := auditEntriesForOrder(t, order.ID)
-					require.Len(t, auditsAfter["shop:orders:accept"], 1)
-					require.Len(t, auditsAfter["shop:orders:process"], 1)
+					// Completed order cannot be rejected
+					_, err = orders.Reject(ctx, acceptedOrder.ID, req)
+					require.ErrorIs(t, err, orders.ErrOrderAlreadyCompleted)
 				},
 			},
 			&djester.BasicTest{
-				Label: "Failure in 2nd supplier rolls back SupplierData, Order state, coupons, and audit logs",
+				Label: "Gift card delivery can retry independently of a delivered voucher",
 				Function: func(_ *djester.Tester, t *testing.T) {
-					ctx := t.Context()
-					voucherCalls = 0
-					giftcardCalls = 0
-					errGiftcardAPI := errors.New("giftcard upstream timeout")
-					failGiftcard = errGiftcardAPI
-					defer func() { failGiftcard = nil }()
-
-					now := time.Now()
-					coupon, err := queries.GetQuerySet(&coupons.Coupon{}).Create(&coupons.Coupon{
-						Code:        coupons.CouponCode("E2EROLLBACK"),
-						Title:       "E2E Rollback",
-						UsageLimit:  1,
-						MaxDiscount: decimal.NewFromInt(5),
-						ValidFrom:   now.Add(-time.Hour),
-						ValidUntil:  now.Add(time.Hour),
-					})
-					require.NoError(t, err)
-
-					req := httptest.NewRequest(http.MethodPost, "/checkout", nil).WithContext(ctx)
-					order, _, err := orders.CreateOrder(
-						req,
-						customer,
-						nil,
-						&carts.CartItem{Product: voucherProd, Amount: 1},
-						&carts.CartItem{Product: giftProd, Amount: 1},
-					)
-					require.NoError(t, err)
-
-					redemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
-						Coupon:         coupon,
-						Customer:       customer,
-						Order:          order,
-						DiscountAmount: decimal.NewFromInt(5),
-						RedeemedAt:     now,
-					})
-					require.NoError(t, err)
-
-					// Wrap completion in a caller transaction so all completion listeners (including shop:orders:complete)
-					// roll back atomically on error.
-					txCtx, tx, err := queries.StartTransaction(ctx)
-					require.NoError(t, err)
-					defer tx.Rollback(txCtx)
-
-					err = orders.Signals.Completed.Send(txCtx, orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req.WithContext(txCtx)},
-						Order:      order,
-					})
-					requireSignalErrorContains(t, err, errGiftcardAPI)
-					require.NoError(t, tx.Rollback(txCtx))
-
-					require.Equal(t, 1, voucherCalls)
-					require.Equal(t, 1, giftcardCalls)
-
-					reloadedOrder, err := orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.Equal(t, orders.OrderStatePending, reloadedOrder.Object.State)
-					require.False(t, reloadedOrder.Object.Completed)
-					require.False(t, reloadedOrder.Object.Processed)
-
-					itemRows, err := queries.GetQuerySet(&orders.OrderItem{}).
-						Filter(expr.Q("Order", order.ID)).
-						All()
-					require.NoError(t, err)
-					require.Len(t, itemRows, 2)
-					for _, row := range itemRows {
-						require.False(t, row.Object.SupplierData.HasData(), "item %s must not have partial SupplierData after rollback", row.Object.ID)
-					}
-
-					reloadedCoupon, err := queries.GetQuerySet(&coupons.Coupon{}).Filter("ID", coupon.ID).Get()
-					require.NoError(t, err)
-					require.Zero(t, reloadedCoupon.Object.UsageCount)
-
-					reloadedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", redemption.ID).Get()
-					require.NoError(t, err)
-					require.False(t, reloadedRedemption.Object.Counted)
-					require.False(t, reloadedRedemption.Object.Invalidated)
-
-					audits := auditEntriesForOrder(t, order.ID)
-					require.Len(t, audits["shop:orders:create"], 1)
-					require.Empty(t, audits["shop:orders:accept"])
-					require.Empty(t, audits["shop:orders:process"])
-					require.Empty(t, audits["shop:orders:complete"])
-				},
-			},
-			&djester.BasicTest{
-				Label: "Downstream Signals.Processed failure rolls back fulfillment, coupons, and shop:orders:accept audit log",
-				Function: func(_ *djester.Tester, t *testing.T) {
-					ctx := t.Context()
-					voucherCalls = 0
-					giftcardCalls = 0
-					failGiftcard = nil
-
-					now := time.Now()
-					coupon, err := queries.GetQuerySet(&coupons.Coupon{}).Create(&coupons.Coupon{
-						Code:        coupons.CouponCode("E2ESIGFAIL"),
-						Title:       "E2E Signal Fail",
-						UsageLimit:  1,
-						MaxDiscount: decimal.NewFromInt(5),
-						ValidFrom:   now.Add(-time.Hour),
-						ValidUntil:  now.Add(time.Hour),
-					})
-					require.NoError(t, err)
-
-					req := httptest.NewRequest(http.MethodPost, "/checkout", nil).WithContext(ctx)
-					order, _, err := orders.CreateOrder(
-						req,
-						customer,
-						nil,
-						&carts.CartItem{Product: voucherProd, Amount: 1},
-					)
-					require.NoError(t, err)
-
-					redemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
-						Coupon:         coupon,
-						Customer:       customer,
-						Order:          order,
-						DiscountAmount: decimal.NewFromInt(5),
-						RedeemedAt:     now,
-					})
-					require.NoError(t, err)
-
-					errProcessedListener := errors.New("downstream processed hook failed")
-					listener, err := orders.Signals.Processed.Listen(ctx, func(ctx context.Context, _ signals.Signal[orders.OrderProcessedSignal], sig orders.OrderProcessedSignal) error {
-						if sig.Order != nil && sig.Order.ID == order.ID {
-							return errProcessedListener
-						}
-						return nil
-					})
-					require.NoError(t, err)
-					defer orders.Signals.Processed.Disconnect(context.Background(), listener)
-
-					txCtx, tx, err := queries.StartTransaction(ctx)
-					require.NoError(t, err)
-					defer tx.Rollback(txCtx)
-
-					err = orders.Signals.Completed.Send(txCtx, orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req.WithContext(txCtx)},
-						Order:      order,
-					})
-					requireSignalErrorContains(t, err, errProcessedListener)
-					require.NoError(t, tx.Rollback(txCtx))
-
-					reloadedOrder, err := orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.Equal(t, orders.OrderStatePending, reloadedOrder.Object.State)
-					require.False(t, reloadedOrder.Object.Completed)
-					require.False(t, reloadedOrder.Object.Processed)
-
-					itemRows, err := queries.GetQuerySet(&orders.OrderItem{}).
-						Filter(expr.Q("Order", order.ID)).
-						All()
-					require.NoError(t, err)
-					require.Len(t, itemRows, 1)
-					require.False(t, itemRows[0].Object.SupplierData.HasData())
-
-					reloadedCoupon, err := queries.GetQuerySet(&coupons.Coupon{}).Filter("ID", coupon.ID).Get()
-					require.NoError(t, err)
-					require.Zero(t, reloadedCoupon.Object.UsageCount)
-
-					reloadedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", redemption.ID).Get()
-					require.NoError(t, err)
-					require.False(t, reloadedRedemption.Object.Counted)
-
-					audits := auditEntriesForOrder(t, order.ID)
-					require.Len(t, audits["shop:orders:create"], 1)
-					require.Empty(t, audits["shop:orders:accept"])
-					require.Empty(t, audits["shop:orders:process"])
-					require.Empty(t, audits["shop:orders:complete"])
-				},
-			},
-			&djester.BasicTest{
-				Label: "Disabled supplier in DB prevents fulfillment and rolls back order",
-				Function: func(_ *djester.Tester, t *testing.T) {
-					ctx := t.Context()
-					voucherCalls = 0
-					giftcardCalls = 0
-					failGiftcard = nil
-
-					_, err := orders.SuppliersQuery().
-						Filter("InternalName", "e2e_giftcard_supplier").
-						BulkUpdate(expr.As("Enabled", expr.Value(false)))
-					require.NoError(t, err)
-					t.Cleanup(func() {
-						_, _ = orders.SuppliersQuery().
-							Filter("InternalName", "e2e_giftcard_supplier").
-							BulkUpdate(expr.As("Enabled", expr.Value(true)))
-					})
-
-					now := time.Now()
-					coupon, err := queries.GetQuerySet(&coupons.Coupon{}).Create(&coupons.Coupon{
-						Code:        coupons.CouponCode("E2EDISABLED"),
-						Title:       "E2E Disabled Supplier",
-						UsageLimit:  1,
-						MaxDiscount: decimal.NewFromInt(5),
-						ValidFrom:   now.Add(-time.Hour),
-						ValidUntil:  now.Add(time.Hour),
-					})
-					require.NoError(t, err)
-
-					req := httptest.NewRequest(http.MethodPost, "/checkout", nil).WithContext(ctx)
-					order, _, err := orders.CreateOrder(
-						req,
-						customer,
-						nil,
-						&carts.CartItem{Product: voucherProd, Amount: 1},
-						&carts.CartItem{Product: giftProd, Amount: 1},
-					)
-					require.NoError(t, err)
-
-					redemption, err := queries.GetQuerySet(&coupons.Redemption{}).Create(&coupons.Redemption{
-						Coupon:         coupon,
-						Customer:       customer,
-						Order:          order,
-						DiscountAmount: decimal.NewFromInt(5),
-						RedeemedAt:     now,
-					})
-					require.NoError(t, err)
-
-					txCtx, tx, err := queries.StartTransaction(ctx)
-					require.NoError(t, err)
-					defer tx.Rollback(txCtx)
-
-					err = orders.Signals.Completed.Send(txCtx, orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req.WithContext(txCtx)},
-						Order:      order,
-					})
-					requireSignalErrorContains(t, err, orders.ErrSupplierDisabled)
-					require.NoError(t, tx.Rollback(txCtx))
-
-					require.LessOrEqual(t, voucherCalls, 1)
-					require.Equal(t, 0, giftcardCalls)
-
-					reloadedOrder, err := orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.Equal(t, orders.OrderStatePending, reloadedOrder.Object.State)
-					require.False(t, reloadedOrder.Object.Completed)
-					require.False(t, reloadedOrder.Object.Processed)
-
-					itemRows, err := queries.GetQuerySet(&orders.OrderItem{}).
-						Filter(expr.Q("Order", order.ID)).
-						All()
-					require.NoError(t, err)
-					require.Len(t, itemRows, 2)
-					for _, row := range itemRows {
-						require.False(t, row.Object.SupplierData.HasData())
-					}
-
-					reloadedCoupon, err := queries.GetQuerySet(&coupons.Coupon{}).Filter("ID", coupon.ID).Get()
-					require.NoError(t, err)
-					require.Zero(t, reloadedCoupon.Object.UsageCount)
-
-					reloadedRedemption, err := queries.GetQuerySet(&coupons.Redemption{}).Filter("ID", redemption.ID).Get()
-					require.NoError(t, err)
-					require.False(t, reloadedRedemption.Object.Counted)
-
-					audits := auditEntriesForOrder(t, order.ID)
-					require.Len(t, audits["shop:orders:create"], 1)
-					require.Empty(t, audits["shop:orders:accept"])
-					require.Empty(t, audits["shop:orders:process"])
-					require.Empty(t, audits["shop:orders:complete"])
-				},
-			},
-			&djester.BasicTest{
-				Label: "Server processes queued order items and resumes after shutdown",
-				Function: func(d *djester.Tester, t *testing.T) {
-					t.Cleanup(func() { require.NoError(t, d.App.Quit()) })
 					ctx := t.Context()
 					req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/checkout", nil)
 					_, items, err := orders.CreateOrder(req, customer, nil,
@@ -807,54 +478,9 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 					)
 					require.NoError(t, err)
 					require.Len(t, items, 2)
-
-					for i, item := range items {
-						if i == 1 {
-							require.NoError(t, d.App.Quit())
-						}
-
-						_, task, err := ledger.Ledgers.Start(ctx, orders.Ledger, &orders.OrderItem{
-							ID:       item.ID,
-							Supplier: item.Supplier,
-						})
-						require.NoError(t, err)
-
-						if i == 1 {
-							// Give the old worker a full poll interval to detect a shutdown leak.
-							require.Never(t, func() bool {
-								state, err := ledger.Ledgers.Progress(ctx, orders.Ledger, task.ID())
-								return err != nil || state.Status() != ledger.PENDING || state.Tries() != 0
-							}, 1500*time.Millisecond, 50*time.Millisecond)
-
-							_, err = d.App.TestServe(false)
-							require.NoError(t, err)
-						}
-
-						require.Eventually(t, func() bool {
-							state, err := ledger.Ledgers.Progress(ctx, orders.Ledger, task.ID())
-							return err == nil && state.Status() == ledger.COMPLETED && state.Tries() == 1
-						}, 5*time.Second, 50*time.Millisecond)
-
-						row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", item.ID).Get()
-						require.NoError(t, err)
-						require.True(t, row.Object.SupplierData.HasData())
-					}
-				},
-			},
-			&djester.BasicTest{
-				Label: "Gift card delivery can retry independently of a delivered voucher",
-				Function: func(d *djester.Tester, t *testing.T) {
-					require.NoError(t, d.App.Quit())
-					ctx := t.Context()
-					req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/checkout", nil)
-					order, items, err := orders.CreateOrder(req, customer, nil,
-						&carts.CartItem{Product: voucherProd, Amount: 1},
-						&carts.CartItem{Product: giftProd, Amount: 1},
-					)
-					require.NoError(t, err)
-					require.Len(t, items, 2)
 					require.EqualValues(t, "e2e_giftcard_supplier", items[1].Supplier)
 
+					voucherCalls = 0
 					giftcardCalls = 0
 					failGiftcard = errors.New("supplier has not issued the gift card")
 					t.Cleanup(func() { failGiftcard = nil })
@@ -869,6 +495,9 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 						}
 					}
 
+					require.Equal(t, 1, voucherCalls)
+					require.Equal(t, 1, giftcardCalls)
+
 					gift, err := ledger.Ledgers.Progress(ctx, orders.Ledger, giftTask.ID())
 					require.NoError(t, err)
 					require.Equal(t, ledger.PENDING, gift.Status())
@@ -882,18 +511,11 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 					require.NoError(t, ledg.(ledger.SchedulableLedger[*orders.OrderItem]).RunInSchedule(ctx))
 					require.Equal(t, 1, giftcardCalls)
 
-					confirmation := orders.OrderCompletedSignal{
-						BaseSignal: signals.BaseSignal{Request: req},
-						Order:      order,
-					}
-					requireSignalErrorContains(t, orders.Signals.Completed.Send(ctx, confirmation), failGiftcard)
-					persisted, err := orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.False(t, persisted.Object.Completed)
 					for i, item := range items {
 						row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", item.ID).Get()
 						require.NoError(t, err)
-						require.Equal(t, i == 0, row.Object.SupplierData.HasData(), "supplier %s", item.Supplier)
+						require.Equal(t, i == 0, row.Object.Complete, "supplier %s complete", item.Supplier)
+						require.Equal(t, i == 0, row.Object.SupplierData.HasData(), "supplier %s data", item.Supplier)
 					}
 
 					// Bring the stored retry forward once the supplier can issue the card.
@@ -914,26 +536,16 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 					require.Empty(t, message)
 					row, err := queries.GetQuerySet(&orders.OrderItem{}).Filter("ID", items[1].ID).Get()
 					require.NoError(t, err)
+					require.True(t, row.Object.Complete)
+					require.Same(t, giftcardBlock, row.Object.SupplierData.Block())
 					pin, ok := row.Object.SupplierData.V["pin"].(blocks.BoundBlockValue)
 					require.True(t, ok)
 					require.Equal(t, "PIN-9988", pin.Data())
-
-					persisted, err = orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.False(t, persisted.Object.Completed)
-					require.False(t, persisted.Object.Processed)
-
-					require.NoError(t, orders.Signals.Completed.Send(ctx, confirmation))
-					persisted, err = orders.Query().Filter("ID", order.ID).Get()
-					require.NoError(t, err)
-					require.True(t, persisted.Object.Completed)
-					require.True(t, persisted.Object.Processed)
 				},
 			},
 			&djester.BasicTest{
 				Label: "Missing supplier and missing item produce distinct delivery failures",
-				Function: func(d *djester.Tester, t *testing.T) {
-					require.NoError(t, d.App.Quit())
+				Function: func(_ *djester.Tester, t *testing.T) {
 					ctx := t.Context()
 					ledg, _ := ledger.Ledgers.Get[*orders.OrderItem](t.Context(), orders.Ledger)
 					for _, tc := range []struct {

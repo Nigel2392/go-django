@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/paystate"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -21,10 +23,36 @@ import (
 )
 
 var (
-	ErrInvalidWebhook       = errors.New("invalid payment webhook")
-	ErrUnsupportedOperation = errors.New("payment provider does not support operation")
-	ErrNonPositiveTotal     = errors.New("payment total must be positive")
+	ErrInvalidWebhook           = errors.New("invalid payment webhook")
+	ErrUnsupportedOperation     = errors.New("payment provider does not support operation")
+	ErrNonPositiveTotal         = errors.New("payment total must be positive")
+	ErrNoMethodCatalog          = errors.New("payment provider has no method catalog")
+	ErrPaymentMethodRequired    = errors.New("payment method is required")
+	ErrPaymentMethodUnavailable = errors.New("payment method is unavailable")
 )
+
+func firstRequest(reqs []*http.Request) *http.Request {
+	if len(reqs) > 0 {
+		return reqs[0]
+	}
+	return nil
+}
+
+// OpenCheckoutOptions configures a provider checkout session before recording an order or payment.
+type OpenCheckoutOptions struct {
+	Account       *ProviderAccount
+	AttemptID     drivers.ULID
+	OrderID       drivers.ULID
+	Method        string
+	Subtotal      price.Money
+	Locale        string
+	CustomerEmail string
+	ClientIP      string
+	Description   string
+	Metadata      map[string]string
+	ReturnURL     string
+	WebhookURL    string
+}
 
 func (p *Payment) appendEvent(event PaymentEvent) {
 	event.At = time.Now().UTC()
@@ -35,17 +63,30 @@ func (p *Payment) appendEvent(event PaymentEvent) {
 
 // OpenCheckout quotes subtotal and opens checkout with the PSP without writing to the database.
 func OpenCheckout(ctx context.Context, account *ProviderAccount, attemptID drivers.ULID, subtotal price.Money, returnURL, webhookURL string) (price.Quote, Checkout, error) {
-	if attemptID.IsZero() {
+	return OpenCheckoutWithOptions(ctx, OpenCheckoutOptions{
+		Account:    account,
+		AttemptID:  attemptID,
+		Subtotal:   subtotal,
+		ReturnURL:  returnURL,
+		WebhookURL: webhookURL,
+	})
+}
+
+// OpenCheckoutWithOptions quotes subtotal (including optional method fee/bounds) and opens checkout
+// with the PSP without writing to the database.
+func OpenCheckoutWithOptions(ctx context.Context, opts OpenCheckoutOptions) (price.Quote, Checkout, error) {
+	if opts.AttemptID.IsZero() {
 		return price.Quote{}, Checkout{}, errors.New("payment attempt ID is required")
 	}
-	if account == nil || account.ID.IsZero() {
+	if opts.Account == nil || opts.Account.ID.IsZero() {
 		return price.Quote{}, Checkout{}, errors.New("payment account is required")
 	}
-	if !account.Enabled {
+	if !opts.Account.Enabled {
 		return price.Quote{}, Checkout{}, errors.New("payment account is disabled")
 	}
 
-	quote, err := account.Quote(ctx, subtotal)
+	method := strings.TrimSpace(opts.Method)
+	quote, err := opts.Account.QuoteMethod(ctx, opts.Subtotal, method)
 	if err != nil {
 		return price.Quote{}, Checkout{}, err
 	}
@@ -53,16 +94,28 @@ func OpenCheckout(ctx context.Context, account *ProviderAccount, attemptID drive
 		return price.Quote{}, Checkout{}, ErrNonPositiveTotal
 	}
 
-	provider, err := account.Provider(ctx)
+	provider, err := opts.Account.Provider(ctx)
 	if err != nil {
 		return price.Quote{}, Checkout{}, err
 	}
 
+	var metadata map[string]string
+	if len(opts.Metadata) > 0 {
+		metadata = maps.Clone(opts.Metadata)
+	}
+
 	checkout, err := provider.CreatePayment(ctx, CreatePaymentRequest{
-		AttemptID:  attemptID,
-		Amount:     price.Money{Amount: quote.Total, Currency: quote.Currency},
-		ReturnURL:  returnURL,
-		WebhookURL: webhookURL,
+		AttemptID:     opts.AttemptID,
+		OrderID:       opts.OrderID,
+		Method:        method,
+		Amount:        price.Money{Amount: quote.Total, Currency: quote.Currency},
+		Locale:        opts.Locale,
+		CustomerEmail: opts.CustomerEmail,
+		ClientIP:      opts.ClientIP,
+		Description:   opts.Description,
+		Metadata:      metadata,
+		ReturnURL:     opts.ReturnURL,
+		WebhookURL:    opts.WebhookURL,
 	})
 	if err != nil {
 		return price.Quote{}, Checkout{}, err
@@ -77,6 +130,12 @@ func OpenCheckout(ctx context.Context, account *ProviderAccount, attemptID drive
 
 // RecordPayment persists a successfully opened checkout attempt and emits Signals.Start.
 func RecordPayment(ctx context.Context, order attrs.Definer, account *ProviderAccount, id drivers.ULID, quote price.Quote, checkout Checkout) (*Payment, error) {
+	return RecordPaymentWithMethod(ctx, order, account, id, "", quote, checkout)
+}
+
+// RecordPaymentWithMethod persists a successfully opened checkout attempt (including any sub-method code)
+// and emits Signals.Start.
+func RecordPaymentWithMethod(ctx context.Context, order attrs.Definer, account *ProviderAccount, id drivers.ULID, method string, quote price.Quote, checkout Checkout, req ...*http.Request) (*Payment, error) {
 	if order == nil || attrs.IsZero(order) {
 		return nil, errors.New("payment requires an order")
 	}
@@ -95,6 +154,7 @@ func RecordPayment(ctx context.Context, order attrs.Definer, account *ProviderAc
 	if err := validateStatus(quote.Total, quote.Currency, "", checkout.PaymentStatus); err != nil {
 		return nil, err
 	}
+	method = strings.TrimSpace(method)
 
 	ctx, tx, err := queries.StartTransaction(ctx)
 	if err != nil {
@@ -114,6 +174,7 @@ func RecordPayment(ctx context.Context, order attrs.Definer, account *ProviderAc
 			Order:          order,
 			Account:        account,
 			Provider:       account.InternalName,
+			Method:         method,
 			TransactionID:  sql.NullString{String: checkout.ProviderRef, Valid: true},
 			CheckoutURL:    checkout.URL,
 			State:          checkout.State,
@@ -128,6 +189,7 @@ func RecordPayment(ctx context.Context, order attrs.Definer, account *ProviderAc
 						At:          time.Now().UTC(),
 						Kind:        EventCheckoutOpened,
 						State:       checkout.State,
+						Method:      method,
 						ProviderRef: checkout.ProviderRef,
 						ProviderFee: copyProviderFee(checkout.ProviderFee),
 					},
@@ -138,15 +200,23 @@ func RecordPayment(ctx context.Context, order attrs.Definer, account *ProviderAc
 		return nil, err
 	}
 
-	if err := Signals.Start.Send(ctx, PaymentStartedSignal{Payment: payment}); err != nil {
+	r := firstRequest(req)
+	if r != nil {
+		r = r.WithContext(ctx)
+	}
+	if err := Signals.Start.Send(ctx, PaymentStartedSignal{
+		BaseSignal: signals.BaseSignal{Request: r},
+		Payment:    payment,
+	}); err != nil {
 		return nil, err
 	}
 
 	return payment, tx.Commit(ctx)
 }
 
-// CreateFreePayment records a zero-total order checkout without contacting a payment provider.
-func CreateFreePayment(ctx context.Context, order attrs.Definer, unit currency.Unit, id drivers.ULID) (*Payment, error) {
+// CreateFreePayment records a zero-total order checkout without contacting a payment provider
+// and emits Signals.Start so downstream listeners handle free and paid orders uniformly.
+func CreateFreePayment(ctx context.Context, order attrs.Definer, unit currency.Unit, id drivers.ULID, req ...*http.Request) (*Payment, error) {
 	if order == nil || attrs.IsZero(order) || id.IsZero() {
 		return nil, errors.New("free checkout requires an order and attempt ID")
 	}
@@ -185,6 +255,17 @@ func CreateFreePayment(ctx context.Context, order attrs.Definer, unit currency.U
 		return nil, err
 	}
 
+	r := firstRequest(req)
+	if r != nil {
+		r = r.WithContext(ctx)
+	}
+	if err := Signals.Start.Send(ctx, PaymentStartedSignal{
+		BaseSignal: signals.BaseSignal{Request: r},
+		Payment:    payment,
+	}); err != nil {
+		return nil, err
+	}
+
 	return payment, tx.Commit(ctx)
 }
 
@@ -211,13 +292,28 @@ func Refresh(ctx context.Context, id drivers.ULID) (*Payment, error) {
 	return applyStatus(ctx, payment, status)
 }
 
-// ServeWebhook dispatches a provider callback using the account in the webhook URL.
-func ServeWebhook(w http.ResponseWriter, request *http.Request, accountID string) {
+// ServeWebhook dispatches a provider callback using the account (and optional payment attempt ID) in the webhook URL.
+func ServeWebhook(w http.ResponseWriter, request *http.Request, accountID string, attemptID ...string) {
 	ctx := request.Context()
 	var id drivers.ULID
 	if err := id.UnmarshalText([]byte(accountID)); err != nil {
 		http.NotFound(w, request)
 		return
+	}
+
+	var parsedAttemptID drivers.ULID
+	if len(attemptID) > 0 && attemptID[0] != "" {
+		if err := parsedAttemptID.UnmarshalText([]byte(attemptID[0])); err != nil {
+			http.NotFound(w, request)
+			return
+		}
+	} else if request.URL != nil {
+		if rawAttempt := request.URL.Query().Get("payment_id"); rawAttempt != "" {
+			if err := parsedAttemptID.UnmarshalText([]byte(rawAttempt)); err != nil {
+				http.NotFound(w, request)
+				return
+			}
+		}
 	}
 
 	account, err := queries.
@@ -247,17 +343,22 @@ func ServeWebhook(w http.ResponseWriter, request *http.Request, accountID string
 	}
 
 	result, err := provider.HandleWebhook(ctx, WebhookRequest{
-		Method: request.Method,
-		Header: request.Header,
-		URL:    request.URL,
-		Body:   body,
+		AttemptID: parsedAttemptID,
+		Method:    request.Method,
+		Header:    request.Header,
+		URL:       request.URL,
+		Body:      body,
 	})
 	if errors.Is(err, ErrInvalidWebhook) {
 		http.Error(w, "invalid webhook", http.StatusBadRequest)
 		return
 	}
 	if err == nil {
-		err = reconcileWebhook(ctx, account.Object, result.Payment)
+		targetAttempt := result.AttemptID
+		if targetAttempt.IsZero() {
+			targetAttempt = parsedAttemptID
+		}
+		err = reconcileWebhook(ctx, account.Object, targetAttempt, result.Payment)
 	}
 	if err != nil {
 		http.Error(w, "payment reconciliation failed", http.StatusServiceUnavailable)
@@ -505,17 +606,21 @@ func getAttempt(ctx context.Context, id drivers.ULID) (*Payment, error) {
 	return row.Object, nil
 }
 
-func reconcileWebhook(ctx context.Context, account *ProviderAccount, status PaymentStatus) error {
+func reconcileWebhook(ctx context.Context, account *ProviderAccount, attemptID drivers.ULID, status PaymentStatus) error {
 	if status.ProviderRef == "" {
 		return ErrInvalidWebhook
 	}
 
-	row, err := queries.
+	qs := queries.
 		GetQuerySet(&Payment{}).
 		WithContext(ctx).
-		Filter("Account", account.ID).
-		Filter("TransactionID", status.ProviderRef).
-		Get()
+		Filter("Account", account.ID)
+	if !attemptID.IsZero() {
+		qs = qs.Filter("ID", attemptID)
+	} else {
+		qs = qs.Filter("TransactionID", status.ProviderRef)
+	}
+	row, err := qs.Get()
 	if err != nil {
 		return err
 	}

@@ -15,6 +15,11 @@ func registerOrderAudits() {
 	listenAudit(orders.Signals.Accepted, "shop:orders:accept", orderAcceptedDefinition{}, func(s orders.OrderAcceptedSignal) auditEvent {
 		return orderLinesAudit(s.Order, s.Lines)
 	})
+	listenAudit(orders.Signals.Rejected, "shop:orders:reject", orderRejectedDefinition{}, func(s orders.OrderRejectedSignal) auditEvent {
+		entry := orderLinesAudit(s.Order, s.Lines)
+		entry.level = logger.WRN
+		return entry
+	})
 	listenAudit(orders.Signals.Processed, "shop:orders:process", orderProcessedDefinition{}, func(s orders.OrderProcessedSignal) auditEvent {
 		return orderAudit(s.Order)
 	})

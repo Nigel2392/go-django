@@ -1,72 +1,114 @@
-{{ define "title" }}Order status{{ end }}
+{{ define "title" }}Order Status — ArcadeVault{{ end }}
 
 {{ define "content" }}
 {{ $order := .Get "Order" }}
 {{ $payment := .Get "Payment" }}
-{{ $deliveries := .Get "Deliveries" }}
-{{ $denied := eq $order.State "order_rejected" }}
+{{ $codes := .Get "Codes" }}
+{{ $refundable := .Get "Refundable" }}
 {{ $csrfToken := csrf_token }}
 
-<h1>Order {{ $order.ID }}</h1>
-<dl>
-    <dt>Decision</dt>
-    <dd>{{ .Get "StateLabel" }}</dd>
-    <dt>Payment</dt>
-    <dd>{{ $payment.State }}</dd>
-    <dt>Total</dt>
-    <dd>{{ $payment.Currency }} {{ $payment.Amount.StringFixed 2 }}</dd>
-    <dt>Completed</dt>
-    <dd>{{ if $order.Completed }}Yes{{ else }}No{{ end }}</dd>
-</dl>
-
-{{ if and (not $denied) (.Get "CanPay") }}
-<form action="{{ url "store:pay" $order.ID }}" method="post">
-    <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
-    <button type="submit">Simulate payment</button>
-</form>
+{{ if .Get "DeliveredTo" }}
+<div class="alert ok">
+    <code>orders.Signals.Completed</code> fired — digital codes delivered to <strong>{{ .Get "DeliveredTo" }}</strong>.
+</div>
 {{ end }}
 
-<table>
-    <caption>Order lines</caption>
-    <thead>
-        <tr>
-            <th scope="col">Item</th>
-            <th scope="col">Quantity</th>
-            <th scope="col">Supplier</th>
-            <th scope="col">Delivery</th>
-        </tr>
-    </thead>
-    <tbody>
-        {{ range .Get "Lines" }}
-        {{ $line := .Object }}
-        {{ $delivery := index $deliveries $line.ID }}
-        <tr>
-            <th scope="row">{{ $line.Product.Data.Product.Title }}</th>
-            <td>{{ $line.Amount }}</td>
-            <td>{{ $line.Supplier }}</td>
-            <td>
-                {{ if $denied }}
-                Stopped
-                {{ else if $delivery }}
-                    {{ if $delivery.Receipt }}
-                    Confirmed (<code>{{ $delivery.Receipt }}</code>)
-                    {{ else }}
-                    Awaiting confirmation
-                        {{ if not $order.Completed }}
-                        <form action="{{ url "store:confirm" $order.ID $delivery.ID }}" method="post">
-                            <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
-                            <button type="submit" aria-label="Confirm delivery of {{ $line.Product.Data.Product.Title }}">Confirm delivery</button>
-                        </form>
-                        {{ end }}
-                    {{ end }}
-                {{ else }}
-                Waiting for payment
-                {{ end }}
-            </td>
-        </tr>
-        {{ end }}
-    </tbody>
-</table>
+<div class="grid">
+    <section class="card">
+        <h3 style="margin-top:0;">Order <code>{{ $order.ID }}</code></h3>
+        <p>
+            <strong>Buyer:</strong> {{ if and $order.Customer $order.Customer.Email }}{{ $order.Customer.Email.Address }}{{ end }}<br>
+            <strong>Order State:</strong> <code>{{ $order.State }}</code><br>
+            <strong>Completed:</strong> {{ if $order.Completed }}Yes{{ else }}No{{ end }}
+        </p>
 
-<p><a href="{{ url "store:home" }}">Start another checkout</a></p>
+        <table>
+            <thead>
+                <tr><th>Item</th><th>Qty</th><th>Supplier</th><th>Issued Credentials</th></tr>
+            </thead>
+            <tbody>
+                {{ range .Get "Lines" }}
+                {{ $line := .Object }}
+                {{ $data := index $codes $line.ID }}
+                <tr>
+                    <td>{{ $line.Product.Data.Product.Title }}</td>
+                    <td>{{ $line.Amount }}</td>
+                    <td><code>{{ $line.Supplier }}</code></td>
+                    <td>
+                        {{ if $line.Complete }}
+                            {{ range $k, $v := $data }}<div><small>{{ $k }}:</small> <code>{{ $v }}</code></div>{{ end }}
+                        {{ else if eq $order.State "order_rejected" }}
+                            Rejected
+                        {{ else }}
+                            Pending
+                        {{ end }}
+                    </td>
+                </tr>
+                {{ end }}
+            </tbody>
+        </table>
+
+        {{ if .Get "Redemptions" }}
+        <h4>Coupons</h4>
+        <ul>
+            {{ range .Get "Redemptions" }}
+            <li>
+                <code>{{ if .Object.Coupon }}{{ .Object.Coupon.Code }}{{ end }}</code>
+                ({{ $payment.Currency }} {{ .Object.DiscountAmount.StringFixed 2 }}) &mdash;
+                {{ if .Object.Invalidated }}Released{{ else if .Object.Counted }}Counted{{ else }}Reserved{{ end }}
+            </li>
+            {{ end }}
+        </ul>
+        {{ end }}
+    </section>
+
+    <section class="card">
+        <h3 style="margin-top:0;">Payment &amp; Support Actions</h3>
+        <p>
+            <strong>Provider:</strong> <code>{{ $payment.Provider }}</code> {{ if $payment.Method }}/ <code>{{ $payment.Method }}</code>{{ end }}<br>
+            <strong>Payment State:</strong> <code>{{ $payment.State }}</code><br>
+            <strong>Charged:</strong> {{ $payment.Currency }} {{ $payment.Amount.StringFixed 2 }} (fee {{ $payment.Fee.StringFixed 2 }})<br>
+            <strong>Refunded:</strong> {{ $payment.Currency }} {{ $payment.RefundedAmount.StringFixed 2 }}
+        </p>
+
+        {{ if .Get "CanPendingActions" }}
+        <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem;">
+            <form action="{{ url "store:webhook" $order.ID }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
+                <button type="submit">Simulate Signed PAID Webhook</button>
+            </form>
+            <form action="{{ url "store:cancel_payment" $order.ID }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
+                <button type="submit" class="secondary">Cancel Payment</button>
+            </form>
+        </div>
+        {{ end }}
+
+        {{ if .Get "CanDecide" }}
+        <div style="display:flex;gap:0.5rem;margin-bottom:0.75rem;">
+            <form action="{{ url "store:accept" $order.ID }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
+                <button type="submit">Support: Accept &amp; Enqueue</button>
+            </form>
+            <form action="{{ url "store:reject" $order.ID }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
+                <button type="submit" class="danger">Support: Reject (No Auto-Refund)</button>
+            </form>
+        </div>
+        {{ end }}
+
+        {{ if .Get "CanRefund" }}
+        <form action="{{ url "store:refund" $order.ID }}" method="post" style="margin-top:0.75rem;border-top:1px solid #e2e8f0;padding-top:0.75rem;">
+            <input type="hidden" name="csrf_token" value="{{ $csrfToken }}">
+            <label for="refund-amount"><strong>Manual Support Refund (<code>payments.Refund</code>)</strong></label>
+            <div style="display:flex;gap:0.4rem;margin-top:0.35rem;">
+                <input id="refund-amount" name="amount" type="text" value="{{ $refundable.StringFixed 2 }}" required>
+                <button type="submit" class="danger">Refund</button>
+            </div>
+        </form>
+        {{ end }}
+
+        <p style="margin-bottom:0;"><a href="{{ url "store:home" }}">&larr; Back to Storefront</a></p>
+    </section>
+</div>
 {{ end }}

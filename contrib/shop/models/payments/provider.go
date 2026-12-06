@@ -3,13 +3,19 @@ package payments
 import (
 	"context"
 	"fmt"
+	"slices"
 
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/shopspring/decimal"
 	"golang.org/x/text/currency"
 )
 
-var _ ProviderBackend = (*PSP)(nil)
+var (
+	_ ProviderBackend      = (*PSP)(nil)
+	_ CurrencySupporter    = (*PSP)(nil)
+	_ MethodCatalogBackend = (*PSP)(nil)
+)
 
 // PSP is a declarative ProviderBackend implementation whose configuration and
 // factory stay in Go code and are never persisted to the database.
@@ -18,11 +24,14 @@ type PSP struct {
 	Name              string
 	TextLabel         func(ctx context.Context) string
 	CurrencyUnit      currency.Unit
+	Currencies        []currency.Unit
 	GetCurrency       func(ctx context.Context) currency.Unit
+	CheckCurrency     func(ctx context.Context, unit currency.Unit) bool
 	FixedFeeAmount    decimal.Decimal
 	GetFixedFee       func(ctx context.Context) decimal.Decimal
 	PercentageFeeRate decimal.Decimal
 	GetPercentageFee  func(ctx context.Context) decimal.Decimal
+	Methods           func(ctx context.Context, subtotal price.Money) ([]PaymentMethodSpec, error)
 	Factory           ProviderFactory
 }
 
@@ -44,12 +53,42 @@ func (p *PSP) Label(ctx context.Context) string {
 	return p.TextLabel(ctx)
 }
 
-// Currency returns the developer-controlled ISO currency unit supported by this PSP.
+// Currency returns the primary ISO currency unit configured on this PSP.
 func (p *PSP) Currency(ctx context.Context) currency.Unit {
 	if p.GetCurrency != nil {
 		return p.GetCurrency(ctx)
 	}
-	return p.CurrencyUnit
+	if p.CurrencyUnit != (currency.Unit{}) {
+		return p.CurrencyUnit
+	}
+	if len(p.Currencies) > 0 {
+		return p.Currencies[0]
+	}
+	return currency.Unit{}
+}
+
+// SupportsCurrency reports whether this PSP accepts unit.
+func (p *PSP) SupportsCurrency(ctx context.Context, unit currency.Unit) bool {
+	if unit == (currency.Unit{}) {
+		return false
+	}
+	if p.CheckCurrency != nil {
+		return p.CheckCurrency(ctx, unit)
+	}
+	if len(p.Currencies) > 0 {
+		return slices.Contains(p.Currencies, unit)
+	}
+	primary := p.Currency(ctx)
+	return primary != (currency.Unit{}) && primary == unit
+}
+
+// PaymentMethods returns dynamic payment methods when Methods is configured,
+// or ErrNoMethodCatalog when this PSP acts as a single-method account.
+func (p *PSP) PaymentMethods(ctx context.Context, subtotal price.Money) ([]PaymentMethodSpec, error) {
+	if p.Methods == nil {
+		return nil, ErrNoMethodCatalog
+	}
+	return p.Methods(ctx, subtotal)
 }
 
 // FixedFee returns the customer-facing fixed fee for this PSP.

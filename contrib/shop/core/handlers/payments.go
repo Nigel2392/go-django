@@ -51,6 +51,9 @@ func paymentAudit(payment *payments.Payment, level logger.LogLevel) auditEvent {
 		data["amount"] = payment.Amount.String()
 		data["currency"] = payment.Currency
 		data["provider"] = payment.Provider
+		if payment.Method != "" {
+			data["method"] = payment.Method
+		}
 		if payment.Account != nil {
 			data["account_id"] = payment.Account.ID
 		}

@@ -1,4 +1,4 @@
-package main
+﻿package main
 
 import (
 	"context"
@@ -85,6 +85,7 @@ func main() {
 		}),
 
 		django.Apps(
+			migrator.NewAppConfig,
 			session.NewAppConfig,
 			messages.NewAppConfig,
 			// openauth2.NewAppConfig(openauth2.Config{}),
@@ -93,7 +94,6 @@ func main() {
 			admin.AdminSite,
 			auditlogs.NewAppConfig,
 			reports.NewAppConfig,
-			migrator.NewAppConfig,
 			editor.NewAppConfig,
 			blocks.NewAppConfig,
 			shop.NewAppConfig,

@@ -28,35 +28,42 @@ flowchart TD
     pspReg --> quote
 
     subgraph Checkout["3. Checkout & Payment (orders, payments)"]
-        chk["POST /api/payments/checkout -> orders.CheckoutCart"]
+        chk["POST /api/payments/checkout -> orders.CheckoutCart (CheckoutGuard)"]
         zero{"Payable == 0?"}
         free["Tx: orders.CreateOrderFromCart + payments.CreateFreePayment"]
-        open["payments.OpenCheckout (payments.Provider)"]
-        paidTx["Tx: orders.CreateOrderFromCart + payments.RecordPayment"]
+        open["payments.OpenCheckoutWithOptions (Provider / MethodCatalog)"]
+        paidTx["Tx: orders.CreateOrderFromCart + payments.RecordPaymentWithMethod"]
+        jsonResp["200 OK JSON: PaymentCheckoutResponse {order_id, payment_id, redirect_url}"]
         reconcile["payments.ServeWebhook / payments.Refresh"]
-        ops["payments.Refund / payments.Cancel"]
+        manualOps["Manual Admin/Support Action: payments.Refund / payments.Cancel"]
 
         chk --> zero
-        zero -->|"Free"| free
-        zero -->|"Paid"| open --> paidTx
+        zero -->|"Free"| free --> jsonResp
+        zero -->|"Paid"| open --> paidTx --> jsonResp
         paidTx -->|"Webhook / Poll"| reconcile
-        reconcile -.->|"Optional"| ops
+        reconcile -.->|"Manual only"| manualOps
     end
 
     cartReady --> chk
     quote --> chk
 
-    subgraph Policy["4. Order Policy & Fulfillment (orders, coupons)"]
-        decide{"Host App Policy"}
-        fulfill["orders.Signals.Completed -> orders.SupplierBackend.OrderAccepted"]
-        accepted["orders.OrderStateAccepted + orders.ReconcileCouponRedemptions (Count)"]
-        rejected["orders.OrderStateRejected + orders.ReconcileCouponRedemptions (Release)"]
+    subgraph Policy["4. Dev-Controlled Order Acceptance & Fulfillment (orders)"]
+        decide{"Host App Policy (e.g. Sift / Support)"}
+        accept["orders.Accept(ctx, orderID)"]
+        hold["Keep OrderStatePending (Support Review)"]
+        reject["orders.Reject(ctx, orderID) (Releases Coupons; NO Auto-Refund)"]
+        fulfill["Dev Worker / Inline: orders.FulfillItem / orders.Ledger -> SupplierBackend.CompleteOrderItem"]
+        complete["orders.TryComplete(ctx, orderID) -> Completed & ReconcileCouponRedemptions"]
 
-        decide -->|"Accept"| fulfill --> accepted
-        decide -->|"Reject"| rejected
+        decide -->|"Accept"| accept --> fulfill --> complete
+        decide -->|"Hold"| hold
+        hold -->|"Support Approves"| accept
+        hold -->|"Support Denies"| reject
+        decide -->|"Reject"| reject
+        reject -.->|"Manual Support Button"| manualOps
     end
 
-    free -->|"orders.Signals.Created / result.Free"| decide
+    free -->|"payments.Signals.Start"| decide
     paidTx -->|"payments.Signals.Start"| decide
     reconcile -->|"payments.Signals.Update"| decide
 ```

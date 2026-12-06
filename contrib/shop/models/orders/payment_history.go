@@ -19,7 +19,11 @@ func paymentHistoryHTML(ctx context.Context, payment *payments.Payment) template
 
 	summary := fmt.Sprintf("%s %s · %s", payment.Amount, payment.Currency, paystate.PAYSTATE.StringOf(ctx, payment.State))
 	if !payment.IsFreeCheckout() {
-		summary = payment.Provider + " · " + summary
+		providerLabel := payment.Provider
+		if payment.Method != "" {
+			providerLabel += " (" + payment.Method + ")"
+		}
+		summary = providerLabel + " · " + summary
 	}
 
 	fmt.Fprintf(&html,

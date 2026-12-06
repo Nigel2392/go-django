@@ -7,6 +7,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/elliotchance/orderedmap/v2"
 )
@@ -35,6 +36,23 @@ type SupplierBackend interface {
 
 type CatalogableSupplierBackend interface {
 	Catalog(ctx context.Context) ([]products.ProductModel, error)
+}
+
+// PrecheckSupplierBackend is an optional capability for validating item availability
+// (e.g. region, stock, or denomination rules) before opening a PSP checkout session.
+type PrecheckSupplierBackend interface {
+	ValidateOrderItem(ctx context.Context, product *products.Product, specific products.ProductModel, amount int) error
+}
+
+// CancelableSupplierBackend is an optional capability for revoking or returning
+// a delivered order item when supported by the supplier (e.g. epay Cancelable / micromedia IsReturnable).
+type CancelableSupplierBackend interface {
+	CancelOrderItem(ctx context.Context, order *Order, orderItem *OrderItem) error
+}
+
+// BalanceSupplierBackend is an optional capability for querying prepaid wholesale supplier float.
+type BalanceSupplierBackend interface {
+	Balance(ctx context.Context) ([]price.Money, error)
 }
 
 func RegisterSupplier(b SupplierBackend) {

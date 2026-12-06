@@ -34,7 +34,9 @@ type Order struct {
 }
 
 func (m *Order) BeforeCreate(ctx context.Context) error {
-	m.ID = drivers.NewULID()
+	if m.ID.IsZero() {
+		m.ID = drivers.NewULID()
+	}
 	return nil
 }
 

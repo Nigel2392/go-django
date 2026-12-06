@@ -20,12 +20,16 @@ import (
 )
 
 func CreateOrder(r *http.Request, customer *customers.Customer, cart *carts.Cart, items ...*carts.CartItem) (*Order, []*OrderItem, error) {
-	return createOrder(r, customer, cart, nil, items)
+	return createOrder(r, drivers.ULID{}, customer, cart, nil, items)
 }
 
 // CreateOrderFromCart saves the priced cart as an order, including the line
 // totals and applied coupon redemptions. Use a row loaded by CalcOneWithProducts.
 func CreateOrderFromCart(r *http.Request, customer *customers.Customer, cart *carts.CartRow) (*Order, []*OrderItem, error) {
+	return createOrderFromCartWithID(r, drivers.ULID{}, customer, cart)
+}
+
+func createOrderFromCartWithID(r *http.Request, orderID drivers.ULID, customer *customers.Customer, cart *carts.CartRow) (*Order, []*OrderItem, error) {
 	if cart == nil || cart.Object == nil || cart.Object.ID.IsZero() || len(cart.Items) == 0 {
 		return nil, nil, errors.ValueError.Wrap("a priced cart with items is required")
 	}
@@ -36,10 +40,10 @@ func CreateOrderFromCart(r *http.Request, customer *customers.Customer, cart *ca
 		}
 		items[i] = row.CartItem
 	}
-	return createOrder(r, customer, cart.Object, cart, items)
+	return createOrder(r, orderID, customer, cart.Object, cart, items)
 }
 
-func createOrder(r *http.Request, customer *customers.Customer, cart *carts.Cart, pricedCart *carts.CartRow, items []*carts.CartItem) (*Order, []*OrderItem, error) {
+func createOrder(r *http.Request, orderID drivers.ULID, customer *customers.Customer, cart *carts.Cart, pricedCart *carts.CartRow, items []*carts.CartItem) (*Order, []*OrderItem, error) {
 	if r == nil {
 		return nil, nil, errors.NilPointer.Wrap("request is nil")
 	}
@@ -52,6 +56,7 @@ func createOrder(r *http.Request, customer *customers.Customer, cart *carts.Cart
 	defer tx.Rollback(ctx)
 
 	order := attrs.Setup[*Order](ctx, &Order{
+		ID:       orderID,
 		State:    OrderStatePending,
 		Customer: customer,
 	})

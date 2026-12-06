@@ -7,6 +7,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/forms/fields"
@@ -40,6 +41,9 @@ type Supplier struct {
 	EditPanel       func(ctx context.Context) []panels.Panel
 	OrderBlockType  func(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 	OrderIsAccepted func(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
+	PrecheckItem    func(ctx context.Context, product *products.Product, specific products.ProductModel, amount int) error
+	CancelItem      func(ctx context.Context, order *Order, orderItem *OrderItem) error
+	GetBalance      func(ctx context.Context) ([]price.Money, error)
 }
 
 // lowest first, defaults to InternalName otherwise
@@ -105,4 +109,25 @@ func (s *Supplier) CompleteOrderItem(ctx context.Context, order *Order, orderIte
 		return nil, nil
 	}
 	return s.OrderIsAccepted(ctx, order, orderItem)
+}
+
+func (s *Supplier) ValidateOrderItem(ctx context.Context, product *products.Product, specific products.ProductModel, amount int) error {
+	if s.PrecheckItem == nil {
+		return nil
+	}
+	return s.PrecheckItem(ctx, product, specific, amount)
+}
+
+func (s *Supplier) CancelOrderItem(ctx context.Context, order *Order, orderItem *OrderItem) error {
+	if s.CancelItem == nil {
+		return ErrSupplierCancelUnsupported
+	}
+	return s.CancelItem(ctx, order, orderItem)
+}
+
+func (s *Supplier) Balance(ctx context.Context) ([]price.Money, error) {
+	if s.GetBalance == nil {
+		return nil, nil
+	}
+	return s.GetBalance(ctx)
 }

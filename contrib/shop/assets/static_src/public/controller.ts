@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
-import { CartRow, CartCustomerRequest, CartItemRequest, CartItemResponse, RedemptionRequest, PaymentOption, APIPromise, DataResponse } from "./api";
+import { CartRow, CartCustomerRequest, CartItemRequest, CartItemResponse, RedemptionRequest, PaymentOption, PaymentCheckoutRequest, PaymentCheckoutResponse, APIPromise, DataResponse } from "./api";
 
 type ShopElement = HTMLElement & {
     SHOP: ShopController;
@@ -16,6 +16,7 @@ export class ShopController extends Controller<ShopElement> {
             data-shop-remove-cart-item-url-value="{{ url "api:carts:remove_item" }}"
             data-shop-redeem-coupon-url-value="{{ url "api:coupons:redeem" }}"
             data-shop-payment-options-url-value="{{ url "api:payments:options" }}"
+            data-shop-checkout-url-value="{{ url "api:payments:checkout" }}"
             >
         
         </div>
@@ -29,6 +30,7 @@ export class ShopController extends Controller<ShopElement> {
         removeCartItemUrl: {type: String, default: "/api/carts/items/remove"},
         redeemCouponUrl:   {type: String, default: "/api/coupons/redeem"},
         paymentOptionsUrl: {type: String, default: "/api/payments/options"},
+        checkoutUrl:       {type: String, default: "/api/payments/checkout"},
         csrfToken: String,
     };
 
@@ -39,6 +41,7 @@ export class ShopController extends Controller<ShopElement> {
     declare removeCartItemUrlValue: string;
     declare redeemCouponUrlValue:   string;
     declare paymentOptionsUrlValue: string;
+    declare checkoutUrlValue:       string;
     declare csrfTokenValue: string;
 
     declare hasGetCartUrlValue:        boolean;
@@ -48,6 +51,7 @@ export class ShopController extends Controller<ShopElement> {
     declare hasRemoveCartItemUrlValue: boolean;
     declare hasRedeemCouponUrlValue:   boolean;
     declare hasPaymentOptionsUrlValue: boolean;
+    declare hasCheckoutUrlValue:       boolean;
 
     connect(): void {
         if (!this.hasGetCartUrlValue) {
@@ -103,6 +107,10 @@ export class ShopController extends Controller<ShopElement> {
 
     async paymentOptions(): APIPromise<PaymentOption[]> {
         return this.request<PaymentOption[]>(this.paymentOptionsUrlValue, "GET");
+    }
+
+    async checkout(req: PaymentCheckoutRequest): APIPromise<PaymentCheckoutResponse> {
+        return this.request<PaymentCheckoutResponse>(this.checkoutUrlValue, "POST", req);
     }
 
     private async request<T>(url: string, method: "GET" | "POST", body?: unknown): APIPromise<T> {

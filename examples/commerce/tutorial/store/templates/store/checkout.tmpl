@@ -1,23 +1,153 @@
-{{ define "title" }}Checkout{{ end }}
+{{ define "title" }}Storefront — ArcadeVault{{ end }}
 
 {{ define "content" }}
-<h1>Stationery checkout</h1>
-<p>Each order includes two notebooks and one pen.</p>
+<div id="shop-root"
+     data-controller="shop"
+     data-shop-get-cart-url-value="{{ url "api:carts" }}"
+     data-shop-clear-cart-url-value="{{ url "api:carts:clear" }}"
+     data-shop-set-customer-url-value="{{ url "api:carts:customer" }}"
+     data-shop-add-cart-item-url-value="{{ url "api:carts:add_item" }}"
+     data-shop-remove-cart-item-url-value="{{ url "api:carts:remove_item" }}"
+     data-shop-redeem-coupon-url-value="{{ url "api:coupons:redeem" }}"
+     data-shop-payment-options-url-value="{{ url "api:payments:options" }}"
+     data-shop-checkout-url-value="{{ url "api:payments:checkout" }}"
+     data-shop-csrf-token-value="{{ csrf_token }}"
+     data-hosted-origin="{{ .Get "HostedOrigin" }}">
 
-<form action="{{ url "store:checkout" }}" method="post">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <p>
-        <label for="notebook">Notebook</label>
-        <select id="notebook" name="notebook" required>
-            {{ range .Get "Notebooks" }}
-            <option value="{{ .Object.Slug }}">{{ .Object.Title }}</option>
-            {{ end }}
-        </select>
-    </p>
-    <p>
-        <label for="email">Email</label>
-        <input id="email" name="email" type="email" value="buyer@example.test" required>
-    </p>
-    <button type="submit">Place order</button>
-</form>
+    <div id="error-box" class="alert" style="display:none;"></div>
+
+    <div class="grid">
+        <section class="card">
+            <h3>Digital Catalog</h3>
+            <table>
+                <thead>
+                    <tr><th>Product</th><th>Supplier</th><th>Price</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {{ range .Get "Products" }}
+                    <tr>
+                        <td>
+                            <strong>{{ .Title }}</strong><br>
+                            <small>SKU <code>{{ .SKU }}</code> &bull; max {{ .MaxPerOrder }}/order</small>
+                        </td>
+                        <td><code>{{ .Supplier }}</code></td>
+                        <td>EUR {{ .Price.StringFixed 2 }}</td>
+                        <td><button type="button" class="js-add" data-id="{{ .ID }}">+ Add</button></td>
+                    </tr>
+                    {{ end }}
+                </tbody>
+            </table>
+        </section>
+
+        <div>
+            <section class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <h3 style="margin:0;">Cart</h3>
+                    <button type="button" id="clear-btn" class="secondary">Clear</button>
+                </div>
+                <div id="cart-lines" style="margin:0.75rem 0;"></div>
+                <div id="cart-totals" style="font-weight:600;"></div>
+
+                <div style="display:flex;gap:0.4rem;margin-top:0.75rem;">
+                    <input type="text" id="coupon-code" placeholder="Coupon: SAVE10, VIP20PCT, FREE100">
+                    <button type="button" id="coupon-btn" class="secondary">Redeem</button>
+                </div>
+            </section>
+
+            <section class="card">
+                <h3 style="margin-top:0;">Customer &amp; Payment</h3>
+                <p style="margin:0 0 0.5rem;">
+                    <small>Try <code>alice@example.test</code> (accept), <code>review@example.test</code> (hold), <code>fraud@example.test</code> (reject), or <code>buyer@blocked.example</code> (guard).</small>
+                </p>
+                <input type="email" id="buyer-email" value="alice@example.test" style="margin-bottom:0.65rem;">
+                <div id="payment-options"></div>
+                <button type="button" id="checkout-btn" style="width:100%;margin-top:0.75rem;" disabled>Checkout</button>
+            </section>
+        </div>
+    </div>
+</div>
+{{ end }}
+
+{{ define "scripts" }}
+<script>
+(function () {
+    const root = document.getElementById("shop-root");
+    const errBox = document.getElementById("error-box");
+    const linesEl = document.getElementById("cart-lines");
+    const totalsEl = document.getElementById("cart-totals");
+    const optsEl = document.getElementById("payment-options");
+    const checkoutBtn = document.getElementById("checkout-btn");
+    let chosen = "";
+
+    const showErr = (m) => { errBox.textContent = m || ""; errBox.style.display = m ? "block" : "none"; };
+
+    async function sync(shop) {
+        const cartRes = await shop.getCart();
+        if (cartRes.status_code >= 400) return showErr(cartRes.message);
+        const items = (cartRes.data && cartRes.data.items) || [];
+        linesEl.innerHTML = items.length === 0 ? "<em>Cart is empty.</em>" : items.map((r) =>
+            "<div>" + r.item.product.title + " &times; " + r.item.amount + "</div>"
+        ).join("");
+        const t = cartRes.data.total_price;
+        const sub = (Number(t.total_price) + Number(t.total_fee) + Number(t.total_tax)).toFixed(2);
+        totalsEl.textContent = "Subtotal: EUR " + sub + " (discount EUR " + Number(t.total_discount).toFixed(2) + ")";
+
+        if (items.length === 0) {
+            optsEl.innerHTML = "";
+            checkoutBtn.disabled = true;
+            return;
+        }
+        const optRes = await shop.paymentOptions();
+        if (optRes.status_code >= 400) return showErr(optRes.message);
+        const opts = optRes.data || [];
+        const keys = opts.map((o) => o.no_payment_required ? "free" : o.account_id + ":" + (o.method || ""));
+        if (!keys.includes(chosen)) chosen = keys[0] || "";
+        optsEl.innerHTML = opts.map((o) => {
+            const k = o.no_payment_required ? "free" : o.account_id + ":" + (o.method || "");
+            const price = o.no_payment_required ? "FREE" : o.currency + " " + Number(o.total).toFixed(2) + " (fee " + Number(o.fee).toFixed(2) + ")";
+            return '<label style="display:block;margin:0.35rem 0;"><input type="radio" name="opt" value="' + k + '" ' + (k === chosen ? "checked" : "") + '> ' + o.label + " &mdash; " + price + "</label>";
+        }).join("");
+        checkoutBtn.disabled = opts.length === 0;
+    }
+
+    const ready = setInterval(async () => {
+        if (!root.SHOP) return;
+        clearInterval(ready);
+        const shop = root.SHOP;
+        await sync(shop);
+
+        document.addEventListener("click", async (e) => {
+            const btn = e.target.closest(".js-add");
+            if (!btn) return;
+            showErr("");
+            const res = await shop.addCartItem({ product_id: btn.dataset.id, amount: 1 });
+            if (res.status_code >= 400) return showErr(res.message);
+            await sync(shop);
+        });
+        optsEl.addEventListener("change", (e) => { if (e.target.name === "opt") chosen = e.target.value; });
+        document.getElementById("clear-btn").onclick = async () => { showErr(""); await shop.clearCart(); await sync(shop); };
+        document.getElementById("coupon-btn").onclick = async () => {
+            showErr("");
+            const code = document.getElementById("coupon-code").value.trim();
+            if (!code) return;
+            const res = await shop.redeemCoupon({ coupon_code: code });
+            if (res.status_code >= 400) return showErr(res.message);
+            await sync(shop);
+        };
+        checkoutBtn.onclick = async () => {
+            showErr("");
+            const cust = await shop.setCustomer({ email: document.getElementById("buyer-email").value.trim(), first_name: "Demo", last_name: "Buyer" });
+            if (cust.status_code >= 400) return showErr(cust.message);
+            const [accountId, method] = chosen === "free" ? ["", ""] : chosen.split(":");
+            const res = await shop.checkout({ account_id: accountId, method: method || "" });
+            if (res.status_code >= 400) return showErr(res.message);
+            if (res.data.free || !res.data.redirect_url.startsWith(root.dataset.hostedOrigin)) {
+                window.location.assign(res.data.redirect_url);
+            } else {
+                window.location.assign("/orders/" + res.data.order_id);
+            }
+        };
+    }, 20);
+})();
+</script>
 {{ end }}

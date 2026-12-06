@@ -11,33 +11,30 @@ For the application logic that uses the checkout result and payment signals to s
 ```mermaid
 flowchart TD
     start["POST /api/payments/checkout (or orders.CheckoutCart)"]
-    price["Price active cart via CalcOneWithProducts() & resolve Customer"]
+    price["Price active cart via CalcOneWithProducts(), resolve Customer & run PrecheckSupplierBackend"]
     calcTotal["Compute subtotal (Totals.Payable or CheckoutPricer) & round via price.QuoteFee"]
+    guard["Run optional CheckoutGuard (GeoIP / velocity / policy)"]
     isFree{"Rounded total == 0?"}
 
     freeTx["DB Transaction: deactivate Cart, CreateOrderFromCart, invalidate unapplied coupons, payments.CreateFreePayment"]
-    freeRedirect["303 See Other -> ReturnURL?payment_id=...&order_id=..."]
+    freeSig["Emits payments.Signals.Start (inside tx)"]
+    jsonOut["200 OK JSON: PaymentCheckoutResponse {order_id, payment_id, method, state, redirect_url, free}"]
 
-    loadAcc["Load enabled ProviderAccount & registered ProviderBackend matching currency"]
-    openPSP["payments.OpenCheckout -> Provider.CreatePayment (outside DB transaction)"]
-    paidTx["DB Transaction: deactivate Cart, CreateOrderFromCart, invalidate unapplied coupons, payments.RecordPayment"]
+    loadAcc["Load enabled ProviderAccount, check CurrencySupporter & quote MethodCatalogBackend"]
+    openPSP["payments.OpenCheckoutWithOptions -> Provider.CreatePayment (outside DB transaction)"]
+    paidTx["DB Transaction: deactivate Cart, CreateOrderFromCart, invalidate unapplied coupons, payments.RecordPaymentWithMethod"]
     startSig["Emits payments.Signals.Start (inside tx)"]
-    isTerm{"Initial state terminal?"}
-    termRedirect["303 See Other -> ReturnURL?payment_id=..."]
-    pspRedirect["303 See Other -> Provider Checkout URL (https)"]
 
-    webhook["POST /api/payments/webhook/account -> payments.ServeWebhook (CSRF-exempt)"]
+    webhook["POST /api/payments/webhook/account(/payment) -> payments.ServeWebhook (CSRF-exempt)"]
     refresh["payments.Refresh(ctx, paymentID) -> Provider.GetPayment"]
     apply["applyStatus: validate PaymentStatus, check canTransition, update State/ProviderFee & History"]
     updateSig["Emits payments.Signals.Update on State change (inside tx)"]
 
     start --> price --> calcTotal --> isFree
-    isFree -->|"Yes (Free checkout)"| freeTx --> freeRedirect
-    isFree -->|"No (Payable balance)"| loadAcc --> openPSP --> paidTx --> startSig --> isTerm
-    isTerm -->|"Yes (PAID/CANCEL/FAILURE/...)"| termRedirect
-    isTerm -->|"No (INIT/PENDING/...)"| pspRedirect
-    pspRedirect -.->|"Async callback"| webhook
-    pspRedirect -.->|"Return / polling"| refresh
+    isFree -->|"Yes (Free checkout)"| guard --> freeTx --> freeSig --> jsonOut
+    isFree -->|"No (Payable balance)"| loadAcc --> guard --> openPSP --> paidTx --> startSig --> jsonOut
+    jsonOut -.->|"Async callback"| webhook
+    jsonOut -.->|"Return / polling"| refresh
     webhook --> apply
     refresh --> apply
     apply --> updateSig

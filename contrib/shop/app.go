@@ -14,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
@@ -53,14 +54,22 @@ var translationsFS embed.FS
 const APPVAR_SHOP_CURRENCY = "SHOP_CURRENCY"
 
 const (
-	APPVAR_SHOP_CHECKOUT_ORIGIN      = "SHOP_CHECKOUT_ORIGIN"
-	APPVAR_SHOP_CHECKOUT_RETURN_PATH = "SHOP_CHECKOUT_RETURN_PATH"
+	APPVAR_SHOP_CHECKOUT_ORIGIN          = "SHOP_CHECKOUT_ORIGIN"
+	APPVAR_SHOP_CHECKOUT_RETURN_PATH     = "SHOP_CHECKOUT_RETURN_PATH"
+	APPVAR_SHOP_CHECKOUT_PRICER          = "SHOP_CHECKOUT_PRICER"
+	APPVAR_SHOP_CHECKOUT_GUARD           = "SHOP_CHECKOUT_GUARD"
+	APPVAR_SHOP_CHECKOUT_CUSTOMER        = "SHOP_CHECKOUT_CUSTOMER"
+	APPVAR_SHOP_PAYMENT_OPTION_FILTER    = "SHOP_PAYMENT_OPTION_FILTER"
 )
 
 type ShopAppConfig struct {
 	*apps.DBRequiredAppConfig
-	ADMIN_ROUTE *mux.Route
-	ADMIN_MENU  func(r *http.Request) []menu.MenuItem
+	ADMIN_ROUTE         *mux.Route
+	ADMIN_MENU          func(r *http.Request) []menu.MenuItem
+	CheckoutPricer      orders.CheckoutPricer
+	CheckoutGuard       orders.CheckoutGuard
+	CustomerResolver    orders.CustomerResolver
+	PaymentOptionFilter public.PaymentOptionFilter
 }
 
 func (a *ShopAppConfig) BuildRouting(m mux.Multiplexer) {
@@ -450,32 +459,45 @@ func NewAppConfig() (django.AppConfig, error) {
 		coupons.Post("/redeem", http.HandlerFunc(redemption.RedeemCode), "redeem")
 
 		/*
-			api:payments:options	   GET   	   -> [][public.PaymentOption]
-			api:payments:checkout      POST         -> [public.PaymentCheckoutRequest] -> provider redirect
-			api:payments:webhook, <ID> POST -> ??? -> [payments.Provider.HandleWebhook]
+			api:payments:options	      GET   	   -> [][public.PaymentOption]
+			api:payments:checkout         POST         -> [public.PaymentCheckoutRequest] -> [public.PaymentCheckoutResponse]
+			api:payments:webhook, <ID>    POST -> ??? -> [payments.Provider.HandleWebhook]
+			api:payments:webhook_payment  POST -> ??? -> [payments.Provider.HandleWebhook]
 		*/
 		var paymentsHandler = func(w http.ResponseWriter, r *http.Request) {
-			payments.ServeWebhook(w, r, mux.Vars(r).Get("account"))
+			vars := mux.Vars(r)
+			payments.ServeWebhook(w, r, vars.Get("account"), vars.Get("payment"))
 		}
 
 		unit, getCurrency := resolveShopCurrency()
+		pricer := resolveCheckoutPricer()
+		guard := resolveCheckoutGuard()
+		custResolver := resolveCustomerResolver()
+		optFilter := resolvePaymentOptionFilter()
+
 		p := public.PaymentsAPI{
 			Currency:    unit,
 			GetCurrency: getCurrency,
+			Pricer:      pricer,
+			Filter:      optFilter,
 		}
 		checkout := public.CheckoutAPI{
-			Currency:    unit,
-			GetCurrency: getCurrency,
-			Origin:      djangoapps.CONFIG.Get(APPVAR_SHOP_CHECKOUT_ORIGIN, ""),
-			ReturnPath:  djangoapps.CONFIG.Get(APPVAR_SHOP_CHECKOUT_RETURN_PATH, "/"),
+			Currency:         unit,
+			GetCurrency:      getCurrency,
+			Origin:           djangoapps.CONFIG.Get(APPVAR_SHOP_CHECKOUT_ORIGIN, ""),
+			ReturnPath:       djangoapps.CONFIG.Get(APPVAR_SHOP_CHECKOUT_RETURN_PATH, "/"),
+			Pricer:           pricer,
+			Guard:            guard,
+			CustomerResolver: custResolver,
 		}
 		pay := baseApiRoute.Get("/payments", nil, "payments")
 		pay.Get("/options", http.HandlerFunc(p.PaymentOptions), "options")
 		pay.Post("/checkout", http.HandlerFunc(checkout.Checkout), "checkout")
 		pay.Post("/webhook/<<account>>", http.HandlerFunc(paymentsHandler), "webhook")
+		pay.Post("/webhook/<<account>>/<<payment>>", http.HandlerFunc(paymentsHandler), "webhook_payment")
 
 		goldcrest.Register(django.HOOK_SETUP_NOSURF, 0, django.NosurfSetupHook(func(_ *django.Application, h *nosurf.CSRFHandler) {
-			h.ExemptRegexp(`^/api/payments/webhook/[0-9A-HJKMNP-TV-Z]{26}/?$`)
+			h.ExemptRegexp(`^/api/payments/webhook/[0-9A-HJKMNP-TV-Z]{26}(/[0-9A-HJKMNP-TV-Z]{26})?/?$`)
 		}))
 
 		return nil
@@ -505,5 +527,89 @@ func resolveShopCurrency() (currency.Unit, func(context.Context) currency.Unit) 
 		return currency.Unit{}, v
 	default:
 		return currency.Unit{}, nil
+	}
+}
+
+func resolveCheckoutPricer() orders.CheckoutPricer {
+	if SHOP != nil && SHOP.CheckoutPricer != nil {
+		return SHOP.CheckoutPricer
+	}
+	if djangoapps.CONFIG.ApplicationSettings == nil {
+		return nil
+	}
+	raw, ok := djangoapps.CONFIG.ApplicationSettings.Get(APPVAR_SHOP_CHECKOUT_PRICER)
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case orders.CheckoutPricer:
+		return v
+	case func(context.Context, *carts.CartRow) (price.Money, error):
+		return orders.CheckoutPricer(v)
+	default:
+		return nil
+	}
+}
+
+func resolveCheckoutGuard() orders.CheckoutGuard {
+	if SHOP != nil && SHOP.CheckoutGuard != nil {
+		return SHOP.CheckoutGuard
+	}
+	if djangoapps.CONFIG.ApplicationSettings == nil {
+		return nil
+	}
+	raw, ok := djangoapps.CONFIG.ApplicationSettings.Get(APPVAR_SHOP_CHECKOUT_GUARD)
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case orders.CheckoutGuard:
+		return v
+	case func(context.Context, orders.CheckoutContext) error:
+		return orders.CheckoutGuardFunc(v)
+	default:
+		return nil
+	}
+}
+
+func resolveCustomerResolver() orders.CustomerResolver {
+	if SHOP != nil && SHOP.CustomerResolver != nil {
+		return SHOP.CustomerResolver
+	}
+	if djangoapps.CONFIG.ApplicationSettings == nil {
+		return nil
+	}
+	raw, ok := djangoapps.CONFIG.ApplicationSettings.Get(APPVAR_SHOP_CHECKOUT_CUSTOMER)
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case orders.CustomerResolver:
+		return v
+	case func(context.Context, *http.Request, *carts.Cart) (*customers.Customer, *customers.Customer, error):
+		return orders.CustomerResolverFunc(v)
+	default:
+		return nil
+	}
+}
+
+func resolvePaymentOptionFilter() public.PaymentOptionFilter {
+	if SHOP != nil && SHOP.PaymentOptionFilter != nil {
+		return SHOP.PaymentOptionFilter
+	}
+	if djangoapps.CONFIG.ApplicationSettings == nil {
+		return nil
+	}
+	raw, ok := djangoapps.CONFIG.ApplicationSettings.Get(APPVAR_SHOP_PAYMENT_OPTION_FILTER)
+	if !ok || raw == nil {
+		return nil
+	}
+	switch v := raw.(type) {
+	case public.PaymentOptionFilter:
+		return v
+	case func(context.Context, *carts.CartRow, *payments.ProviderAccount, public.PaymentOption) bool:
+		return public.PaymentOptionFilterFunc(v)
+	default:
+		return nil
 	}
 }

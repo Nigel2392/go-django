@@ -94,9 +94,10 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 	addItemPath := django.Reverse("api:carts:add_item")
 	customerPath := django.Reverse("api:carts:customer")
 
-	post := func(id string, want int) *http.Response {
+	postJSON := func(req public.PaymentCheckoutRequest, want int) public.PaymentCheckoutResponse {
 		t.Helper()
-		response, err := d.PostJson(checkoutPath, nil, nil, public.PaymentCheckoutRequest{AccountID: id}, nil)
+		var out api.DataResponse[public.PaymentCheckoutResponse]
+		response, err := d.PostJson(checkoutPath, nil, nil, req, nil)
 		require.NoError(t, err)
 		defer response.Body.Close()
 		if response.StatusCode != want {
@@ -104,7 +105,15 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 			_ = response.JSON(&body)
 			t.Fatalf("checkout returned %d, want %d: %s", response.StatusCode, want, body.Message)
 		}
-		return response.Response
+		if want == http.StatusOK {
+			require.NoError(t, response.JSON(&out))
+		}
+		return out.Data
+	}
+
+	post := func(id string, want int) public.PaymentCheckoutResponse {
+		t.Helper()
+		return postJSON(public.PaymentCheckoutRequest{AccountID: id}, want)
 	}
 
 	getCart := func() *carts.Cart {
@@ -185,11 +194,15 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 	require.Equal(t, http.StatusOK, optResp.StatusCode)
 	require.NotEmpty(t, guestOpts.Data)
 
-	// Step 4: Submit PSP (POST /api/payments/checkout) as guest
-	guestCheckoutResp := post(account.ID.String(), http.StatusSeeOther)
-	require.Equal(t, "https://checkout.example.test/pay", guestCheckoutResp.Header.Get("Location"))
+	// Step 4: Submit PSP (POST /api/payments/checkout) as guest -> always returns JSON
+	guestCheckoutResp := post(account.ID.String(), http.StatusOK)
+	require.Equal(t, "https://checkout.example.test/pay", guestCheckoutResp.RedirectURL)
+	require.Equal(t, paystate.STATUS_PENDING, guestCheckoutResp.State)
+	require.False(t, guestCheckoutResp.Free)
 	require.Len(t, provider.requests, 1)
 	guestPayReq := provider.requests[0]
+	require.Equal(t, guestPayReq.AttemptID, guestCheckoutResp.PaymentID)
+	require.Equal(t, guestPayReq.OrderID, guestCheckoutResp.OrderID)
 	provider.requests = nil
 
 	guestSavedCart, err := queries.GetQuerySet(&carts.Cart{}).Filter("ID", guestCartID).Get()
@@ -276,7 +289,7 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 	optResp2.Body.Close()
 	require.Equal(t, http.StatusOK, optResp2.StatusCode)
 
-	// Now provider recovers -> checkout succeeds (303 See Other), converts cart, creates Order + Payment, attaches coupons
+	// Now provider recovers -> checkout succeeds (200 OK JSON), converts cart, creates Order + Payment, attaches coupons
 	provider.startErr = nil
 	form := url.Values{"account_id": {account.ID.String()}}
 	response, err := d.Post(checkoutPath, http.Header{
@@ -284,15 +297,19 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 		"X-Forwarded-Host": {"untrusted.example.test"},
 	}, nil, strings.NewReader(form.Encode()))
 	require.NoError(t, err)
+	var formCheckout api.DataResponse[public.PaymentCheckoutResponse]
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	require.NoError(t, response.JSON(&formCheckout))
 	response.Body.Close()
-	require.Equal(t, http.StatusSeeOther, response.StatusCode)
-	require.Equal(t, "https://checkout.example.test/pay", response.Header.Get("Location"))
+	require.Equal(t, "https://checkout.example.test/pay", formCheckout.Data.RedirectURL)
 	require.Len(t, provider.requests, 1)
 	create := provider.requests[0]
 	require.False(t, create.AttemptID.IsZero())
+	require.Equal(t, formCheckout.Data.PaymentID, create.AttemptID)
+	require.Equal(t, formCheckout.Data.OrderID, create.OrderID)
 	require.True(t, create.Amount.Amount.Equal(decimal.RequireFromString("30.74")), "got %s", create.Amount.Amount)
-	require.Equal(t, "https://merchant.example.test/order/thanks?payment_id="+create.AttemptID.String(), create.ReturnURL)
-	require.Equal(t, "https://merchant.example.test"+django.Reverse("api:payments:webhook", account.ID), create.WebhookURL)
+	require.Equal(t, "https://merchant.example.test/order/thanks?order_id="+create.OrderID.String()+"&payment_id="+create.AttemptID.String(), create.ReturnURL)
+	require.Equal(t, "https://merchant.example.test"+django.Reverse("api:payments:webhook_payment", account.ID, create.AttemptID), create.WebhookURL)
 
 	savedCart, err = queries.GetQuerySet(&carts.Cart{}).Filter("ID", cart.ID).Get()
 	require.NoError(t, err)
@@ -406,15 +423,16 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 	require.True(t, options[0].Total.IsZero())
 	require.True(t, options[0].Fee.IsZero())
 
-	freeCheckout := post("", http.StatusSeeOther)
-	returnLocation, err := url.Parse(freeCheckout.Header.Get("Location"))
+	freeCheckout := post("", http.StatusOK)
+	require.True(t, freeCheckout.Free)
+	require.Equal(t, paystate.STATUS_NO_PAYMENT_REQUIRED, freeCheckout.State)
+	returnLocation, err := url.Parse(freeCheckout.RedirectURL)
 	require.NoError(t, err)
 	require.Equal(t, "merchant.example.test", returnLocation.Host)
 	require.Equal(t, "/order/thanks", returnLocation.Path)
-	freePaymentIDStr := returnLocation.Query().Get("payment_id")
-	require.NotEmpty(t, freePaymentIDStr)
-	var freePaymentID drivers.ULID
-	require.NoError(t, freePaymentID.UnmarshalText([]byte(freePaymentIDStr)))
+	freePaymentID := freeCheckout.PaymentID
+	require.False(t, freePaymentID.IsZero())
+	require.Equal(t, freePaymentID.String(), returnLocation.Query().Get("payment_id"))
 
 	freeAttempt, err := queries.GetQuerySet(&payments.Payment{}).
 		Filter("ID", freePaymentID).

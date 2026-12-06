@@ -26,10 +26,13 @@ import (
 // Origin is the public shop origin used for verified callback destinations.
 // ReturnPath is a path on Origin and defaults to "/".
 type CheckoutAPI struct {
-	Currency    currency.Unit
-	GetCurrency func(context.Context) currency.Unit
-	Origin      string
-	ReturnPath  string
+	Currency         currency.Unit
+	GetCurrency      func(context.Context) currency.Unit
+	Origin           string
+	ReturnPath       string
+	Pricer           orders.CheckoutPricer
+	Guard            orders.CheckoutGuard
+	CustomerResolver orders.CustomerResolver
 }
 
 func (c CheckoutAPI) resolveCurrency(ctx context.Context) currency.Unit {
@@ -43,6 +46,16 @@ func (c CheckoutAPI) resolveCurrency(ctx context.Context) currency.Unit {
 
 type PaymentCheckoutRequest struct {
 	AccountID string `json:"account_id"`
+	Method    string `json:"method,omitempty"`
+}
+
+type PaymentCheckoutResponse struct {
+	OrderID     drivers.ULID      `json:"order_id"`
+	PaymentID   drivers.ULID      `json:"payment_id"`
+	Method      string            `json:"method,omitempty"`
+	State       paystate.PayState `json:"state"`
+	RedirectURL string            `json:"redirect_url"`
+	Free        bool              `json:"free,omitempty"`
 }
 
 func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
@@ -65,6 +78,7 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 	case mediaType == "application/x-www-form-urlencoded":
 		err = r.ParseForm()
 		request.AccountID = r.PostForm.Get("account_id")
+		request.Method = r.PostForm.Get("method")
 
 	case mediaType == "application/json",
 		mediaType == "":
@@ -157,14 +171,20 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := orders.CheckoutCart(r, orders.CheckoutOptions{
-		AccountID:   accountID,
-		Currency:    c.Currency,
-		GetCurrency: c.GetCurrency,
-		ReturnURL:   buildReturnURL,
-		WebhookURL: func(account *payments.ProviderAccount) string {
-			return origin.ResolveReference(&url.URL{
-				Path: django.Reverse("api:payments:webhook", account.ID),
-			}).String()
+		AccountID:        accountID,
+		Method:           request.Method,
+		Currency:         c.Currency,
+		GetCurrency:      c.GetCurrency,
+		Pricer:           c.Pricer,
+		Guard:            c.Guard,
+		CustomerResolver: c.CustomerResolver,
+		ReturnURL:        buildReturnURL,
+		AttemptWebhookURL: func(account *payments.ProviderAccount, paymentID drivers.ULID) string {
+			path := django.Reverse("api:payments:webhook_payment", account.ID, paymentID)
+			if path == "" {
+				path = django.Reverse("api:payments:webhook", account.ID)
+			}
+			return origin.ResolveReference(&url.URL{Path: path}).String()
 		},
 	})
 
@@ -173,8 +193,16 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		api.RespondError(w, http.StatusBadRequest, "select a payment account")
 		return
 
+	case errors.Is(err, orders.ErrCheckoutMethodRequired):
+		api.RespondError(w, http.StatusBadRequest, "select a payment method")
+		return
+
 	case errors.Is(err, orders.ErrCheckoutAccountUnavailable):
 		api.RespondError(w, http.StatusNotFound, "payment account is unavailable")
+		return
+
+	case errors.Is(err, orders.ErrCheckoutMethodUnavailable):
+		api.RespondError(w, http.StatusNotFound, "payment method is unavailable")
 		return
 
 	case errors.Is(err, dberrors.NoRows):
@@ -194,6 +222,10 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		api.RespondError(w, http.StatusUnprocessableEntity, "a customer email address is required")
 		return
 
+	case errors.Is(err, orders.ErrCheckoutBlocked):
+		api.RespondError(w, http.StatusUnprocessableEntity, "checkout cannot proceed")
+		return
+
 	case errors.Is(err, payments.ErrNonPositiveTotal):
 		api.RespondError(w, http.StatusUnprocessableEntity, "payment total must be positive")
 		return
@@ -204,12 +236,21 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	returnURL := buildReturnURL(result.Payment.ID, result.Order.ID)
 	if result.Free {
-		http.Redirect(w, r, buildReturnURL(result.Payment.ID, result.Order.ID), http.StatusSeeOther)
+		if err := api.Respond(w, PaymentCheckoutResponse{
+			OrderID:     result.Order.ID,
+			PaymentID:   result.Payment.ID,
+			State:       result.Payment.State,
+			RedirectURL: returnURL,
+			Free:        true,
+		}); err != nil {
+			logger.Warnf("error writing free checkout response: %v", err)
+		}
 		return
 	}
 
-	returnURL := buildReturnURL(result.Payment.ID, drivers.ULID{})
+	redirectURL := returnURL
 	switch result.Checkout.State {
 	case paystate.STATUS_PAID,
 		paystate.STATUS_CANCEL,
@@ -219,19 +260,26 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		paystate.STATUS_REFUND,
 		paystate.STATUS_PARTIAL_REFUND,
 		paystate.STATUS_CHARGEBACK:
-		http.Redirect(w, r, returnURL, http.StatusSeeOther)
-		return
+	default:
+		redirect, err := url.Parse(result.Checkout.URL)
+		switch {
+		case err != nil,
+			redirect.Scheme != "https",
+			redirect.Hostname() == "",
+			redirect.User != nil:
+			api.RespondError(w, http.StatusBadGateway, "provider did not return a valid checkout URL")
+			return
+		}
+		redirectURL = redirect.String()
 	}
 
-	redirect, err := url.Parse(result.Checkout.URL)
-	switch {
-	case err != nil,
-		redirect.Scheme != "https",
-		redirect.Hostname() == "",
-		redirect.User != nil:
-		api.RespondError(w, http.StatusBadGateway, "provider did not return a valid checkout URL")
-		return
+	if err := api.Respond(w, PaymentCheckoutResponse{
+		OrderID:     result.Order.ID,
+		PaymentID:   result.Payment.ID,
+		Method:      result.Payment.Method,
+		State:       result.Payment.State,
+		RedirectURL: redirectURL,
+	}); err != nil {
+		logger.Warnf("error writing checkout response: %v", err)
 	}
-
-	http.Redirect(w, r, redirect.String(), http.StatusSeeOther)
 }

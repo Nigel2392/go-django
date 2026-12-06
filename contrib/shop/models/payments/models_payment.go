@@ -20,6 +20,7 @@ type Payment struct {
 	Order         attrs.Definer
 	Account       *ProviderAccount
 	Provider      string
+	Method        string
 	TransactionID sql.NullString
 	CheckoutURL   string
 	State         paystate.PayState
@@ -56,6 +57,7 @@ type PaymentEvent struct {
 	At          time.Time
 	Kind        PaymentEventKind
 	State       paystate.PayState
+	Method      string       `json:",omitempty"`
 	RequestID   string       `json:",omitempty"`
 	ProviderRef string       `json:",omitempty"`
 	Amount      *price.Money `json:",omitempty"`
@@ -78,6 +80,7 @@ const freeCheckoutProvider = "shop:free-checkout"
 // IsFreeCheckout reports whether this is the internal record for a zero-total order.
 func (m *Payment) IsFreeCheckout() bool {
 	return m.Provider == freeCheckoutProvider &&
+		m.Method == "" &&
 		m.State == paystate.STATUS_NO_PAYMENT_REQUIRED &&
 		(m.Account == nil || m.Account.ID.IsZero()) &&
 		!m.TransactionID.Valid &&
@@ -110,6 +113,7 @@ func (m *Payment) FieldDefs(ctx context.Context) attrs.Definitions {
 			RelForeignKey: attrs.Relate(&ProviderAccount{}, "", nil),
 		}),
 		paymentField(m, "Provider", &m.Provider, attrs.Config{MaxLength: 75}),
+		paymentField(m, "Method", &m.Method, attrs.Config{MaxLength: 75, Blank: true, Default: ""}),
 		paymentField(m, "TransactionID", &m.TransactionID, attrs.Config{MaxLength: 255, Null: true, Blank: true}),
 		paymentField(m, "CheckoutURL", &m.CheckoutURL, attrs.Config{MaxLength: 4096, Blank: true, Default: ""}),
 		paymentField(m, "State", &m.State, attrs.Config{MaxLength: 40}),

@@ -30,21 +30,22 @@ flowchart TD
         orderCreate --> afterQuery
     end
 
-    subgraph Fulfillment["4. Automatic Fulfillment (orders/supplier_workflow.go)"]
-        startFulfillment["Start supplier workflow"]
-        checkEnabled["RetrieveSupplier(item.Supplier) & check SupplierModel.Enabled"]
-        acceptCall["Call OrderAccepted for each line<br/>Validate any supplier data"]
-        allConfirmed{"Every line confirmed?"}
-        markComplete["Set order Completed and Processed"]
-        rollback["Roll back fulfillment"]
-        startFulfillment --> checkEnabled --> acceptCall --> allConfirmed
-        allConfirmed -->|"Yes"| markComplete
-        allConfirmed -->|"No"| rollback
+    subgraph Fulfillment["4. Developer-Controlled Fulfillment (orders/lifecycle.go & orders.Ledger)"]
+        acceptOrder["App accepts order: orders.Accept(ctx, orderID)"]
+        enqueue["orders.EnqueueOrderItems(ctx, orderID) or direct orders.FulfillItem(ctx, itemID)"]
+        checkEnabled["Verify Order != Rejected, item !Complete, & SupplierModel.Enabled"]
+        acceptCall["Call SupplierBackend.CompleteOrderItem<br/>Bind SupplierData to OrderBlock & set Complete = true"]
+        tryComplete{"orders.TryComplete:<br/>Every line Complete?"}
+        markComplete["Set Order Completed & Processed, reconcile coupons, emit Signals"]
+        retry["Schedule retry / handle item failure"]
+        acceptOrder --> enqueue --> checkEnabled --> acceptCall --> tryComplete
+        acceptCall -->|"Error"| retry
+        tryComplete -->|"Yes"| markComplete
     end
 
     sync --> choose
     saveProd --> orderCreate
-    orderCreate -->|"App confirms payment"| startFulfillment
+    orderCreate -->|"Payment confirmed & policy accepted"| acceptOrder
 ```
 
 ---
@@ -68,7 +69,7 @@ type SupplierBackend interface {
 	ProductEditPanel(ctx context.Context) []panels.Panel
 
 	OrderBlock(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
-	OrderAccepted(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
+	CompleteOrderItem(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
 }
 ```
 
@@ -83,15 +84,27 @@ type SupplierBackend interface {
 | `ProductAddPanel(ctx)` | Returns the `panels.Panel` slice used when creating a product for this supplier. |
 | `ProductEditPanel(ctx)` | Returns the `panels.Panel` slice used when editing a product for this supplier. |
 | `OrderBlock(ctx, order, orderItem)` | Returns the `blocks.Block` schema used to bind `OrderItem.SupplierData` after querying. |
-| `OrderAccepted(ctx, order, orderItem)` | Returns a nil error when the supplier has confirmed delivery for the line. It can also return supplier data such as a receipt. Implement idempotent delivery for retries. |
+| `CompleteOrderItem(ctx, order, orderItem)` | Returns a nil error when the supplier has confirmed delivery for the line. It can also return supplier data such as a PIN/receipt. Implement idempotent delivery for retries. |
 
-### `CatalogableSupplierBackend`
+### Optional Capability Interfaces
 
-An optional capability interface in [`contrib/shop/orders/supplier_backend.go`](../orders/supplier_backend.go) for suppliers that can expose a product catalog:
+Defined in [`contrib/shop/models/orders/supplier_backend.go`](../models/orders/supplier_backend.go):
 
 ```go
 type CatalogableSupplierBackend interface {
 	Catalog(ctx context.Context) ([]products.ProductModel, error)
+}
+
+type PrecheckSupplierBackend interface {
+	ValidateOrderItem(ctx context.Context, product *products.Product, specific products.ProductModel, amount int) error
+}
+
+type CancelableSupplierBackend interface {
+	CancelOrderItem(ctx context.Context, order *Order, orderItem *OrderItem) error
+}
+
+type BalanceSupplierBackend interface {
+	Balance(ctx context.Context) ([]price.Money, error)
 }
 ```
 

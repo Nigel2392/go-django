@@ -67,6 +67,25 @@ func (orderAcceptedDefinition) GetActions(r *http.Request, entry auditlogs.LogEn
 	return orderAuditActions(r, entry.ObjectID())
 }
 
+type orderRejectedDefinition struct{}
+
+func (orderRejectedDefinition) TypeLabel(r *http.Request, _ string) string {
+	return trans.T(r.Context(), "Order rejected")
+}
+
+func (d orderRejectedDefinition) GetLabel(r *http.Request, entry auditlogs.LogEntry) string {
+	return d.TypeLabel(r, entry.Type())
+}
+
+func (orderRejectedDefinition) FormatMessage(r *http.Request, entry auditlogs.LogEntry) any {
+	return trans.T(r.Context(), "Order %v was rejected (%v lines).",
+		entry.ObjectID(), entry.Data()["line_count"])
+}
+
+func (orderRejectedDefinition) GetActions(r *http.Request, entry auditlogs.LogEntry) []auditlogs.LogEntryAction {
+	return orderAuditActions(r, entry.ObjectID())
+}
+
 type orderProcessedDefinition struct{}
 
 func (orderProcessedDefinition) TypeLabel(r *http.Request, _ string) string {

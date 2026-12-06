@@ -10,6 +10,8 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/api"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
+	"github.com/Nigel2392/go-django/contrib/shop/models/carts"
+	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -22,14 +24,30 @@ import (
 
 type PaymentOption struct {
 	AccountID         drivers.ULID `json:"account_id"`
+	Method            string       `json:"method,omitempty"`
 	Label             string       `json:"label"`
+	IconURL           string       `json:"icon_url,omitempty"`
 	NoPaymentRequired bool         `json:"no_payment_required,omitempty"`
 	price.Quote
 }
 
+// PaymentOptionFilter allows merchants to hide or restrict specific PSP accounts or payment methods
+// based on the active cart (e.g. product category risk rules or spend caps).
+type PaymentOptionFilter interface {
+	AllowPaymentOption(ctx context.Context, cart *carts.CartRow, account *payments.ProviderAccount, option PaymentOption) bool
+}
+
+type PaymentOptionFilterFunc func(ctx context.Context, cart *carts.CartRow, account *payments.ProviderAccount, option PaymentOption) bool
+
+func (fn PaymentOptionFilterFunc) AllowPaymentOption(ctx context.Context, cart *carts.CartRow, account *payments.ProviderAccount, option PaymentOption) bool {
+	return fn(ctx, cart, account, option)
+}
+
 type paymentOptionJSON struct {
 	AccountID         drivers.ULID    `json:"account_id"`
+	Method            string          `json:"method,omitempty"`
 	Label             string          `json:"label"`
+	IconURL           string          `json:"icon_url,omitempty"`
 	NoPaymentRequired bool            `json:"no_payment_required,omitempty"`
 	Subtotal          decimal.Decimal `json:"subtotal"`
 	Fee               decimal.Decimal `json:"fee"`
@@ -44,7 +62,9 @@ func (o PaymentOption) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(paymentOptionJSON{
 		AccountID:         o.AccountID,
+		Method:            o.Method,
 		Label:             o.Label,
+		IconURL:           o.IconURL,
 		NoPaymentRequired: o.NoPaymentRequired,
 		Subtotal:          o.Subtotal,
 		Fee:               o.Fee,
@@ -67,7 +87,9 @@ func (o *PaymentOption) UnmarshalJSON(data []byte) error {
 		unit = parsed
 	}
 	o.AccountID = raw.AccountID
+	o.Method = raw.Method
 	o.Label = raw.Label
+	o.IconURL = raw.IconURL
 	o.NoPaymentRequired = raw.NoPaymentRequired
 	o.Quote = price.Quote{
 		Subtotal: raw.Subtotal,
@@ -81,6 +103,8 @@ func (o *PaymentOption) UnmarshalJSON(data []byte) error {
 type PaymentsAPI struct {
 	Currency    currency.Unit
 	GetCurrency func(context.Context) currency.Unit
+	Pricer      orders.CheckoutPricer
+	Filter      PaymentOptionFilter
 }
 
 func (c PaymentsAPI) resolveCurrency(ctx context.Context) currency.Unit {
@@ -117,6 +141,18 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		Amount:   cart.Totals.Payable(),
 		Currency: unit,
 	}
+	if c.Pricer != nil {
+		priced, err := c.Pricer(ctx, cart)
+		if err != nil {
+			logger.Warnf("error running custom pricer for payment options: %v", err)
+			api.RespondError(w, http.StatusInternalServerError, "failed to calculate payment options")
+			return
+		}
+		if priced.Currency == (currency.Unit{}) {
+			priced.Currency = unit
+		}
+		subtotal = priced
+	}
 	quote, err := price.QuoteFee(subtotal, decimal.Zero, decimal.Zero)
 	if len(cart.Items) > 0 && err == nil && quote.Total.IsZero() {
 		options := []PaymentOption{
@@ -144,38 +180,85 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type optionEntry struct {
-		ordering int
-		label    string
-		id       string
-		option   PaymentOption
+		ordering  int
+		methodIdx int
+		label     string
+		id        string
+		option    PaymentOption
 	}
 	entries := make([]optionEntry, 0, len(accounts))
 	for _, row := range accounts {
 		account := row.Object
 		backend, ok := payments.RetrieveProvider(account.InternalName)
-		if !ok || backend.Currency(ctx) != unit {
+		if !ok || !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
 			continue
 		}
+
+		methods, hasCatalog, err := payments.BackendPaymentMethods(ctx, backend, subtotal)
+		if err != nil {
+			logger.Warnf("error loading payment methods for account %s: %v", account.ID, err)
+			continue
+		}
+		if hasCatalog {
+			for idx, spec := range methods {
+				if spec.Code == "" || !spec.AvailableForSubtotal(subtotal.Amount) {
+					continue
+				}
+				quote, err := price.QuoteFee(subtotal, spec.FixedFee, spec.PercentageFee)
+				if err != nil {
+					logger.Warnf("error quoting payment method %s on account %s: %v", spec.Code, account.ID, err)
+					continue
+				}
+				label := spec.Label
+				if label == "" {
+					label = backend.Label(ctx)
+				}
+				opt := PaymentOption{
+					AccountID: account.ID,
+					Method:    spec.Code,
+					Label:     label,
+					IconURL:   spec.IconURL,
+					Quote:     quote,
+				}
+				if c.Filter != nil && !c.Filter.AllowPaymentOption(ctx, cart, account, opt) {
+					continue
+				}
+				entries = append(entries, optionEntry{
+					ordering:  backend.Ordering(),
+					methodIdx: idx,
+					label:     label,
+					id:        account.ID.String() + ":" + spec.Code,
+					option:    opt,
+				})
+			}
+			continue
+		}
+
 		quote, err := account.Quote(ctx, subtotal)
 		if err != nil {
 			logger.Warnf("error quoting payment account %s: %v", account.ID, err)
 			continue
 		}
 		label := backend.Label(ctx)
+		opt := PaymentOption{
+			AccountID: account.ID,
+			Label:     label,
+			Quote:     quote,
+		}
+		if c.Filter != nil && !c.Filter.AllowPaymentOption(ctx, cart, account, opt) {
+			continue
+		}
 		entries = append(entries, optionEntry{
 			ordering: backend.Ordering(),
 			label:    label,
 			id:       account.ID.String(),
-			option: PaymentOption{
-				AccountID: account.ID,
-				Label:     label,
-				Quote:     quote,
-			},
+			option:   opt,
 		})
 	}
 	slices.SortFunc(entries, func(a, b optionEntry) int {
 		return cmp.Or(
 			cmp.Compare(a.ordering, b.ordering),
+			cmp.Compare(a.methodIdx, b.methodIdx),
 			cmp.Compare(a.label, b.label),
 			cmp.Compare(a.id, b.id),
 		)

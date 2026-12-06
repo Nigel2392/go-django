@@ -184,7 +184,24 @@ export interface Quote {
 
 export interface PaymentOption extends Quote {
     account_id: ULID;
+    method?: string;
     label: string;
+    icon_url?: string;
+    no_payment_required?: boolean;
+}
+
+export interface PaymentCheckoutRequest {
+    account_id: string;
+    method?: string;
+}
+
+export interface PaymentCheckoutResponse {
+    order_id: ULID;
+    payment_id: ULID;
+    method?: string;
+    state: string;
+    redirect_url: string;
+    free?: boolean;
 }
 
 export enum CodePartType {
@@ -243,5 +260,9 @@ export interface ShopAPI {
     paymentOptions: {
         request: undefined;
         response: PaymentOption[];
+    };
+    checkout: {
+        request: PaymentCheckoutRequest;
+        response: PaymentCheckoutResponse;
     };
 }

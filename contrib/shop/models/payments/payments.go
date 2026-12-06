@@ -11,10 +11,17 @@ import (
 )
 
 type CreatePaymentRequest struct {
-	AttemptID  drivers.ULID
-	Amount     price.Money
-	ReturnURL  string
-	WebhookURL string
+	AttemptID     drivers.ULID
+	OrderID       drivers.ULID
+	Method        string
+	Amount        price.Money
+	Locale        string
+	CustomerEmail string
+	ClientIP      string
+	Description   string
+	Metadata      map[string]string
+	ReturnURL     string
+	WebhookURL    string
 }
 
 type PaymentStatus struct {
@@ -34,13 +41,15 @@ type Checkout struct {
 }
 
 type WebhookRequest struct {
-	Method string
-	Header http.Header
-	URL    *url.URL
-	Body   []byte
+	AttemptID drivers.ULID
+	Method    string
+	Header    http.Header
+	URL       *url.URL
+	Body      []byte
 }
 
 type WebhookResult struct {
+	AttemptID   drivers.ULID
 	Payment     PaymentStatus
 	Acknowledge func(http.ResponseWriter)
 }

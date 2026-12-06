@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -88,6 +89,11 @@ func (a *ProviderAccount) provider(ctx context.Context) (Provider, error) {
 
 // Quote adds the registered backend's customer-facing fee to the discounted, tax-inclusive cart total.
 func (a *ProviderAccount) Quote(ctx context.Context, subtotal price.Money) (price.Quote, error) {
+	return a.QuoteMethod(ctx, subtotal, "")
+}
+
+// QuoteMethod quotes subtotal for this account and an optional sub-method code.
+func (a *ProviderAccount) QuoteMethod(ctx context.Context, subtotal price.Money, method string) (price.Quote, error) {
 	if a == nil {
 		return price.Quote{}, fmt.Errorf("payment provider \"\" is unavailable")
 	}
@@ -95,16 +101,38 @@ func (a *ProviderAccount) Quote(ctx context.Context, subtotal price.Money) (pric
 	if !ok {
 		return price.Quote{}, fmt.Errorf("payment provider %q is unavailable", a.InternalName)
 	}
-	return quoteBackend(ctx, backend, subtotal)
+	return quoteBackend(ctx, backend, subtotal, method)
 }
 
-func quoteBackend(ctx context.Context, backend ProviderBackend, subtotal price.Money) (price.Quote, error) {
+func quoteBackend(ctx context.Context, backend ProviderBackend, subtotal price.Money, method string) (price.Quote, error) {
 	if backend == nil {
 		return price.Quote{}, fmt.Errorf("payment provider is unavailable")
 	}
-	unit := backend.Currency(ctx)
-	if unit == (currency.Unit{}) || subtotal.Currency == (currency.Unit{}) || unit != subtotal.Currency {
+	if subtotal.Currency == (currency.Unit{}) || !BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
 		return price.Quote{}, fmt.Errorf("payment account does not support currency %q", subtotal.Currency)
+	}
+
+	method = strings.TrimSpace(method)
+	methods, hasCatalog, err := BackendPaymentMethods(ctx, backend, subtotal)
+	if err != nil {
+		return price.Quote{}, err
+	}
+	if hasCatalog {
+		if method == "" {
+			return price.Quote{}, ErrPaymentMethodRequired
+		}
+		for _, spec := range methods {
+			if spec.Code == method {
+				if !spec.AvailableForSubtotal(subtotal.Amount) {
+					return price.Quote{}, ErrPaymentMethodUnavailable
+				}
+				return price.QuoteFee(subtotal, spec.FixedFee, spec.PercentageFee)
+			}
+		}
+		return price.Quote{}, ErrPaymentMethodUnavailable
+	}
+	if method != "" {
+		return price.Quote{}, ErrPaymentMethodUnavailable
 	}
 	return price.QuoteFee(subtotal, backend.FixedFee(ctx), backend.PercentageFee(ctx))
 }
