@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -20,7 +19,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
-	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
@@ -62,11 +60,7 @@ func newTestAdminRouter(t *testing.T, adminName, baseURL string) (*admin.Admin, 
 		},
 	})
 
-	app := &admin.Application{
-		Name:  "auditlogs",
-		Label: trans.S("Audit Logs"),
-	}
-	if err := adm.Register(app, auditlogs.EntryAdmin); err != nil {
+	if err := adm.Register(auditlogs.NewAdminApp(), auditlogs.EntryAdmin); err != nil {
 		t.Fatalf("adm.Register failed: %v", err)
 	}
 	if err := adm.Initialize(django.Global.Settings); err != nil {
@@ -98,8 +92,8 @@ func TestAdminRegistrationAndReadOnly(t *testing.T) {
 		t.Fatal("expected Entry model registered on fresh admin.Admin")
 	}
 
-	if _, ok := model.(admin.ListableModel[*auditlogs.Entry]); !ok {
-		t.Fatalf("expected EntryAdmin model to implement ListableModel[*Entry], got %T", model)
+	if _, ok := model.(admin.ListableModel[*auditlogs.Entry]); ok {
+		t.Fatalf("audit log model must not implement ListableModel[*Entry], got %T", model)
 	}
 	if _, ok := model.(admin.CreateableModel); ok {
 		t.Fatal("audit log model must not implement CreateableModel")
@@ -114,28 +108,24 @@ func TestAdminRegistrationAndReadOnly(t *testing.T) {
 		t.Fatal("audit log model must not implement BulkDeleteableModel")
 	}
 
-	if !adm.CanModelURL(&auditlogs.Entry{}, admin.URL_INDEX) {
-		t.Fatal("expected URL_INDEX to be enabled")
-	}
-	for _, viewName := range []string{admin.URL_ADD, admin.URL_EDIT, admin.URL_DELETE, admin.URL_BULK_DELETE} {
+	for _, viewName := range []string{admin.URL_INDEX, admin.URL_ADD, admin.URL_EDIT, admin.URL_DELETE, admin.URL_BULK_DELETE} {
 		if adm.CanModelURL(&auditlogs.Entry{}, viewName) {
-			t.Fatalf("expected %q URL to be disabled for read-only audit log model", viewName)
+			t.Fatalf("expected %q model URL to be disabled for audit log model", viewName)
 		}
+	}
+	if got := adm.Reverse("auditlogs"); got != "/auditadmin/auditlogs/" && got != "/auditadmin/auditlogs" {
+		t.Fatalf("unexpected adm.Reverse(\"auditlogs\") = %q", got)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/auditadmin/", nil)
-	menuItem, ok := model.App().GetMenuItem(req).(*menu.Item)
-	if !ok {
-		t.Fatalf("expected *menu.Item, got %T", model.App().GetMenuItem(req))
-	}
-	if menuItem.Label != "Audit Logs" || menuItem.Link() != "/auditadmin/apps/auditlogs/entry/" {
-		t.Fatalf("unexpected menu item: label=%q link=%q", menuItem.Label, menuItem.Link())
+	if menuItem := model.App().GetMenuItem(req); menuItem != nil {
+		t.Fatalf("expected nil top-level menu item for auditlogs app (registered under reports), got %T", menuItem)
 	}
 }
 
 func TestAdminListViewGETAndFiltering(t *testing.T) {
 	_, rt := newTestAdminRouter(t, "auditadmin", "/auditadmin")
-	listURL := "/auditadmin/apps/auditlogs/entry/"
+	listURL := "/auditadmin/auditlogs"
 
 	doGet := func(target string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, target, nil)
@@ -154,14 +144,8 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 		t.Fatalf("parse HTML: %v", err)
 	}
 
-	headers := doc.Find("table thead th").Text()
-	for _, want := range []string{"Type", "Level", "User", "Content Type", "Object ID", "Timestamp"} {
-		if !strings.Contains(headers, want) {
-			t.Errorf("expected table header %q in %q", want, headers)
-		}
-	}
-	if rows := doc.Find("table tbody tr").Length(); rows != len(entryIds) {
-		t.Fatalf("expected %d rows on unfiltered list view, got %d", len(entryIds), rows)
+	if rows := doc.Find(".auditlog-list .auditlog-list-item").Length(); rows != len(entryIds) {
+		t.Fatalf("expected %d items on unfiltered audit logs view, got %d", len(entryIds), rows)
 	}
 	if doc.Find(`a[href*="/add/"]`).Length() != 0 || doc.Find(`a[href*="/edit/"]`).Length() != 0 {
 		t.Fatal("did not expect add or edit links for read-only audit logs")
@@ -183,8 +167,8 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 		t.Fatalf("filtered type GET = %d, want 200", recType.Code)
 	}
 	docType, _ := goquery.NewDocumentFromReader(strings.NewReader(recType.Body.String()))
-	if rows := docType.Find("table tbody tr"); rows.Length() != 1 || !strings.Contains(rows.Text(), "type-1") {
-		t.Fatalf("expected 1 row for type-1, got %d (%q)", rows.Length(), rows.Text())
+	if rows := docType.Find(".auditlog-list .auditlog-list-item"); rows.Length() != 1 || !strings.Contains(rows.Text(), "type-1") {
+		t.Fatalf("expected 1 item for type-1, got %d (%q)", rows.Length(), rows.Text())
 	}
 
 	// Filter by level
@@ -193,8 +177,8 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 		t.Fatalf("filtered level GET = %d, want 200", recLevel.Code)
 	}
 	docLevel, _ := goquery.NewDocumentFromReader(strings.NewReader(recLevel.Body.String()))
-	if rows := docLevel.Find("table tbody tr").Length(); rows != 6 {
-		t.Fatalf("expected 6 ERROR rows, got %d", rows)
+	if rows := docLevel.Find(".auditlog-list .auditlog-list-item").Length(); rows != 6 {
+		t.Fatalf("expected 6 ERROR items, got %d", rows)
 	}
 
 	// Filter by content_type
@@ -203,8 +187,8 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 		t.Fatalf("filtered content_type GET = %d, want 200", recCT.Code)
 	}
 	docCT, _ := goquery.NewDocumentFromReader(strings.NewReader(recCT.Body.String()))
-	if rows := docCT.Find("table tbody tr").Length(); rows != len(entryIds) {
-		t.Fatalf("expected %d rows for content_type=auditlogs.Entry, got %d", len(entryIds), rows)
+	if rows := docCT.Find(".auditlog-list .auditlog-list-item").Length(); rows != len(entryIds) {
+		t.Fatalf("expected %d items for content_type=audit_logs.Entry, got %d", len(entryIds), rows)
 	}
 
 	// Filter by object_id
@@ -213,12 +197,16 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 		t.Fatalf("filtered object_id GET = %d, want 200", recObj.Code)
 	}
 	docObj, _ := goquery.NewDocumentFromReader(strings.NewReader(recObj.Body.String()))
-	if rows := docObj.Find("table tbody tr"); rows.Length() != 1 || !strings.Contains(rows.Text(), "type-2") {
-		t.Fatalf("expected 1 row for object-2 (type-2), got %d (%q)", rows.Length(), rows.Text())
+	if rows := docObj.Find(".auditlog-list .auditlog-list-item"); rows.Length() != 1 || !strings.Contains(rows.Text(), "type-2") {
+		t.Fatalf("expected 1 item for object-2 (type-2), got %d (%q)", rows.Length(), rows.Text())
 	}
 
-	// Add route should not exist
-	recAdd := doGet(listURL + "add/")
+	// Model entry/add route should not exist
+	recEntry := doGet("/auditadmin/apps/auditlogs/entry/")
+	if recEntry.Code == http.StatusOK {
+		t.Fatalf("expected non-200 for non-existent model list route, got %d", recEntry.Code)
+	}
+	recAdd := doGet(listURL + "/add/")
 	if recAdd.Code == http.StatusOK {
 		t.Fatalf("expected non-200 for disabled add route, got %d", recAdd.Code)
 	}

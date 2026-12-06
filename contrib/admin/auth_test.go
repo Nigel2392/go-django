@@ -277,16 +277,21 @@ func TestAuthReloginAndLogout(t *testing.T) {
 		t.Fatalf("unexpected decoded next query in relogin href: got %q, want %q", gotNext, "/staff/login/?next=/staff/apps/testapp/")
 	}
 
-	// Authenticated user with access_admin permission hitting relogin redirects to home/next
+	// Authenticated non-admin with access_admin permission hitting relogin gets 200 OK
+	// (prevents infinite redirect loop when a staff user lacks a specific view/model permission)
 	perms.Grant("staff:access_admin")
 	permRelogin := env.Get("/staff/relogin/?next=%2Fstaff%2Fsearch%2F")
-	if permRelogin.Code != http.StatusSeeOther || permRelogin.Header().Get("Location") != "/staff/search/" {
-		t.Fatalf("permitted user GET /staff/relogin/ = (%d, %q)", permRelogin.Code, permRelogin.Header().Get("Location"))
+	if permRelogin.Code != http.StatusOK {
+		t.Fatalf("non-superuser with access_admin GET /staff/relogin/ = (%d, %q), want 200 OK", permRelogin.Code, permRelogin.Header().Get("Location"))
 	}
 
-	// Superuser hitting relogin without next redirects to /staff/
+	// Superuser hitting relogin with next redirects to next; without next redirects to /staff/
 	perms.Deny("staff:access_admin")
 	env.SetUser(&TestUser{Username: "super", LoggedIn: true, IsAdministrator: true})
+	superNextRelogin := env.Get("/staff/relogin/?next=%2Fstaff%2Fsearch%2F")
+	if superNextRelogin.Code != http.StatusSeeOther || superNextRelogin.Header().Get("Location") != "/staff/search/" {
+		t.Fatalf("superuser GET /staff/relogin/?next=... = (%d, %q)", superNextRelogin.Code, superNextRelogin.Header().Get("Location"))
+	}
 	superRelogin := env.Get("/staff/relogin/")
 	if superRelogin.Code != http.StatusSeeOther || superRelogin.Header().Get("Location") != "/staff/" {
 		t.Fatalf("superuser GET /staff/relogin/ = (%d, %q)", superRelogin.Code, superRelogin.Header().Get("Location"))

@@ -210,7 +210,7 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	if user.IsAuthenticated() && (user.IsAdmin() || permissions.HasPermission(req, fmt.Sprintf("%s:access_admin", a.admin.name))) {
+	if user.IsAuthenticated() && user.IsAdmin() {
 		if next == "" {
 			next = a.admin.Reverse("home")
 		}

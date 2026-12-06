@@ -12,9 +12,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/reports"
@@ -94,11 +94,9 @@ func NewAppConfig() django.AppConfig {
 
 		reports.RegisterMenuItem(func(r *http.Request) []menu.MenuItem {
 			var auditLogItem = &menu.Item{
-				BaseItem: menu.BaseItem{
-					Label: trans.T(r.Context(), "Audit Logs"),
-				},
+				Label: trans.T(r.Context(), "Audit Logs"),
 				Link: func() string {
-					return admin.AdminSite.Reverse("auditlogs")
+					return admin.AdminSite.Reverse(Logs.AppName)
 				},
 			}
 
@@ -118,7 +116,7 @@ func NewAppConfig() django.AppConfig {
 					return queries.GetQuerySet[attrs.Definer](&Entry{})
 				},
 				URL: func(r *http.Request) string {
-					return a.Reverse("auditlogs")
+					return a.Reverse(Logs.AppName)
 				},
 			}}
 		})
@@ -132,12 +130,7 @@ func NewAppConfig() django.AppConfig {
 			})
 		}
 
-		err := admin.AdminSite.Register(&auditLogsAdminApp{
-			Application: &admin.Application{
-				Name:  "auditlogs",
-				Label: trans.S("Audit Logs"),
-			},
-		}, EntryAdmin)
+		err := admin.AdminSite.Register(NewAdminApp(), EntryAdmin)
 
 		if err != nil {
 			logger.Warnf("auditlogs: admin registration skipped: %v", err)
@@ -194,7 +187,7 @@ func NewAppConfig() django.AppConfig {
 
 	if adminTpl := admin.AdminSite.Templates(); adminTpl != nil {
 		Logs.TemplateConfig = &tpl.Config{
-			AppName: "auditlogs",
+			AppName: Logs.AppName,
 			FS: filesystem.NewMultiFS(
 				filesystem.NewMatchFS(
 					tplFS,
@@ -227,9 +220,23 @@ func NewAppConfig() django.AppConfig {
 	}
 }
 
+func NewAdminApp() admin.App {
+	return &auditLogsAdminApp{
+		Application: &admin.Application{
+			Name:  Logs.AppName,
+			Label: trans.S("Audit Logs"),
+		},
+	}
+}
+
 type auditLogsAdminApp struct {
 	*admin.Application
-	models []admin.Model
+	adminSite *admin.Admin
+}
+
+func (a *auditLogsAdminApp) OnRegister(adm *admin.Admin) error {
+	a.adminSite = adm
+	return a.Application.OnRegister(adm)
 }
 
 func (a *auditLogsAdminApp) GetMenuItem(r *http.Request) menu.MenuItem {
@@ -237,30 +244,39 @@ func (a *auditLogsAdminApp) GetMenuItem(r *http.Request) menu.MenuItem {
 }
 
 func (a *auditLogsAdminApp) Register(opts admin.ModelConfigOrModel) (admin.Model, error) {
-	m, err := a.Application.Register(opts)
-	if err != nil {
-		return nil, err
+	if cfg, ok := opts.(admin.ModelConfig); ok {
+		m, err := cfg.Bind(a.adminSite, a)
+		if err != nil {
+			return nil, err
+		}
+		return a.Application.Register(m)
 	}
-	a.models = append(a.models, m)
-	return m, nil
+	return a.Application.Register(opts)
 }
 
 func (a *auditLogsAdminApp) BuildRouting(rt mux.Multiplexer) {
+	adm := a.adminSite
+	if adm == nil {
+		adm = admin.AdminSite
+	}
 	appRoute := rt.Handle(
 		mux.ANY,
-		"/auditlogs",
-		http.HandlerFunc(auditLogView),
+		fmt.Sprintf("/%s", a.GetName()),
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			auditLogViewForAdmin(adm, w, r)
+		}),
 		a.GetName(),
 	)
-	for _, m := range a.models {
-		m.BuildRouting(appRoute)
-	}
 	if a.Routing != nil {
 		a.Routing(appRoute, a)
 	}
 }
 
 func auditLogView(w http.ResponseWriter, r *http.Request) {
+	auditLogViewForAdmin(admin.AdminSite, w, r)
+}
+
+func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http.Request) {
 
 	if !permissions.HasPermission(r, "auditlogs:list") {
 		except.Fail(
@@ -270,7 +286,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var adminCtx = admin.AdminSite.NewContext(r, nil)
+	var adminCtx = adminSite.NewContext(r, nil)
 
 	var filter = filters.NewFilters[*Entry](
 		r.Context(), "filters",
@@ -333,7 +349,11 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 				return object, nil
 			}
 
-			return object.Filter("ObjectID", value), nil
+			return object.Filter(
+				expr.Q("ObjectID", drivers.JSON[any]{Data: value}).Or(
+					expr.Q("ObjectID", value),
+				),
+			), nil
 		},
 	})
 
@@ -574,15 +594,15 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 	adminCtx.Set("form", filter.Form())
 	adminCtx.Set(
 		"actionURL",
-		admin.AdminSite.Reverse(
-			"auditlogs",
+		adminSite.Reverse(
+			Logs.AppName,
 		),
 	)
 
 	var query = r.URL.Query()
 	query.Set("_export", "1")
 	var downloadURL = fmt.Sprintf("%s?%s",
-		admin.AdminSite.Reverse("auditlogs"),
+		adminSite.Reverse(Logs.AppName),
 		query.Encode(),
 	)
 
@@ -609,7 +629,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 				q.Del("amount")
 
 				w.Write([]byte(`<form method="GET" action="`))
-				w.Write([]byte(admin.AdminSite.Reverse("auditlogs")))
+				w.Write([]byte(adminSite.Reverse(Logs.AppName)))
 				w.Write([]byte("?"))
 				w.Write([]byte(q.Encode()))
 				w.Write([]byte(`" class="auditlogs-amount-form form-field">`))
@@ -640,7 +660,7 @@ func auditLogView(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 
-	if err := tpl.FRender(w, adminCtx, admin.AdminSite.Name(), "auditlogs/views/logs.tmpl"); err != nil {
+	if err := tpl.FRender(w, adminCtx, adminSite.Name(), "auditlogs/views/logs.tmpl"); err != nil {
 		logger.Errorf("Failed to render audit logs template: %v", err)
 		return
 	}
