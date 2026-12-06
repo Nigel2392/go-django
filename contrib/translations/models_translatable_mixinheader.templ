@@ -3,7 +3,6 @@ package translations
 import (
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/translations/localicons"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"golang.org/x/text/language"
@@ -57,13 +56,13 @@ templ (t TranslatableAdminHeaderComponent) Component() {
 		{{ return err }}
 	}
 
-	{{ options := localicons.Choices(ctx, locales) }}
+	{{ options := LanguageChoices(ctx, locales) }}
 	<div class="translatable-mixin--locale-selector">
 		for _, option := range options {
-			<div>
+			<div class="translatable-mixin--locale-selector--locale">
 				{{ selected := option.Locale == language.Tag(locale) }}
 				<input type="radio" name={ t.QueryParam } id={ fmt.Sprintf("locale__%s", option.Locale.String()) } value={ option.Locale.String() } selected?={ selected }>
-				<label for={ fmt.Sprintf("locale__%s", option.Locale.String()) }>{ trans.T(ctx, option.Locale.String()) }</label>
+				<label class="translatable-mixin--locale-selector--icon" for={ fmt.Sprintf("locale__%s", option.Locale.String()) }>@templ.Raw(option.Icon.HTML()) { trans.T(ctx, option.Locale.String()) }</label>
 			</div>
 		}
 	</div>

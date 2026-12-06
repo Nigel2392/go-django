@@ -1,0 +1,33 @@
+.translatable-mixin--locale-selector {
+    display: flex;
+    flex-direction: row;
+    gap: 0.2rem;
+}
+
+.translatable-mixin--locale-selector--locale {
+    display: flex;
+    flex-direction: row;
+    border-radius: 4px;
+    border: 2px solid transparent;
+}
+
+.translatable-mixin--locale-selector--locale input {
+    display: none;
+}
+
+.translatable-mixin--locale-selector--locale:has(input:checked) {
+    border: 2px solid var(--secondary-bg-color);
+}
+
+.translatable-mixin--locale-selector--icon {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0.275rem;
+    position: relative;
+    display: flex;
+}
+
+.translatable-mixin--locale-selector--icon svg {
+    width: 100%;
+    height: 100%;
+}

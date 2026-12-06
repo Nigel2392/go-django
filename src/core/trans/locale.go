@@ -2,6 +2,7 @@ package trans
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -27,10 +28,19 @@ func LocaleFromContext(ctx context.Context) language.Tag {
 }
 
 func DefaultLocale() language.Tag {
-	if locale, ok := djangoapps.CONFIG.GetOK[language.Tag](APPVAR_TRANSLATIONS_DEFAULT_LOCALE); ok {
-		return locale
+	loc, ok := djangoapps.CONFIG.GetOK[any](APPVAR_TRANSLATIONS_DEFAULT_LOCALE)
+	if !ok {
+		return language.English
 	}
-	return language.English
+
+	switch loc := loc.(type) {
+	case string:
+		return language.MustParse(loc)
+	case language.Tag:
+		return loc
+	default:
+		panic(fmt.Errorf("%T is not of type string or language.Tag", loc))
+	}
 }
 
 func LocaleMiddleware(localeFromRequest func(r *http.Request) (language.Tag, bool)) middleware.Middleware {

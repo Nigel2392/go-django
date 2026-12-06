@@ -17,6 +17,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
+	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -29,6 +30,9 @@ var translationsFileFS embed.FS
 
 //go:embed migrations/translations
 var translationsMigrationFS embed.FS
+
+//go:embed assets/*
+var translationsStaticFiles embed.FS
 
 type Finder interface {
 	Find(fSys fs.FS, isExcluded func(filename string) bool) ([]Translation, error)
@@ -83,10 +87,20 @@ func NewAppConfig() django.AppConfig {
 
 	cfg.Init = func(settings django.Settings) error {
 
+		static.AddFS(
+			filesystem.Sub(translationsStaticFiles, "assets/static"),
+			filesystem.MatchAnd(
+				filesystem.MatchPrefix("translations/"),
+			),
+		)
+
 		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(adminSite *admin.Admin) media.Media {
 			var m = media.NewMedia()
 			m.AddJS(media.JS(
 				django.Reverse("translations.js"),
+			))
+			m.AddCSS(media.CSS(
+				django.Static("translations/css/translations.css"),
 			))
 			return m
 		})
