@@ -8,9 +8,9 @@ import (
 	"io/fs"
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
@@ -38,7 +38,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/justinas/nosurf"
@@ -54,12 +53,12 @@ var translationsFS embed.FS
 const APPVAR_SHOP_CURRENCY = "SHOP_CURRENCY"
 
 const (
-	APPVAR_SHOP_CHECKOUT_ORIGIN          = "SHOP_CHECKOUT_ORIGIN"
-	APPVAR_SHOP_CHECKOUT_RETURN_PATH     = "SHOP_CHECKOUT_RETURN_PATH"
-	APPVAR_SHOP_CHECKOUT_PRICER          = "SHOP_CHECKOUT_PRICER"
-	APPVAR_SHOP_CHECKOUT_GUARD           = "SHOP_CHECKOUT_GUARD"
-	APPVAR_SHOP_CHECKOUT_CUSTOMER        = "SHOP_CHECKOUT_CUSTOMER"
-	APPVAR_SHOP_PAYMENT_OPTION_FILTER    = "SHOP_PAYMENT_OPTION_FILTER"
+	APPVAR_SHOP_CHECKOUT_ORIGIN       = "SHOP_CHECKOUT_ORIGIN"
+	APPVAR_SHOP_CHECKOUT_RETURN_PATH  = "SHOP_CHECKOUT_RETURN_PATH"
+	APPVAR_SHOP_CHECKOUT_PRICER       = "SHOP_CHECKOUT_PRICER"
+	APPVAR_SHOP_CHECKOUT_GUARD        = "SHOP_CHECKOUT_GUARD"
+	APPVAR_SHOP_CHECKOUT_CUSTOMER     = "SHOP_CHECKOUT_CUSTOMER"
+	APPVAR_SHOP_PAYMENT_OPTION_FILTER = "SHOP_PAYMENT_OPTION_FILTER"
 )
 
 type ShopAppConfig struct {
@@ -283,17 +282,6 @@ func NewAppConfig() (django.AppConfig, error) {
 	}
 
 	SHOP.Init = func(djangoSettings django.Settings, db drivers.Database) error {
-
-		admin.HOOK_ADMIN_ROUTE.RegisterHook(0, func(adminSite *admin.Admin, route mux.Multiplexer) {
-			sub := route.Any("commerce/", nil, "commerce")
-			sub.Handle(
-				mux.ANY, "products/add/<<supplier>>",
-				views.Serve(ShopHandler{
-					Handle: adminviews.ViewAddProduct,
-				}),
-				"new_with_supplier",
-			)
-		})
 
 		admin.HOOK_HOME_DISPLAY_PANELS.RegisterHook(2, func(r *http.Request, a *admin.Admin) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{

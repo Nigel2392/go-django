@@ -1,0 +1,74 @@
+package translations
+
+import (
+	"net/http"
+
+	"github.com/Nigel2392/go-django/contrib/translations/localicons"
+	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/Nigel2392/go-django/src/core/trans"
+	"golang.org/x/text/language"
+	"io"
+	"context"
+	"fmt"
+)
+
+type EmbeddedTranslatableMixin struct {
+	QueryParam string
+}
+
+func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag, error) {
+	languageId := r.URL.Query().Get(e.QueryParam)
+	tag, err := language.Parse(languageId)
+	if err != nil {
+		logger.Warnf("error parsing languageId %q: %v", languageId, err)
+		tag = trans.LocaleFromContext(r.Context())
+	}
+
+	if tag == language.Und {
+		tag = trans.DefaultLocale()
+	}
+
+	matcher, err := trans.Matcher()
+	if err != nil {
+		return LanguageTag{}, err
+	}
+
+	match, _, conf := matcher.Match(tag)
+	if conf != language.No {
+		tag = match
+	}
+
+	return LanguageTag(tag), nil
+}
+
+type TranslatableAdminHeaderComponent struct {
+	EmbeddedTranslatableMixin
+	Request *http.Request
+}
+
+templ (t TranslatableAdminHeaderComponent) Component() {
+	{{ locale, err := t.TagFromRequest(t.Request) }}
+	if err != nil {
+		{{ return err }}
+	}
+
+	{{ locales, err := trans.ConfiguredLocales() }}
+	if err != nil {
+		{{ return err }}
+	}
+
+	{{ options := localicons.Choices(ctx, locales) }}
+	<div class="translatable-mixin--locale-selector">
+		for _, option := range options {
+			<div>
+				{{ selected := option.Locale == language.Tag(locale) }}
+				<input type="radio" name={ t.QueryParam } id={ fmt.Sprintf("locale__%s", option.Locale.String()) } value={ option.Locale.String() } selected?={ selected }>
+				<label for={ fmt.Sprintf("locale__%s", option.Locale.String()) }>{ trans.T(ctx, option.Locale.String()) }</label>
+			</div>
+		}
+	</div>
+}
+
+func (t TranslatableAdminHeaderComponent) Render(ctx context.Context, w io.Writer) error {
+	return t.Component().Render(ctx, w)
+}

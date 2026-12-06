@@ -386,10 +386,12 @@ func (f *FieldDef) Label(ctx context.Context) string {
 	}
 
 	// if f.directlyInteractible {
-	if labeler, ok := f.field_v.Interface().(Labeler); ok {
-		label := labeler.Label(ctx)
-		if label != "" {
-			return label
+	if f.field_v.CanInterface() {
+		if labeler, ok := f.field_v.Interface().(Labeler); ok {
+			label := labeler.Label(ctx)
+			if label != "" {
+				return label
+			}
 		}
 	}
 	// }

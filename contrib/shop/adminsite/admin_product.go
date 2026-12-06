@@ -1,15 +1,18 @@
 package adminsite
 
 import (
+	"net/http"
+
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
 	"github.com/Nigel2392/go-django/contrib/shop/views/adminviews"
-	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/mux/v2"
 )
 
-var ProductAdmin = admin.LegacyModelOptions[attrs.Definer]{
+var ProductAdmin = admin.LegacyModelOptions[*products.Product]{
 	Name:                "products",
 	MenuOrder:           200,
 	Model:               &products.Product{},
@@ -17,23 +20,27 @@ var ProductAdmin = admin.LegacyModelOptions[attrs.Definer]{
 	RegisterToAdminMenu: true,
 	URLBuilders: []any{
 		&products.ProductChooser,
+		httputils.HandlerBuilder[mux.Multiplexer](
+			"/add/supplier/<<supplier>>", http.HandlerFunc(adminviews.ViewAddProduct), "new_with_supplier",
+			http.MethodGet, http.MethodPost,
+		),
 	},
-	ListView: admin.ListViewOptions[attrs.Definer]{
-		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer]) views.View {
-			return adminviews.ViewProductList
+	ListView: admin.ListViewOptions[*products.Product]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[*products.Product], v *admin.AdminListView[*products.Product]) views.View {
+			return adminviews.ViewProductList(v)
 		},
 	},
-	AddView: admin.FormViewOptions[attrs.Definer]{
-		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer], instance attrs.Definer) views.View {
+	AddView: admin.FormViewOptions[*products.Product]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[*products.Product], instance *products.Product) views.View {
 			return ShopHandler{
 				Handle: adminviews.ViewAddNewProductSupplier,
 			}
 		},
 	},
-	EditView: admin.FormViewOptions[attrs.Definer]{
-		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[attrs.Definer], instance attrs.Definer) views.View {
+	EditView: admin.FormViewOptions[*products.Product]{
+		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[*products.Product], instance *products.Product) views.View {
 			return ShopInstanceHandler[*products.Product]{
-				Instance: instance.(*products.Product),
+				Instance: instance,
 				Handle:   adminviews.ViewEditProduct,
 			}
 		},

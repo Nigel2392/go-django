@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/internal/sets"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -152,12 +152,15 @@ type ListViewOptions[T attrs.Definer] struct {
 	// GetList returns a new StringRenderer which can render the results of the list view.
 	GetList func(r *http.Request, adminSite *Admin, app App, model *ModelDefinition[T], results []T) (list.StringRenderer, error)
 
+	// GetTemplate returns the required templates to render the view.
+	GetTemplate func(r *http.Request, adminSite *Admin, app App, model *ModelDefinition[T]) []string
+
 	// GetHandler is a function that returns a views.View for the model.
 	//
 	// This allows you to have full control over the view used for listing the models.
 	//
 	// This does mean that any logic provided by the admin when listing the models should be implemented by the developer.
-	GetHandler func(adminSite *Admin, app App, model *ModelDefinition[T]) views.View
+	GetHandler func(adminSite *Admin, app App, model *ModelDefinition[T], v *AdminListView[T]) views.View
 
 	// GetQuerySet is a function that returns a queries.QuerySet to use for the list view.
 	GetQuerySet func(r *http.Request, adminSite *Admin, app App, model *ModelDefinition[T]) *queries.QuerySet[T]
@@ -953,11 +956,11 @@ type modelDefinitionCRUD[T attrs.Definer] struct {
 
 func (m *modelDefinitionCRUD[T]) ListView(adminSite *Admin, _ Model) ListView {
 	def := m.ModelDefinition
-	var getHandler func(r *http.Request) views.View
+	var getHandler func(r *http.Request, v *AdminListView[T]) views.View
 	if def.ListView.GetHandler != nil {
 		v1GetHandler := def.ListView.GetHandler
-		getHandler = func(_ *http.Request) views.View {
-			return v1GetHandler(def.admin, def.app, def)
+		getHandler = func(_ *http.Request, v *AdminListView[T]) views.View {
+			return v1GetHandler(def.admin, def.app, def, v)
 		}
 	}
 
@@ -977,11 +980,17 @@ func (m *modelDefinitionCRUD[T]) ListView(adminSite *Admin, _ Model) ListView {
 		}
 	}
 
+	var getTemplate func(r *http.Request, adminSite *Admin, model Model) []string
+	if def.ListView.GetTemplate != nil {
+		v1GetTpl := def.ListView.GetTemplate
+		getTemplate = func(r *http.Request, _ *Admin, _ Model) []string {
+			return v1GetTpl(r, def.admin, def.app, def)
+		}
+	}
+
 	return &AdminListView[T]{
-		BaseAdminView: BaseAdminView[ListableModel[T]]{
-			Admin: adminSite,
-			Model: m,
-		},
+		Admin:       adminSite,
+		Model:       m,
 		FieldsView:  def.listFields(),
 		PerPage:     def.ListView.PerPage,
 		BulkActions: def.ListView.BulkActions,
@@ -993,6 +1002,7 @@ func (m *modelDefinitionCRUD[T]) ListView(adminSite *Admin, _ Model) ListView {
 		Filters:     def.ListView.Filters,
 		GetHandler:  getHandler,
 		GetList:     getList,
+		GetTemplate: getTemplate,
 	}
 }
 
@@ -1015,15 +1025,11 @@ func (m *modelDefinitionCRUD[T]) EditView(adminSite *Admin, _ Model) EditView {
 	}
 
 	return AdminEditView[T]{
-		BaseAdminView: BaseAdminView[EditableModel[T]]{
-			Admin: adminSite,
-			Model: m,
-		},
-		FieldsView: FieldsView{
-			Fields:  def.EditView.Fields,
-			Exclude: def.EditView.Exclude,
-			Labels:  def.mergeLabels(def.EditView.Labels),
-		},
+		Admin:        adminSite,
+		Model:        m,
+		Fields:       def.EditView.Fields,
+		Exclude:      def.EditView.Exclude,
+		Labels:       def.mergeLabels(def.EditView.Labels),
 		Widgets:      def.EditView.Widgets,
 		Panels:       def.EditView.Panels,
 		GetForm:      def.EditView.GetForm,

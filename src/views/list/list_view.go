@@ -31,7 +31,7 @@ type View[T attrs.Definer] struct {
 	Model            T
 	AllowedMethods   []string
 	BaseTemplateKey  string
-	TemplateName     string
+	TemplateName     any
 	AmountParam      string
 	PageParam        string
 	OrderParam       string
@@ -287,8 +287,14 @@ func (v *View[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, er
 	return NewBoundView(w, req, v, mixins), nil
 }
 
-func (v *View[T]) GetTemplate(req *http.Request) string {
-	return v.TemplateName
+func (v *View[T]) GetTemplates(req *http.Request) []string {
+	switch t := v.TemplateName.(type) {
+	case string:
+		return []string{t}
+	case []string:
+		return t
+	}
+	return []string{}
 }
 
 func (v *View[T]) Render(w http.ResponseWriter, req *http.Request, templateName string, context ctx.Context) error {

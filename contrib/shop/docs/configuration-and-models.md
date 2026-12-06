@@ -32,7 +32,7 @@ type ShopAppConfig struct {
   - Registers embedded static assets (`assets/static`), templates (`assets/templates`), and the `shop/admin/icons/funnel.svg` icon.
   - Calls `handlers.RegisterAuditLogs()`.
   - Registers all 14 models in `SHOP.ModelObjects`.
-  - Configures `SHOP.ADMIN_MENU`, the `products.Product` admin chooser, `admin.RegisterApp("shop", ...)` with model definitions from `contrib/shop/adminsite` (`CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), custom route `admin:commerce:new_with_supplier`, and admin extension route `admin:ext:shop:generate_coupon` (`POST /shop/coupon/generate`).
+  - Configures `SHOP.ADMIN_MENU`, the `products.Product` admin chooser, `admin.RegisterApp("shop", ...)` with model definitions from `contrib/shop/adminsite` (`CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), custom route `admin:shop:products:new_with_supplier`, and admin extension route `admin:ext:shop:generate_coupon` (`POST /shop/coupon/generate`).
   - In `SHOP.Ready`: mounts `/api/carts*` (including `POST /api/carts/customer`), `/api/coupons/redeem`, `/api/payments/options`, `/api/payments/checkout`, and `/api/payments/webhook/<<account>>`, resolves `APPVAR_SHOP_CURRENCY` via `resolveShopCurrency()`, and registers the `nosurf` CSRF exemption `^/api/payments/webhook/[0-9A-HJKMNP-TV-Z]{26}/?$`.
 
 ### App Variables

@@ -3,6 +3,7 @@ package httputils
 import (
 	"fmt"
 	"iter"
+	"net/http"
 	"reflect"
 
 	"github.com/Nigel2392/mux/v2"
@@ -20,6 +21,37 @@ type MultiplexerBuilder[T mux.Multiplexer] interface {
 
 type MultiplexerErrBuilder[T mux.Multiplexer] interface {
 	BuildRouting(T) error
+}
+
+type URLBuilder[T mux.Multiplexer] struct {
+	routeMethods []string
+	routeName    string
+	routePath    string
+	routeHandler http.Handler
+}
+
+func HandlerBuilder[T mux.Multiplexer](path string, handler http.Handler, name string, methods ...string) MultiplexerBuilder[T] {
+	if len(methods) == 0 {
+		methods = []string{http.MethodGet}
+	}
+
+	return URLBuilder[T]{
+		routeMethods: methods,
+		routeName:    name,
+		routePath:    path,
+		routeHandler: handler,
+	}
+}
+
+func (u URLBuilder[T]) BuildRouting(mux T) {
+	for i, method := range u.routeMethods {
+		if i == 0 {
+			mux.Handle(method, u.routePath, u.routeHandler, u.routeName)
+			continue
+		}
+
+		mux.Handle(method, u.routePath, u.routeHandler)
+	}
 }
 
 func BuildRouting[T mux.Multiplexer](mux T, builderVar any, extra ...any) error {

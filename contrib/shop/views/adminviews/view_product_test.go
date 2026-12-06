@@ -553,7 +553,7 @@ func TestAdminProductViews(t *testing.T) {
 					endpoints := []string{
 						admin.AdminSite.Reverse("shop:products"),
 						admin.AdminSite.Reverse("shop:products:add"),
-						admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier"),
+						admin.AdminSite.Reverse("shop:products:new_with_supplier", "alpha_supplier"),
 						admin.AdminSite.Reverse("shop:products:edit", seededProd1.ID.String()),
 					}
 
@@ -691,9 +691,9 @@ func TestAdminProductViews(t *testing.T) {
 						}
 					})
 
-					alphaHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier")
-					betaHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "beta_supplier")
-					legacyHref := admin.AdminSite.Reverse("commerce:new_with_supplier", "legacy_unregistered")
+					alphaHref := admin.AdminSite.Reverse("shop:products:new_with_supplier", "alpha_supplier")
+					betaHref := admin.AdminSite.Reverse("shop:products:new_with_supplier", "beta_supplier")
+					legacyHref := admin.AdminSite.Reverse("shop:products:new_with_supplier", "legacy_unregistered")
 
 					asserter.AssertContains(hrefs, alphaHref)
 					asserter.AssertContains(hrefs, betaHref)
@@ -731,14 +731,14 @@ func TestAdminProductViews(t *testing.T) {
 					defer d.Logout()
 
 					// 1. Invalid supplier returns 404 Not Found
-					invalidURL := admin.AdminSite.Reverse("commerce:new_with_supplier", "non_existent_supplier")
+					invalidURL := admin.AdminSite.Reverse("shop:products:new_with_supplier", "non_existent_supplier")
 					invResp, err := d.Get(invalidURL, nil, nil)
 					asserter.Assert(err == nil, "GET invalid supplier failed: %v", err)
 					asserter.AssertEqual(http.StatusNotFound, invResp.StatusCode)
 					invResp.Body.Close()
 
 					// 2. GET with valid supplier renders the add form with both base and specific fields
-					addURL := admin.AdminSite.Reverse("commerce:new_with_supplier", "alpha_supplier")
+					addURL := admin.AdminSite.Reverse("shop:products:new_with_supplier", "alpha_supplier")
 					getResp, err := d.Get(addURL, nil, nil)
 					asserter.Assert(err == nil, "GET ViewAddProduct failed: %v", err)
 					asserter.AssertEqual(http.StatusOK, getResp.StatusCode)

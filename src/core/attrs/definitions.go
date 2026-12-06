@@ -12,6 +12,14 @@ import (
 	"github.com/Nigel2392/versatile/embedders"
 )
 
+var FieldEmbedders = embedders.Registry[func(context.Context, *FieldsMap) error](
+	embedders.NamesFunc(embedderFieldsFunc),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.ContextArg(true),
+	embedders.EmbedValue(false, embedders.Ascend[Definer](1)),
+	embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
+)
+
 type ObjectDefinitions struct {
 	InitContext  context.Context
 	ObjType      reflect.Type
@@ -74,14 +82,6 @@ func (d *FieldsMap) Iter() iter.Seq2[string, Field] {
 		}
 	}
 }
-
-var FieldEmbedders = embedders.Registry[func(context.Context, *FieldsMap) error](
-	embedders.NamesFunc(embedderFieldsFunc),
-	embedders.OnlyDirectEmbedders(true),
-	embedders.ContextArg(true),
-	embedders.EmbedValue(false, embedders.Ascend[any](1)),
-	embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
-)
 
 func embedderFieldsFunc(t reflect.Type) []string {
 	var name = t.Name()

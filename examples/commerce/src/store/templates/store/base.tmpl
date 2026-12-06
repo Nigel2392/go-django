@@ -1,0 +1,35 @@
+{{ define "base" }}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{{ block "title" . }}ArcadeVault Tutorial{{ end }}</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 980px; margin: 1.5rem auto; padding: 0 1rem; color: #0f172a; line-height: 1.5; }
+        .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 1.25rem; align-items: start; }
+        .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+        th, td { text-align: left; padding: 0.45rem; border-bottom: 1px solid #e2e8f0; }
+        button { padding: 0.4rem 0.75rem; border-radius: 5px; border: 1px solid #2563eb; background: #2563eb; color: #fff; cursor: pointer; }
+        button.secondary { background: #fff; color: #0f172a; border-color: #cbd5e1; }
+        button.danger { background: #b91c1c; border-color: #b91c1c; }
+        input[type="text"], input[type="email"] { padding: 0.4rem; border: 1px solid #cbd5e1; border-radius: 5px; width: 100%; box-sizing: border-box; }
+        code { background: #f1f5f9; padding: 0.1rem 0.3rem; border-radius: 4px; }
+        .alert { padding: 0.65rem 0.9rem; border-radius: 6px; background: #fee2e2; color: #991b1b; margin-bottom: 1rem; }
+        .ok { background: #dcfce7; color: #166534; }
+    </style>
+</head>
+<body>
+    <header style="margin-bottom:1.25rem;border-bottom:1px solid #e2e8f0;padding-bottom:0.5rem;">
+        <a href="{{ url "store:home" }}" style="font-weight:700;text-decoration:none;color:inherit;">ArcadeVault Digital</a>
+        <small style="color:#64748b;"> &mdash; Go-Django <code>contrib/shop</code> Tutorial</small>
+    </header>
+    <main>{{ block "content" . }}{{ end }}</main>
+    <script src="{{ static "admin/js/index.js" }}"></script>
+    <script src="{{ static "shop/public/js/index.js" }}"></script>
+    {{ block "scripts" . }}{{ end }}
+</body>
+</html>
+{{ end }}

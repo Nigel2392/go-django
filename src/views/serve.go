@@ -44,6 +44,14 @@ type View interface {
 	ServeXXX(w http.ResponseWriter, req *http.Request)
 }
 
+type ServedView interface {
+	View
+
+	// Allows for setting up anything that requires it
+	// when using views.Serve
+	ViewForServe() View
+}
+
 type ControlledView interface {
 	View
 	TakeControl(w http.ResponseWriter, req *http.Request, v View)
@@ -164,6 +172,10 @@ func Serve(view View) http.Handler {
 				allowedFnMethods = append(allowedFnMethods, method)
 			}
 		}
+	}
+
+	if serveView, ok := view.(ServedView); ok {
+		view = serveView.ViewForServe()
 	}
 
 	fn, ok := attrs.Method[func() View](view, "Clone")

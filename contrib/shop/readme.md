@@ -194,7 +194,7 @@ On startup, `NewAppConfig()` registers:
 - Content-type aliases for legacy `SupplierModel` paths, embedded templates/static files, the funnel icon, and the `sync-psp` / `sync-suppliers` CLI commands.
 - Audit log definitions and signal listeners via `handlers.RegisterAuditLogs()`.
 - All 14 shop models (`CartItem`, `Cart`, `OrderState`, `OrderItem`, `Order`, `ProviderAccount`, `Payment`, `Product`, `Category`, `SupplierModel`, `Coupon`, `CouponProductThrough`, `Redemption`, `Customer`).
-- The `products.Product` admin chooser, admin app (`adminsite.CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), `admin:commerce:new_with_supplier`, and `admin:ext:shop:generate_coupon` routes.
+- The `products.Product` admin chooser, admin app (`adminsite.CategoryAdmin`, `ProductAdmin`, `OrdersAdmin`, `CouponsAdmin`, `CustomersAdmin`), `admin:shop:products:new_with_supplier`, and `admin:ext:shop:generate_coupon` routes.
 - Public `/api/carts*` (including `/api/carts/customer`), `/api/coupons/redeem`, and `/api/payments/*` routes, plus a `nosurf` CSRF exemption for `/api/payments/webhook/<ULID>`.
 
 ---

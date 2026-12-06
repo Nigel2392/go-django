@@ -3,6 +3,7 @@ package categories
 import (
 	"context"
 
+	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -30,6 +31,7 @@ func (c *CategoryQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Category
 
 type Category struct {
 	treenode.TreeNode[*Category]
+	translations.TranslatableMixin[*Category]
 	ID   uint64
 	Name string
 	Slug string

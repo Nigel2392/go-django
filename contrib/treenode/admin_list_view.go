@@ -8,10 +8,10 @@ import (
 	"net/url"
 	"slices"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -25,6 +25,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
+	"github.com/Nigel2392/versatile/embedders"
 	"github.com/a-h/templ"
 )
 
@@ -43,6 +44,17 @@ type TreeNodeListView[T Model] struct {
 	Admin       *admin.Admin
 	Model       *TreeNodeModel[T]
 	ForChildren bool
+
+	BulkActionsEmbedders   *embedders.MethodRegistry[admin.View_List_BulkActionsEmbeddersFunc[T]]
+	MixinEmbedders         *embedders.MethodRegistry[admin.View_List_MixinEmbeddersFunc[T]]
+	HeaderActionsEmbedders *embedders.MethodRegistry[admin.View_List_HeaderActionsEmbeddersFunc[T]]
+}
+
+func (v TreeNodeListView[T]) ViewForServe() views.View {
+	v.BulkActionsEmbedders = admin.View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
+	v.MixinEmbedders = admin.View_List_MixinEmbedders(v.Model.GetObject().(T))
+	v.HeaderActionsEmbedders = admin.View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+	return v
 }
 
 func (v TreeNodeListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
@@ -153,6 +165,27 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 		}
 	}
 
+	var modelBulkActions = opts.BulkActions
+
+	if v.BulkActionsEmbedders != nil {
+		err = v.BulkActionsEmbedders.Call(
+			v.Model.GetObject(),
+			req,
+			v.Admin,
+			v.Model,
+			v.Model.GetObject(),
+			&modelBulkActions,
+		)
+
+		if err != nil {
+			logger.Errorf("failed to call bulk actions embedders: %v", err)
+			return nil, except.Fail(
+				http.StatusInternalServerError,
+				trans.T(req.Context(), "Failed to call bulk actions embedders"),
+			)
+		}
+	}
+
 	var view = &list.View[T]{
 		Model:           v.Model.modelObj(),
 		ListColumns:     listCols,
@@ -164,13 +197,33 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
 			var mixins = make([]views.View, 0)
-			if len(opts.BulkActions) > 0 {
+			if len(modelBulkActions) > 0 {
 				mixins = append(mixins, &admin.BulkActionsMixin[T]{
 					Admin:       v.Admin,
-					BulkActions: opts.BulkActions,
+					BulkActions: modelBulkActions,
 					Model:       v.Model.self(),
 					RedirectURL: currentURL,
 				})
+			}
+
+			if v.MixinEmbedders != nil {
+				err = v.MixinEmbedders.Call(
+					v.Model.GetObject(),
+					req,
+					v.Admin,
+					v.Model,
+					v.Model.GetObject(),
+					&mixins,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call mixins embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(req.Context(), "Failed to call mixins embedders"),
+					)
+					return nil
+				}
 			}
 
 			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {
@@ -202,6 +255,26 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 			}
 
 			buttons := v.headerButtons(r, parent, count, baseCtx)
+
+			if v.HeaderActionsEmbedders != nil {
+				err = v.HeaderActionsEmbedders.Call(
+					v.Model.GetObject(),
+					req,
+					v.Admin,
+					v.Model,
+					v.Model.GetObject(),
+					&buttons,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call header actions embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(req.Context(), "Failed to call header actions embedders"),
+					)
+					return baseCtx, nil
+				}
+			}
 
 			var actions = make([]admin.Action, 0)
 			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {

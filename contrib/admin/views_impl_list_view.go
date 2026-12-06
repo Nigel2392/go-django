@@ -20,6 +20,7 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
+	"github.com/Nigel2392/versatile/embedders"
 	"github.com/a-h/templ"
 )
 
@@ -61,13 +62,27 @@ type AdminListView[T attrs.Definer] struct {
 	Filters []filters.FilterSpec[T]
 
 	// GetHandler overrides the entire list view after permission checks succeed.
-	GetHandler func(r *http.Request) views.View
+	GetHandler func(r *http.Request, v *AdminListView[T]) views.View
 
 	// GetList returns a new StringRenderer which can render the results of the list view.
 	GetList func(r *http.Request, adminSite *Admin, model Model, results []T) (list.StringRenderer, error)
+
+	// GetTemplate returns the required templates to render the view.
+	GetTemplate func(r *http.Request, adminSite *Admin, model Model) []string
+
+	BulkActionsEmbedders   *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]]
+	MixinEmbedders         *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]]
+	HeaderActionsEmbedders *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]]
 }
 
 func (v AdminListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
+
+func (v AdminListView[T]) ViewForServe() views.View {
+	v.BulkActionsEmbedders = View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
+	v.MixinEmbedders = View_List_MixinEmbedders(v.Model.GetObject().(T))
+	v.HeaderActionsEmbedders = View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+	return v
+}
 
 func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
 	if !permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:view_list", v.Admin.name)) {
@@ -85,7 +100,7 @@ func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.
 
 func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
 	if v.GetHandler != nil {
-		return v.GetHandler(req), nil
+		return v.GetHandler(req, &v), nil
 	}
 
 	var listCols, err = v.GetListColumns(req, v.Model)
@@ -128,33 +143,79 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 		amount = 25
 	}
 
+	var modelBulkActions = v.BulkActions
+
+	if v.BulkActionsEmbedders != nil {
+		err = v.BulkActionsEmbedders.Call(
+			v.Model.GetObject(),
+			req,
+			v.Admin,
+			v.Model,
+			v.Model.GetObject(),
+			&modelBulkActions,
+		)
+
+		if err != nil {
+			logger.Errorf("failed to call bulk actions embedders: %v", err)
+			return nil, except.Fail(
+				http.StatusInternalServerError,
+				trans.T(req.Context(), "Failed to call bulk actions embedders"),
+			)
+		}
+	}
+
+	var template = []string{"admin/views/models/list.tmpl"}
+	if v.GetTemplate != nil {
+		template = v.GetTemplate(req, v.Admin, v.Model)
+	}
+
 	var view = &list.View[T]{
 		Model:           v.Model.GetObject().(T),
 		ListColumns:     listCols,
 		DefaultAmount:   int(amount),
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: v.Admin.name,
-		TemplateName:    "admin/views/models/list.tmpl",
+		TemplateName:    template,
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
-			var bulkActions = make([]views.View, 0)
-			if len(v.BulkActions) > 0 {
-				bulkActions = append(bulkActions, &BulkActionsMixin[T]{
+			var mixins = make([]views.View, 0)
+			if len(modelBulkActions) > 0 {
+				mixins = append(mixins, &BulkActionsMixin[T]{
 					Admin:       v.Admin,
-					BulkActions: v.BulkActions,
+					BulkActions: modelBulkActions,
 					Model:       v.Model,
 				})
 			}
 
 			if indexUrlImpl && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.name)) {
-				bulkActions = append(bulkActions, &list.ListExportMixin[T]{
+				mixins = append(mixins, &list.ListExportMixin[T]{
 					Model:  v.Model.GetObject().(T),
 					Export: list.ExportText[T],
 				})
 			}
 
-			return bulkActions
+			if v.MixinEmbedders != nil {
+				err = v.MixinEmbedders.Call(
+					v.Model.GetObject(),
+					req,
+					v.Admin,
+					v.Model,
+					v.Model.GetObject(),
+					&mixins,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call mixins embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(req.Context(), "Failed to call mixins embedders"),
+					)
+					return nil
+				}
+			}
+
+			return mixins
 		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
@@ -206,6 +267,26 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 					}
 
 					buttons = append(buttons, action.Button())
+				}
+			}
+
+			if v.HeaderActionsEmbedders != nil {
+				err = v.HeaderActionsEmbedders.Call(
+					v.Model.GetObject(),
+					req,
+					v.Admin,
+					v.Model,
+					v.Model.GetObject(),
+					&buttons,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call header actions embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(req.Context(), "Failed to call header actions embedders"),
+					)
+					return ctx, nil
 				}
 			}
 

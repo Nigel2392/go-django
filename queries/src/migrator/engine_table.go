@@ -15,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
+	"github.com/Nigel2392/versatile/embedders"
 	"github.com/elliotchance/orderedmap/v2"
 )
 
@@ -135,6 +136,31 @@ func uqTogetherKey(s []string) string {
 	return fmt.Sprintf("%x", h.Sum(nil))
 }
 
+func embeddedIndexNameFunc(t reflect.Type) []string {
+	var name = t.Name()
+	if name == "" {
+		return nil
+	}
+
+	if strings.ToUpper(string(name[0])) != string(name[0]) {
+		return nil
+	}
+
+	var parts = strings.SplitN(name, "[", 2)
+	if len(parts) > 1 {
+		name = parts[0]
+	}
+
+	return []string{fmt.Sprintf("%sMigratorIndex", name)}
+}
+
+var MigratorIndexEmbedders = embedders.Registry[func(attrs.Definer, *[]Index)](
+	embedders.NamesFunc(embeddedIndexNameFunc),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+	embedders.Arg(false, reflect.TypeFor[*[]Index]()),
+)
+
 func NewModelTable(obj attrs.Definer) *ModelTable {
 
 	var (
@@ -252,6 +278,11 @@ func NewModelTable(obj attrs.Definer) *ModelTable {
 				Unique:     true,
 			})
 		}
+	}
+
+	err := MigratorIndexEmbedders.Call(obj, obj, &t.Index)
+	if err != nil {
+		panic(fmt.Errorf("error during migrator table initialisation: %w", err))
 	}
 
 	return t

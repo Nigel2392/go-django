@@ -18,7 +18,7 @@ In `NewAppConfig()` / `SHOP.Init` ([`contrib/shop/app.go`](../app.go)):
   - `MenuIcon`: inline Bootstrap `bi-cart4` SVG
 - **Custom Admin Menu (`SHOP.ADMIN_MENU`)**: Exposes `index`, `products`, `orders`, `coupons`, and permission-gated (`admin:list`) links for `customers`, `payments`, `carts`, `redemptions`, and `order_states`.
 - **Product Chooser (`chooser.Register`)**: Registers `*products.Product` as `"Product Chooser"` with list fields `["Title", "Supplier", "Price", "TaxRate", "DiscountPrice"]`, ordered by `"Title", "-Price"`, and `icontains` search on `Title`.
-- **Custom Admin Routes (`admin.RegisterRouteHook`)**: Mounts `commerce/products/add/<<supplier>>` (named `admin:commerce:new_with_supplier`) handled by `ShopHandler{Handle: adminviews.ViewAddProduct}`.
+- **Custom Admin Routes (`admin.RegisterRouteHook`)**: Mounts `commerce/products/add/<<supplier>>` (named `admin:shop:products:new_with_supplier`) handled by `ShopHandler{Handle: adminviews.ViewAddProduct}`.
 - **Extension Routing (`app.Routing`)**: Mounts `POST /shop/coupon/generate` (named `admin:ext:shop:generate_coupon`) handled by `adminviews.GenerateCouponCode`.
 - **Home Page Display Panel (`panels.RegisterHomePageDisplayPanelHook`)**: Registers a display panel counting `&products.Product{}`.
 - **CLI Sync Commands (`SHOP.Cmd`)**: Registers `sync-psp` ([`contrib/shop/command_sync_psp.go`](../command_sync_psp.go)) and `sync-suppliers` ([`contrib/shop/command_sync_suppliers.go`](../command_sync_suppliers.go)). Payment provider accounts (`payments.ProviderAccount`) are configured in Go code via `payments.RegisterProvider` and synced with `sync-psp`, rather than managed through an admin form.

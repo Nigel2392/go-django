@@ -27,6 +27,7 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
+	"golang.org/x/text/language"
 
 	// _ "github.com/Nigel2392/go-django/queries/src/migrator/pkg/javascript"
 	django "github.com/Nigel2392/go-django/src"
@@ -35,6 +36,7 @@ import (
 	mediafs "github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/fs"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/secrets"
+	"github.com/Nigel2392/go-django/src/core/trans"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -70,15 +72,21 @@ func main() {
 
 	var app = django.App(
 		django.Configure(map[string]interface{}{
-			django.APPVAR_ALLOWED_HOSTS:  []string{"*"},
-			django.APPVAR_DEBUG:          false,
-			django.APPVAR_HOST:           "127.0.0.1",
-			django.APPVAR_PORT:           "8080",
-			django.APPVAR_DATABASE:       db,
-			django.APPVAR_RECOVERER:      false,
-			django.APPVAR_DISABLE_NOSURF: true,
-			secrets.APPVAR_SECRET_KEY:    string(hash[:]),
-
+			django.APPVAR_ALLOWED_HOSTS:              []string{"*"},
+			django.APPVAR_DEBUG:                      false,
+			django.APPVAR_HOST:                       "127.0.0.1",
+			django.APPVAR_PORT:                       "8080",
+			django.APPVAR_DATABASE:                   db,
+			django.APPVAR_RECOVERER:                  false,
+			django.APPVAR_DISABLE_NOSURF:             true,
+			trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: language.Dutch.String(),
+			trans.APPVAR_TRANSLATIONS_LOCALES: []language.Tag{
+				language.English,
+				language.Dutch,
+				language.French,
+				language.German,
+			},
+			secrets.APPVAR_SECRET_KEY:     string(hash[:]),
 			auth.APPVAR_AUTH_EMAIL_LOGIN:  true,
 			migrator.APPVAR_MIGRATION_DIR: "./.private/commerce/migrations",
 			// migrator.APPVAR_MIGRATION_FORMAT: ".js",

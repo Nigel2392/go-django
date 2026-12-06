@@ -8,9 +8,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -39,95 +39,98 @@ import (
 	"github.com/a-h/templ"
 )
 
-var ViewProductList = generic.ListViewConfig[*products.Product]{
-	ListTitle: trans.S("Product List"),
-	Model:     &products.Product{},
-	Permissions: []string{
-		"products:list",
-	},
-	GetEditLink: func(r *http.Request, v *products.Product) string {
-		return admin.AdminSite.Reverse("shop:products:edit", v.ID)
-	},
-	GetQuerySet: func(r *http.Request) *queries.QuerySet[*products.Product] {
-		return queries.GetQuerySet(&products.Product{}).SelectRelated("Category")
-	},
-	Filters: []filters.FilterSpec[*products.Product]{
-		&filters.BaseFilterSpec[*queries.QuerySet[*products.Product]]{
-			SpecName: "search",
-			FormField: fields.CharField(
-				fields.Placeholder("Search..."),
-			),
-			Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*products.Product]) (*queries.QuerySet[*products.Product], error) {
-				if fields.IsZero(value) {
-					return object, nil
-				}
-
-				return object.Distinct().Filter(expr.Or(
-					expr.Q("Title__icontains", value),
-					expr.Q("Slug__icontains", value),
-					expr.Q("Supplier__icontains", value),
-					expr.Q("Category.Name__icontains", value),
-				)), nil
-			},
+func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListViewConfig[*products.Product] {
+	return generic.ListViewConfig[*products.Product]{
+		AdminView: v,
+		ListTitle: trans.S("Product List"),
+		Model:     &products.Product{},
+		Permissions: []string{
+			"products:list",
 		},
-		//	generic.FilterSpecAmount[*products.Product]("amount", AMOUNT_OPTIONS,
-		//		generic.OptFilterSpecApplyAmount(false),
-		//	),
-	},
-	GetHeaderActions: func(r *http.Request) []templ.Component {
+		GetEditLink: func(r *http.Request, v *products.Product) string {
+			return admin.AdminSite.Reverse("shop:products:edit", v.ID)
+		},
+		GetQuerySet: func(r *http.Request) *queries.QuerySet[*products.Product] {
+			return queries.GetQuerySet(&products.Product{}).SelectRelated("Category")
+		},
+		Filters: []filters.FilterSpec[*products.Product]{
+			&filters.BaseFilterSpec[*queries.QuerySet[*products.Product]]{
+				SpecName: "search",
+				FormField: fields.CharField(
+					fields.Placeholder("Search..."),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*products.Product]) (*queries.QuerySet[*products.Product], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
 
-		var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
-		if amount < 1 {
-			amount = 25
-		}
-
-		var actions = make([]templ.Component, 0)
-		actions = append(actions, generic.AmountHeaderAction(
-			r, amount, admin.AdminSite.Name()+":shop:products", nil,
-		))
-
-		actions = append(actions, components.LinkConfig{
-			Text: trans.S("Add"),
-			Icon: icons.Icon("icon-plus", map[string]string{}),
-			Type: components.ClassTypeSecondary,
-			URL: func(ctx context.Context) string {
-				u, _, _ := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
-				return u
+					return object.Distinct().Filter(expr.Or(
+						expr.Q("Title__icontains", value),
+						expr.Q("Slug__icontains", value),
+						expr.Q("Supplier__icontains", value),
+						expr.Q("Category.Name__icontains", value),
+					)), nil
+				},
 			},
-		})
+			//	generic.FilterSpecAmount[*products.Product]("amount", AMOUNT_OPTIONS,
+			//		generic.OptFilterSpecApplyAmount(false),
+			//	),
+		},
+		GetHeaderActions: func(r *http.Request) []templ.Component {
 
-		return actions
-	},
-	GetColumns: func(r *http.Request) ([]list.ListColumn[*products.Product], error) {
-		var cols = []list.ListColumn[*products.Product]{
-			list.FieldColumn[*products.Product](
-				trans.S("Title"),
-				"Title",
-			),
-			list.FieldColumn[*products.Product](
-				trans.S("Product ID"),
-				"ID",
-			),
-			list.FieldColumn[*products.Product](
-				trans.S("Price"),
-				"Price",
-			),
-			list.FieldColumn[*products.Product](
-				trans.S("Discount"),
-				"DiscountPrice",
-			),
-			list.FieldColumn[*products.Product](
-				trans.S("Category"),
-				"Category",
-			),
-			list.FieldColumn[*products.Product](
-				trans.S("Supplier"),
-				"Supplier",
-			),
-		}
+			var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
+			if amount < 1 {
+				amount = 25
+			}
 
-		return cols, nil
-	},
+			var actions = make([]templ.Component, 0)
+			actions = append(actions, generic.AmountHeaderAction(
+				r, amount, admin.AdminSite.Name()+":shop:products", nil,
+			))
+
+			actions = append(actions, components.LinkConfig{
+				Text: trans.S("Add"),
+				Icon: icons.Icon("icon-plus", map[string]string{}),
+				Type: components.ClassTypeSecondary,
+				URL: func(ctx context.Context) string {
+					u, _, _ := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
+					return u
+				},
+			})
+
+			return actions
+		},
+		GetColumns: func(r *http.Request) ([]list.ListColumn[*products.Product], error) {
+			var cols = []list.ListColumn[*products.Product]{
+				list.FieldColumn[*products.Product](
+					trans.S("Title"),
+					"Title",
+				),
+				list.FieldColumn[*products.Product](
+					trans.S("Product ID"),
+					"ID",
+				),
+				list.FieldColumn[*products.Product](
+					trans.S("Price"),
+					"Price",
+				),
+				list.FieldColumn[*products.Product](
+					trans.S("Discount"),
+					"DiscountPrice",
+				),
+				list.FieldColumn[*products.Product](
+					trans.S("Category"),
+					"Category",
+				),
+				list.FieldColumn[*products.Product](
+					trans.S("Supplier"),
+					"Supplier",
+				),
+			}
+
+			return cols, nil
+		},
+	}
 }
 
 func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
@@ -283,7 +286,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 			context.Set("supplier", supplierVal)
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", admin.AdminSite.Reverse("commerce:new_with_supplier", supplierVal.InternalName()))
+			context.Set("PostURL", admin.AdminSite.Reverse("shop:products:new_with_supplier", supplierVal.InternalName()))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Add new product"),
 			})

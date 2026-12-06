@@ -276,7 +276,7 @@ func TestV1Definitions_DisallowFlagsAndGetHandler(t *testing.T) {
 		DisallowEdit:   true,
 		DisallowDelete: true,
 		ListView: ListViewOptions[attrs.Definer]{
-			GetHandler: func(adminSite *Admin, appDef App, model *ModelDefinition[attrs.Definer]) views.View {
+			GetHandler: func(adminSite *Admin, appDef App, model *ModelDefinition[attrs.Definer], v *AdminListView[attrs.Definer]) views.View {
 				return v1StaticView{body: fmt.Sprintf("custom-list:%s:%s:%s", adminSite.Name(), appDef.GetName(), model.GetName())}
 			},
 		},

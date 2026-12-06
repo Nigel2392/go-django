@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -213,7 +213,7 @@ func AdminImageModelOptions(app *AppConfig) admin.LegacyModelOptions[*Image] {
 			//GetList: func(r *http.Request, adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Image], results []*Image) (list.StringRenderer, error) {
 			//	return &ImageListComponent{AdminSite: adminSite, App: app, Model: model, Results: results, R: r}, nil
 			//},
-			GetHandler: func(adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Image]) views.View {
+			GetHandler: func(adminSite *admin.Admin, app admin.App, model *admin.ModelDefinition[*Image], v *admin.AdminListView[*Image]) views.View {
 				const (
 					amountParam = "amount"
 					pageParam   = "page"

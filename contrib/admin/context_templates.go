@@ -107,8 +107,13 @@ func (p *PageOptions) GetHeaderComponents() []templ.Component {
 	var comps = make([]templ.Component, 0, len(p.HeaderActions))
 	for _, btn := range p.HeaderActions {
 		sh, ok := btn.(components.ShowableComponent)
-		if !ok || ok && sh.IsShown(p.Request) {
+		if !ok {
 			comps = append(comps, btn)
+			continue
+		}
+		if ok && sh.IsShown(p.Request) {
+			comps = append(comps, btn)
+			continue
 		}
 	}
 	return comps

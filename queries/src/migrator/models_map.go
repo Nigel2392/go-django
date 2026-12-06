@@ -58,6 +58,8 @@ var _, _ = core.OnModelsReady.Listen(context.Background(), func(ctx context.Cont
 			if _, ok := modelsByApp[appName][typ.Name()]; !ok {
 				modelsByApp[appName][typ.Name()] = model
 			}
+
+			MigratorIndexEmbedders.Register(model)
 		}
 	}
 	return nil

@@ -4,14 +4,16 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
@@ -33,6 +35,8 @@ type ListViewConfig[T attrs.Definer] struct {
 	GetPageActions     func(r *http.Request) []admin.Action
 	GetHeaderActions   func(r *http.Request) []templ.Component
 	GetPageSidePanels  func(r *http.Request) *menu.SidePanels
+
+	AdminView *admin.AdminListView[T]
 }
 
 func (l ListViewConfig[T]) getPageBreadCrumbs(r *http.Request) []admin.BreadCrumb {
@@ -151,6 +155,33 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
 		BaseTemplateKey: "shop",
 		TemplateName:    "shop/admin/models/list.tmpl",
+		Mixins: func(r *http.Request, v *list.View[T]) []views.View {
+
+			var mixins = []views.View{}
+
+			if l.AdminView.MixinEmbedders != nil {
+				err = l.AdminView.MixinEmbedders.Call(
+					l.AdminView.Model.GetObject(),
+					r,
+					l.AdminView.Admin,
+					l.AdminView.Model,
+					l.AdminView.Model.GetObject(),
+					&mixins,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call mixins embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(r.Context(), "Failed to call mixins embedders"),
+					)
+					return nil
+				}
+
+			}
+
+			return mixins
+		},
 		ChangeContextFn: func(req *http.Request, qs *queries.QuerySet[T], viewCtx ctx.Context) (ctx.Context, error) {
 			var context = admin.AdminSite.NewContext(req, viewCtx)
 
@@ -169,16 +200,42 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 				)
 			}
 
+			var (
+				pageBreadCrumbs   = l.getPageBreadCrumbs(r)
+				pageActions       = l.getPageActions(r)
+				pageHeaderActions = l.getHeaderActions(r)
+			)
+
 			if filterForm != nil {
 				context.Set("filter", filterForm)
+			}
+
+			if l.AdminView.HeaderActionsEmbedders != nil {
+				err = l.AdminView.HeaderActionsEmbedders.Call(
+					l.AdminView.Model.GetObject(),
+					req,
+					l.AdminView.Admin,
+					l.AdminView.Model,
+					l.AdminView.Model.GetObject(),
+					&pageHeaderActions,
+				)
+
+				if err != nil {
+					logger.Errorf("failed to call header actions embedders: %v", err)
+					except.Fail(
+						http.StatusInternalServerError,
+						trans.T(req.Context(), "Failed to call header actions embedders"),
+					)
+					return context, nil
+				}
 			}
 
 			context.SetPage(admin.PageOptions{
 				TitleFn:       l.ListTitle,
 				SubtitleFn:    l.ListSubtitle,
-				BreadCrumbs:   l.getPageBreadCrumbs(r),
-				Actions:       l.getPageActions(r),
-				HeaderActions: l.getHeaderActions(r),
+				BreadCrumbs:   pageBreadCrumbs,
+				Actions:       pageActions,
+				HeaderActions: pageHeaderActions,
 				SidePanels:    panel,
 			})
 

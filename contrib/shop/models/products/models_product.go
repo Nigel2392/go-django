@@ -4,13 +4,14 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/editor"
 	_ "github.com/Nigel2392/go-django/contrib/editor/features"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -83,6 +84,7 @@ type SupplierValue string
 
 type Product struct {
 	specific.Specific[*Product]
+	translations.TranslatableMixin[*Product]
 	Image         *mediafiles.SimpleStoredObject `json:"image,omitempty"`
 	ID            drivers.ULID                   `json:"id"`
 	Title         string                         `json:"title"`

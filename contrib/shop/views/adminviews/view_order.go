@@ -16,7 +16,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	"github.com/Nigel2392/go-django/contrib/shop/views/adminviews/generic"
 	queries "github.com/Nigel2392/go-django/queries/src"
-	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -29,76 +28,78 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
-	"github.com/Nigel2392/mux/v2"
 	"github.com/a-h/templ"
 )
 
-var ViewOrderList = generic.ListViewConfig[*orders.Order]{
-	ListTitle: trans.S("Order List"),
-	Model:     &orders.Order{},
-	Permissions: []string{
-		"orders:list",
-	},
-	GetEditLink: func(r *http.Request, v *orders.Order) string {
-		return admin.AdminSite.Reverse("shop:orders:edit", v.ID)
-	},
-	GetQuerySet: func(r *http.Request) *queries.QuerySet[*orders.Order] {
-		return queries.GetQuerySet(&orders.Order{}).Preload(queries.NoJoins("Payments"))
-	},
-	Filters: []filters.FilterSpec[*orders.Order]{
-		&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
-			SpecName: "search",
-			FormField: fields.CharField(
-				fields.Placeholder("Search..."),
-			),
-			Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
-				if fields.IsZero(value) {
-					return object, nil
-				}
+func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig[*orders.Order] {
+	return generic.ListViewConfig[*orders.Order]{
+		AdminView: v,
+		ListTitle: trans.S("Order List"),
+		Model:     &orders.Order{},
+		Permissions: []string{
+			"orders:list",
+		},
+		GetEditLink: func(r *http.Request, v *orders.Order) string {
+			return admin.AdminSite.Reverse("shop:orders:edit", v.ID)
+		},
+		GetQuerySet: func(r *http.Request) *queries.QuerySet[*orders.Order] {
+			return queries.GetQuerySet(&orders.Order{}).Preload(queries.NoJoins("Payments"))
+		},
+		Filters: []filters.FilterSpec[*orders.Order]{
+			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
+				SpecName: "search",
+				FormField: fields.CharField(
+					fields.Placeholder("Search..."),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
 
-				paymentOrders := queries.GetQuerySet(&payments.Payment{}).
-					WithContext(req.Context()).
-					Filter(expr.Or(expr.Q("ID__icontains", value), expr.Q("Provider__icontains", value))).
-					Select("Order")
-				return object.Filter(expr.Or(
-					expr.Q("ID__icontains", value),
-					expr.Q("ID__in", queries.Subquery(paymentOrders)),
-				)), nil
+					paymentOrders := queries.GetQuerySet(&payments.Payment{}).
+						WithContext(req.Context()).
+						Filter(expr.Or(expr.Q("ID__icontains", value), expr.Q("Provider__icontains", value))).
+						Select("Order")
+					return object.Filter(expr.Or(
+						expr.Q("ID__icontains", value),
+						expr.Q("ID__in", queries.Subquery(paymentOrders)),
+					)), nil
+				},
 			},
 		},
-	},
-	GetHeaderActions: func(r *http.Request) []templ.Component {
+		GetHeaderActions: func(r *http.Request) []templ.Component {
 
-		var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
-		if amount < 1 {
-			amount = 25
-		}
+			var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
+			if amount < 1 {
+				amount = 25
+			}
 
-		var actions = make([]templ.Component, 0)
-		actions = append(actions, generic.AmountHeaderAction(
-			r, amount, admin.AdminSite.Name()+":shop:orders", nil,
-		))
+			var actions = make([]templ.Component, 0)
+			actions = append(actions, generic.AmountHeaderAction(
+				r, amount, admin.AdminSite.Name()+":shop:orders", nil,
+			))
 
-		return actions
-	},
-	GetColumns: func(r *http.Request) ([]list.ListColumn[*orders.Order], error) {
-		var cols = []list.ListColumn[*orders.Order]{
-			list.FieldColumn[*orders.Order](
-				trans.S("Order ID"),
-				"ID",
-			),
-			list.FuncColumn(trans.S("Payment IDs"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
-				attempts := order.Payments.AsList()
-				ids := make([]string, 0, len(attempts))
-				for _, attempt := range attempts {
-					ids = append(ids, attempt.ID.String())
-				}
-				return strings.Join(ids, ", ")
-			}),
-		}
+			return actions
+		},
+		GetColumns: func(r *http.Request) ([]list.ListColumn[*orders.Order], error) {
+			var cols = []list.ListColumn[*orders.Order]{
+				list.FieldColumn[*orders.Order](
+					trans.S("Order ID"),
+					"ID",
+				),
+				list.FuncColumn(trans.S("Payment IDs"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					attempts := order.Payments.AsList()
+					ids := make([]string, 0, len(attempts))
+					for _, attempt := range attempts {
+						ids = append(ids, attempt.ID.String())
+					}
+					return strings.Join(ids, ", ")
+				}),
+			}
 
-		return cols, nil
-	},
+			return cols, nil
+		},
+	}
 }
 
 type orderItemFormset interface {
@@ -230,32 +231,13 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
+func ViewEditOrder(w http.ResponseWriter, r *http.Request, instance *orders.Order) {
 	if !permissions.HasObjectPermission(r, &orders.Order{}, "orders:edit") {
 		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
 
-	var vars = mux.Vars(r)
-	var orderRow, err = queries.GetQuerySet(&orders.Order{}).
-		WithContext(r.Context()).
-		Preload(queries.NoJoins("OrderItems")).
-		Filter("ID", vars.Get("model_id")).
-		Get()
-
-	if errors.Is(err, errors.NoRows) {
-		except.RaiseNotFound("No order found.")
-		return
-	}
-
-	if err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to retrieve order: %v", err,
-		)
-	}
-
-	editPanels, err := orderRow.Object.EditPanels(r.Context())
+	editPanels, err := instance.EditPanels(r.Context())
 	if err != nil {
 		except.Fail(
 			http.StatusInternalServerError,
@@ -263,7 +245,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
-	var form = forms.NewAdminForm(r, orderRow.Object, func(p *orders.Order) []panels.Panel {
+	var form = forms.NewAdminForm(r, instance, func(p *orders.Order) []panels.Panel {
 		return editPanels
 	})
 
@@ -349,7 +331,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 			}
 
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", admin.AdminSite.Reverse("shop:orders:edit", orderRow.Object.ID))
+			context.Set("PostURL", admin.AdminSite.Reverse("shop:orders:edit", instance.ID))
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Change order"),
 			})
@@ -361,7 +343,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request) {
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
 			var initial = make(map[string]interface{})
-			for _, field := range attrs.Define(r.Context(), orderRow.Object).Fields() {
+			for _, field := range attrs.Define(r.Context(), instance).Fields() {
 				initial[field.Name()] = field.GetValue()
 			}
 			return initial

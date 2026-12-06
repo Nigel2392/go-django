@@ -22,17 +22,9 @@ func Matcher() (language.Matcher, error) {
 		return nil, err
 	}
 
-	switch allowed := djangoapps.CONFIG.Get[any](APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE).(type) {
-	case nil:
-	case []language.Tag:
-		if len(allowed) > 0 {
-			configured = allowed
-		}
-	default:
-		return nil, fmt.Errorf("%s must be []language.Tag, got %T", APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE, allowed)
-	}
-	if len(configured) == 0 {
-		configured = []language.Tag{DefaultLocale()}
+	accept := AcceptLanguages()
+	if len(accept) > 0 {
+		configured = accept
 	}
 
 	matcherCache.Lock()
