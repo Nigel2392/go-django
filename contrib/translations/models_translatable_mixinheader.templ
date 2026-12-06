@@ -8,6 +8,7 @@ import (
 	"golang.org/x/text/language"
 	"io"
 	"context"
+	"maps"
 	"fmt"
 )
 
@@ -60,14 +61,20 @@ templ (t TranslatableAdminHeaderComponent) Component() {
 		{{ return err }}
 	}
 
+	{{ url := t.Request.URL.Clone() }}
 	{{ options := LanguageChoices(ctx, locales) }}
 	<div class="translatable-mixin--locale-selector" data-locale={ locale.String() }>
 		for _, option := range options {
-			<div class="translatable-mixin--locale-selector--locale">
+
+			{{ query := maps.Clone(url.Query()) }}
+			{{ query.Set(t.QueryParam, option.Locale.String()) }}
+
+			<a class="translatable-mixin--locale-selector--locale" href={ templ.SafeURL(fmt.Sprintf("?%s", query.Encode())) }>
 				{{ selected := option.Locale.String() == language.Tag(locale).String() }}
-				<input type="radio" name={ t.QueryParam } id={ fmt.Sprintf("locale__%s", option.Locale.String()) } value={ option.Locale.String() } checked?={ selected }>
-				<label class="translatable-mixin--locale-selector--icon" for={ fmt.Sprintf("locale__%s", option.Locale.String()) }>@templ.Raw(option.Icon.HTML()) { trans.T(ctx, option.Locale.String()) }</label>
-			</div>
+				<span class={ "translatable-mixin--locale-selector--icon", templ.KV("translatable-mixin--locale-selector--selected", selected) }>
+					@templ.Raw(option.Icon.HTML())
+				</span>
+			</a>
 		}
 	</div>
 }
