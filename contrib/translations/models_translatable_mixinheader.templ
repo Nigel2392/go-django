@@ -24,6 +24,10 @@ func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag,
 	}
 
 	if tag == language.Und {
+		tag = trans.LocaleFromContext(r.Context())
+	}
+
+	if tag == language.Und {
 		tag = trans.DefaultLocale()
 	}
 
@@ -57,11 +61,11 @@ templ (t TranslatableAdminHeaderComponent) Component() {
 	}
 
 	{{ options := LanguageChoices(ctx, locales) }}
-	<div class="translatable-mixin--locale-selector">
+	<div class="translatable-mixin--locale-selector" data-locale={ locale.String() }>
 		for _, option := range options {
 			<div class="translatable-mixin--locale-selector--locale">
-				{{ selected := option.Locale == language.Tag(locale) }}
-				<input type="radio" name={ t.QueryParam } id={ fmt.Sprintf("locale__%s", option.Locale.String()) } value={ option.Locale.String() } selected?={ selected }>
+				{{ selected := option.Locale.String() == language.Tag(locale).String() }}
+				<input type="radio" name={ t.QueryParam } id={ fmt.Sprintf("locale__%s", option.Locale.String()) } value={ option.Locale.String() } checked?={ selected }>
 				<label class="translatable-mixin--locale-selector--icon" for={ fmt.Sprintf("locale__%s", option.Locale.String()) }>@templ.Raw(option.Icon.HTML()) { trans.T(ctx, option.Locale.String()) }</label>
 			</div>
 		}

@@ -242,6 +242,13 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(transactionCtx)
 
 	var model = supplierVal.ProductType(r.Context())
+	if model == nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"Misconfigured, supplier product is nil",
+		)
+	}
+
 	var form = forms.NewAdminForm(r, model, func(p products.ProductModel) []panels.Panel {
 		return supplierVal.ProductAddPanel(r.Context())
 	})

@@ -94,6 +94,10 @@ func (w *BaseModelForm[T]) SetOnLoad(fn func(model T, initialData map[string]int
 
 func (f *BaseModelForm[T]) modelIsNil(model T) bool {
 	var rModel = reflect.ValueOf(model)
+	if !rModel.IsValid() {
+		return true
+	}
+
 	var forPtr = rModel.Kind() == reflect.Ptr && (!rModel.IsValid() || rModel.IsNil())
 	var forCpy = rModel.Kind() != reflect.Ptr && rModel.IsZero()
 	return forPtr || forCpy
