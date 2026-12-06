@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/Nigel2392/mux/v2 v2.0.4
-	github.com/Nigel2392/versatile v1.1.1
+	github.com/Nigel2392/versatile v1.1.3
 	github.com/PuerkitoBio/goquery v1.10.3
 	github.com/dolthub/go-mysql-server v0.20.0
 )

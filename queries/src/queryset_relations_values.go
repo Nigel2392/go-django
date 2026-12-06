@@ -51,6 +51,8 @@ type RelFK[ModelType attrs.Definer] struct {
 	Object ModelType
 }
 
+func (rl *RelFK[T]) EmbedderBoundary() {}
+
 func (rl *RelFK[T]) ParentInfo() *ParentInfo {
 	return rl.Parent
 }
@@ -84,9 +86,9 @@ func (rl *RelFK[T]) GetValue() attrs.Definer {
 }
 
 type RelRevFK[ModelType attrs.Definer] struct {
-	Parent          *ParentInfo                            `json:"-" embedder:"-"` // The parent model instance
-	relations       *orderedmap.OrderedMap[any, ModelType] `json:"-" embedder:"-"` // The related objects
-	relatedQuerySet *RelOneToManyQuerySet[ModelType]       `json:"-" embedder:"-"` // The query set for this relation
+	Parent          *ParentInfo                            `json:"-"` // The parent model instance
+	relations       *orderedmap.OrderedMap[any, ModelType] `json:"-"` // The related objects
+	relatedQuerySet *RelOneToManyQuerySet[ModelType]       `json:"-"` // The query set for this relation
 }
 
 func (rl *RelRevFK[T]) MarshalJSON() ([]byte, error) {
@@ -193,6 +195,8 @@ func (rl *RelRevFK[T]) GetValues() []attrs.Definer {
 	return relatedObjects
 }
 
+func (rl *RelRevFK[T]) EmbedderBoundary() {}
+
 // Objects returns the related objects as a slice of ModelType.
 func (rl *RelRevFK[T]) AsList() []T {
 	if rl == nil || rl.relations == nil {
@@ -211,11 +215,13 @@ func (rl *RelRevFK[T]) AsList() []T {
 // This implements the [SettableThroughRelation] interface, which allows setting
 // the related object and its through object.
 type RelO2O[ModelType, ThroughModelType attrs.Definer] struct {
-	Parent          *ParentInfo                     `embedder:"-"` // The parent model instance
-	Object          ModelType                       `embedder:"-"`
-	ThroughObject   ThroughModelType                `embedder:"-"`
-	relatedQuerySet *RelOneToOneQuerySet[ModelType] `embedder:"-"`
+	Parent          *ParentInfo // The parent model instance
+	Object          ModelType
+	ThroughObject   ThroughModelType
+	relatedQuerySet *RelOneToOneQuerySet[ModelType]
 }
+
+func (rl *RelO2O[T1, T2]) EmbedderBoundary() {}
 
 func (rl *RelO2O[T1, T2]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(rl.Object)
@@ -317,12 +323,14 @@ func (rl *RelO2O[T1, T2]) GetValue() (obj attrs.Definer, through attrs.Definer) 
 // This implements the [SettableMultiThroughRelation] interface, which allows setting
 // the related objects and their through objects.
 type RelM2M[ModelType, ThroughModelType attrs.Definer] struct {
-	Parent          *ParentInfo                                                      `embedder:"-"` // The parent model instance
-	relations       *orderedmap.OrderedMap[any, RelO2O[ModelType, ThroughModelType]] `embedder:"-"` // can be changed to slice if needed
-	relatedQuerySet *RelManyToManyQuerySet[ModelType]                                `embedder:"-"` // The query set for this relation
+	Parent          *ParentInfo                                                      // The parent model instance
+	relations       *orderedmap.OrderedMap[any, RelO2O[ModelType, ThroughModelType]] // can be changed to slice if needed
+	relatedQuerySet *RelManyToManyQuerySet[ModelType]                                // The query set for this relation
 
 	// relations []RelO2O[T1, T2] // can be changed to OrderedMap if needed
 }
+
+func (_ *RelM2M[T1, T2]) EmbedderBoundary() {}
 
 func (rl *RelM2M[T1, T2]) MarshalJSON() ([]byte, error) {
 	return json.Marshal(rl.AsList())

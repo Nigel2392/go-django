@@ -10,5 +10,3 @@ require (
 	github.com/shopspring/decimal v1.4.0
 	golang.org/x/text v0.44.0
 )
-
-require github.com/alexedwards/scs/v2 v2.9.0 // indirect

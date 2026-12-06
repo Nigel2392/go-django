@@ -48,6 +48,8 @@ func (l *BoundValue[T]) Block() Block {
 	return l.BlockObject
 }
 
+func (l *BoundValue[T]) EmbedderBoundary() {}
+
 func (l *BoundValue[T]) Data() interface{} {
 	return l.V
 }

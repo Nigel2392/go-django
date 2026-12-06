@@ -4,7 +4,7 @@ github.com/Nigel2392/errors v1.0.4 h1:t9JA1HJbmUKsOxba2e2c53zvFr3YwT1Ro08jkqhayy
 github.com/Nigel2392/errors v1.0.4/go.mod h1:k19uWtXixwPkXY+rIbWFI5uWjPDo7ZxdCJBdnEbmEUE=
 github.com/Nigel2392/goldcrest v1.0.8 h1:tzL7cf6UIhkuQmkkBYktvDzvZlh2oG6vJu+xgn6ZOEw=
 github.com/Nigel2392/mux/v2 v2.0.4 h1:maLcVNu6ZYA+oiCzd7rTwSKtOBOGbvGKA1P98g41mys=
-github.com/Nigel2392/versatile v1.1.1 h1:kJKojy/u9CZbUSjHXsEdNR/kcGpYk9AqJi3abxzLRJU=
+github.com/Nigel2392/versatile v1.1.3 h1:pt1R+AETqZ8VlZtWHnZriXIfsudnmEcLpGamyyEyQ8E=
 github.com/PuerkitoBio/goquery v1.10.3 h1:pFYcNSqHxBD06Fpj/KsbStFRsgRATgnf3LeXiUkhzPo=
 github.com/PuerkitoBio/goquery v1.10.3/go.mod h1:tMUX0zDMHXYlAQk6p35XxQMqMweEKB7iK7iLNd4RH4Y=
 github.com/VividCortex/gohistogram v1.0.0 h1:6+hBz+qvs0JOrrNhhmR7lFxo5sINxBCGXrdtl/UvroE=
