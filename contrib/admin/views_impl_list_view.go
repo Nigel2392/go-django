@@ -3,6 +3,7 @@ package admin
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
@@ -70,6 +71,7 @@ type AdminListView[T attrs.Definer] struct {
 	// GetTemplate returns the required templates to render the view.
 	GetTemplate func(r *http.Request, adminSite *Admin, model Model) []string
 
+	MutationURLEmbedders   *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]]
 	BulkActionsEmbedders   *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]]
 	MixinEmbedders         *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]]
 	HeaderActionsEmbedders *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]]
@@ -78,6 +80,7 @@ type AdminListView[T attrs.Definer] struct {
 func (v AdminListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
 
 func (v AdminListView[T]) ViewForServe() views.View {
+	v.MutationURLEmbedders = View_List_MutationURLEmbedders(v.Model.GetObject().(T))
 	v.BulkActionsEmbedders = View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
 	v.MixinEmbedders = View_List_MixinEmbedders(v.Model.GetObject().(T))
 	v.HeaderActionsEmbedders = View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
@@ -238,11 +241,32 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 			addUrl, impl, err := v.Admin.ModelURL(v.Model.GetObject(), URL_ADD)
 			if impl && err == nil && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.name)) {
+				newAddUrl := url.URL{Path: addUrl, RawPath: addUrl}
+
+				if v.MutationURLEmbedders != nil {
+					err = v.MutationURLEmbedders.Call(
+						v.Model.GetObject(),
+						req,
+						v.Admin,
+						v.Model,
+						v.Model.GetObject(),
+						&newAddUrl,
+					)
+
+					if err != nil {
+						logger.Errorf("failed to call mutation url embedders: %v", err)
+						return ctx, except.Fail(
+							http.StatusInternalServerError,
+							trans.T(req.Context(), "Failed to call mutation url embedders"),
+						)
+					}
+				}
+
 				buttons = append(buttons, components.Link(components.ButtonConfig{
 					Text: trans.S("Add"),
 					Type: components.ClassTypeSecondary,
 				}, func() string {
-					return addUrl
+					return newAddUrl.String()
 				}))
 			}
 

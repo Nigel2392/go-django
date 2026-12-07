@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -42,6 +43,14 @@ func (n *TranslatableMixin[E]) TranslatableModelObject() *TranslatableMixin[Mode
 //	func (t *TranslatableMixin[T]) AdminTranslatableMixinBulkActions(r *http.Request, model T, items *[]admin.BulkAction[T]) {
 //
 //	}
+
+// Admin%sMutationURL
+func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
+	locale := r.URL.Query().Get("translatable_mixin_locale")
+	query := url.Query()
+	query.Set("translatable_mixin_locale", locale)
+	url.RawQuery = query.Encode()
+}
 
 // Admin%sMixins
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, model T, items *[]views.View) {

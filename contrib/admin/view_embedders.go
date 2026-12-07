@@ -3,6 +3,7 @@ package admin
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"reflect"
 	"strings"
 
@@ -64,7 +65,26 @@ func View_List_BulkActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodReg
 	opts = baseEmbeddersOptions[T](opts...)
 	r := embedders.Registry[View_List_BulkActionsEmbeddersFunc[T]](opts...)
 	r.Register(obj)
-	fmt.Printf("View_List_BulkActionsEmbedders: %v %T\n", r.Count(obj), obj)
+	if r.Count(obj) == 0 {
+		return nil
+	}
+
+	return r
+}
+
+type View_List_MutationURLEmbeddersFunc[T attrs.Definer] = func(*http.Request, *Admin, Model, T, *url.URL)
+
+func View_List_MutationURLEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]] {
+	opts := []embedders.Option{
+		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
+			return []string{fmt.Sprintf("Admin%sMutationURL", typeName)}
+		})),
+		embedders.Arg(false, reflect.TypeFor[*url.URL]()),
+	}
+
+	opts = baseEmbeddersOptions[T](opts...)
+	r := embedders.Registry[View_List_MutationURLEmbeddersFunc[T]](opts...)
+	r.Register(obj)
 	if r.Count(obj) == 0 {
 		return nil
 	}
@@ -85,7 +105,6 @@ func View_List_MixinEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[
 	opts = baseEmbeddersOptions[T](opts...)
 	r := embedders.Registry[View_List_MixinEmbeddersFunc[T]](opts...)
 	r.Register(obj)
-	fmt.Printf("View_List_MixinEmbedders: %v %T\n", r.Count(obj), obj)
 	if r.Count(obj) == 0 {
 		return nil
 	}
@@ -106,7 +125,6 @@ func View_List_HeaderActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodR
 	opts = baseEmbeddersOptions[T](opts...)
 	r := embedders.Registry[View_List_HeaderActionsEmbeddersFunc[T]](opts...)
 	r.Register(obj)
-	fmt.Printf("View_List_HeaderActionsEmbedders: %v %T\n", r.Count(obj), obj)
 	if r.Count(obj) == 0 {
 		return nil
 	}

@@ -45,12 +45,14 @@ type TreeNodeListView[T Model] struct {
 	Model       *TreeNodeModel[T]
 	ForChildren bool
 
+	MutationURLEmbedders   *embedders.MethodRegistry[admin.View_List_MutationURLEmbeddersFunc[T]]
 	BulkActionsEmbedders   *embedders.MethodRegistry[admin.View_List_BulkActionsEmbeddersFunc[T]]
 	MixinEmbedders         *embedders.MethodRegistry[admin.View_List_MixinEmbeddersFunc[T]]
 	HeaderActionsEmbedders *embedders.MethodRegistry[admin.View_List_HeaderActionsEmbeddersFunc[T]]
 }
 
 func (v TreeNodeListView[T]) ViewForServe() views.View {
+	v.MutationURLEmbedders = admin.View_List_MutationURLEmbedders(v.Model.GetObject().(T))
 	v.BulkActionsEmbedders = admin.View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
 	v.MixinEmbedders = admin.View_List_MixinEmbedders(v.Model.GetObject().(T))
 	v.HeaderActionsEmbedders = admin.View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
@@ -524,17 +526,44 @@ func (v TreeNodeListView[T]) getQuerySet(r *http.Request, parent T) *queries.Que
 	return qs
 }
 
+func (v TreeNodeListView[T]) mutateURL(r *http.Request, urlVal string) string {
+	newURL := url.URL{Path: urlVal, RawPath: urlVal}
+
+	if v.MutationURLEmbedders != nil {
+		err := v.MutationURLEmbedders.Call(
+			v.Model.GetObject(),
+			r,
+			v.Admin,
+			v.Model,
+			v.Model.GetObject(),
+			&newURL,
+		)
+
+		if err != nil {
+			logger.Errorf("failed to call mutation url embedders: %v", err)
+			except.Fail(
+				http.StatusInternalServerError,
+				trans.T(r.Context(), "Failed to call mutation url embedders"),
+			)
+			return ""
+		}
+	}
+
+	return newURL.String()
+}
+
 func (v TreeNodeListView[T]) headerButtons(r *http.Request, parent T, count int, baseCtx ctx.Context) []templ.Component {
 	var buttons []templ.Component
 
 	if !v.ForChildren {
 		if addURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_ADD); impl && err == nil &&
 			permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.Name())) {
+			newAddUrl := v.mutateURL(r, addURL)
 			buttons = append(buttons, components.Link(components.ButtonConfig{
 				Text: trans.S("Add Root %s", v.Model.GetLabel(r.Context())),
 				Type: components.ClassTypeSecondary,
 			}, func() string {
-				return addURL
+				return newAddUrl
 			}))
 		}
 	} else {
@@ -616,6 +645,7 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if !impl || err != nil {
 					return ""
 				}
+				u = v.mutateURL(r, u)
 				return addNextURL(u, next)
 			},
 		})
@@ -693,6 +723,7 @@ func (v TreeNodeListView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 
 	if addChildURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_ADD_CHILD, pk); impl && err == nil {
 		addPerm := fmt.Sprintf("%s:add", v.Admin.Name())
+		addChildURL = v.mutateURL(r, addChildURL)
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Add Child"),
 			Show: func(r *http.Request) bool {

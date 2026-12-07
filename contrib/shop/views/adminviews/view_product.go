@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
@@ -94,7 +96,29 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 				Type: components.ClassTypeSecondary,
 				URL: func(ctx context.Context) string {
 					u, _, _ := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
-					return u
+					newURL := url.URL{Path: u, RawPath: u}
+
+					if v.MutationURLEmbedders != nil {
+						err := v.MutationURLEmbedders.Call(
+							v.Model.GetObject(),
+							r,
+							v.Admin,
+							v.Model,
+							v.Model.GetObject(),
+							&newURL,
+						)
+
+						if err != nil {
+							logger.Errorf("failed to call mutation url embedders: %v", err)
+							except.Fail(
+								http.StatusInternalServerError,
+								trans.T(r.Context(), "Failed to call mutation url embedders"),
+							)
+							return ""
+						}
+					}
+
+					return newURL.String()
 				},
 			})
 
