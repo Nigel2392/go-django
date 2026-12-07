@@ -563,7 +563,7 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, parent T, count int,
 				Text: trans.S("Add Root %s", v.Model.GetLabel(r.Context())),
 				Type: components.ClassTypeSecondary,
 			}, func() string {
-				return newAddUrl
+				return addNextURL(newAddUrl, r.URL.String())
 			}))
 		}
 	} else {
