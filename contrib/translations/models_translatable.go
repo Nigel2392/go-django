@@ -44,6 +44,19 @@ func (n *TranslatableMixin[E]) TranslatableModelObject() *TranslatableMixin[Mode
 //
 //	}
 
+// AdminAdd%sInitialData
+func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Request, model T, initial map[string]any) {
+	defs := attrs.Define(r.Context(), model)
+
+	translationKey := drivers.NewULID()
+	defs.Set("TranslationKey", translationKey)
+	initial["TranslationKey"] = translationKey
+
+	locale, _ := TagFromRequest("translatable_mixin_locale", r)
+	defs.Set("Locale", locale)
+	initial["Locale"] = locale
+}
+
 // Admin%sMutationURL
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
 	locale := r.URL.Query().Get("translatable_mixin_locale")

@@ -20,12 +20,8 @@ import (
 	"maps"
 )
 
-type EmbeddedTranslatableMixin struct {
-	QueryParam string
-}
-
-func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag, error) {
-	languageId := r.URL.Query().Get(e.QueryParam)
+func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
+	languageId := r.URL.Query().Get(param)
 	tag, err := language.Parse(languageId)
 	if err != nil {
 		logger.Warnf("error parsing languageId %q: %v", languageId, err)
@@ -54,8 +50,8 @@ func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag,
 }
 
 type TranslatableAdminHeaderComponent struct {
-	EmbeddedTranslatableMixin
-	Request *http.Request
+	QueryParam string
+	Request    *http.Request
 }
 
 func (t TranslatableAdminHeaderComponent) Component() templ.Component {
@@ -79,7 +75,7 @@ func (t TranslatableAdminHeaderComponent) Component() templ.Component {
 			templ_7745c5c3_Var1 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
-		locale, err := t.TagFromRequest(t.Request)
+		locale, err := TagFromRequest(t.QueryParam, t.Request)
 		if err != nil {
 			return err
 		}
@@ -96,7 +92,7 @@ func (t TranslatableAdminHeaderComponent) Component() templ.Component {
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.ResolveAttributeValue(locale.String())
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/translations/models_translatable_mixinheader.templ`, Line: 66, Col: 79}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/translations/models_translatable_mixinheader.templ`, Line: 62, Col: 79}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
 		if templ_7745c5c3_Err != nil {
@@ -116,7 +112,7 @@ func (t TranslatableAdminHeaderComponent) Component() templ.Component {
 			var templ_7745c5c3_Var3 templ.SafeURL
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinURLErrs(templ.SafeURL(fmt.Sprintf("?%s", query.Encode())))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/translations/models_translatable_mixinheader.templ`, Line: 72, Col: 114}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/translations/models_translatable_mixinheader.templ`, Line: 68, Col: 114}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {

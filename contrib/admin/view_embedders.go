@@ -52,18 +52,18 @@ func embedderNamesFunc(format func(typeName string) []string) func(reflect.Type)
 	}
 }
 
-type View_List_BulkActionsEmbeddersFunc[T attrs.Definer] = func(*http.Request, *Admin, Model, T, *[]BulkAction[T])
+type embeddersFuncType[M attrs.Definer, V any] = func(*http.Request, *Admin, Model, M, V)
 
-func View_List_BulkActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]] {
+func embeddersFunc[M attrs.Definer, V any, FN ~embeddersFuncType[M, V]](typenameFmt string, obj M) *embedders.MethodRegistry[FN] {
 	opts := []embedders.Option{
 		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
-			return []string{fmt.Sprintf("Admin%sBulkActions", typeName)}
+			return []string{fmt.Sprintf(typenameFmt, typeName)}
 		})),
-		embedders.Arg(false, reflect.TypeFor[*[]BulkAction[T]]()),
+		embedders.Arg(false, reflect.TypeFor[V]()),
 	}
 
-	opts = baseEmbeddersOptions[T](opts...)
-	r := embedders.Registry[View_List_BulkActionsEmbeddersFunc[T]](opts...)
+	opts = baseEmbeddersOptions[M](opts...)
+	r := embedders.Registry[FN](opts...)
 	r.Register(obj)
 	if r.Count(obj) == 0 {
 		return nil
@@ -72,62 +72,29 @@ func View_List_BulkActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodReg
 	return r
 }
 
-type View_List_MutationURLEmbeddersFunc[T attrs.Definer] = func(*http.Request, *Admin, Model, T, *url.URL)
-
-func View_List_MutationURLEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]] {
-	opts := []embedders.Option{
-		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
-			return []string{fmt.Sprintf("Admin%sMutationURL", typeName)}
-		})),
-		embedders.Arg(false, reflect.TypeFor[*url.URL]()),
-	}
-
-	opts = baseEmbeddersOptions[T](opts...)
-	r := embedders.Registry[View_List_MutationURLEmbeddersFunc[T]](opts...)
-	r.Register(obj)
-	if r.Count(obj) == 0 {
-		return nil
-	}
-
-	return r
-}
-
-type View_List_MixinEmbeddersFunc[T attrs.Definer] = func(*http.Request, *Admin, Model, T, *[]views.View)
+type (
+	View_List_MixinEmbeddersFunc[T attrs.Definer]         = embeddersFuncType[T, *[]views.View]
+	View_List_BulkActionsEmbeddersFunc[T attrs.Definer]   = embeddersFuncType[T, *[]BulkAction[T]]
+	View_List_MutationURLEmbeddersFunc[T attrs.Definer]   = embeddersFuncType[T, *url.URL]
+	View_List_HeaderActionsEmbeddersFunc[T attrs.Definer] = embeddersFuncType[T, *[]templ.Component]
+	View_Add_InitialDataEmbeddersFunc[T attrs.Definer]    = embeddersFuncType[T, map[string]any]
+)
 
 func View_List_MixinEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]] {
-	opts := []embedders.Option{
-		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
-			return []string{fmt.Sprintf("Admin%sMixins", typeName)}
-		})),
-		embedders.Arg(false, reflect.TypeFor[*[]views.View]()),
-	}
-
-	opts = baseEmbeddersOptions[T](opts...)
-	r := embedders.Registry[View_List_MixinEmbeddersFunc[T]](opts...)
-	r.Register(obj)
-	if r.Count(obj) == 0 {
-		return nil
-	}
-
-	return r
+	return embeddersFunc[T, *[]views.View, View_List_MixinEmbeddersFunc[T]]("Admin%sMixins", obj)
+}
+func View_List_BulkActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]] {
+	return embeddersFunc[T, *[]BulkAction[T], View_List_BulkActionsEmbeddersFunc[T]]("Admin%sBulkActions", obj)
 }
 
-type View_List_HeaderActionsEmbeddersFunc[T attrs.Definer] = func(*http.Request, *Admin, Model, T, *[]templ.Component)
+func View_List_MutationURLEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]] {
+	return embeddersFunc[T, *url.URL, View_List_MutationURLEmbeddersFunc[T]]("Admin%sMutationURL", obj)
+}
 
 func View_List_HeaderActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]] {
-	opts := []embedders.Option{
-		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
-			return []string{fmt.Sprintf("Admin%sHeaderActions", typeName)}
-		})),
-		embedders.Arg(false, reflect.TypeFor[*[]templ.Component]()),
-	}
+	return embeddersFunc[T, *[]templ.Component, View_List_HeaderActionsEmbeddersFunc[T]]("Admin%sHeaderActions", obj)
+}
 
-	opts = baseEmbeddersOptions[T](opts...)
-	r := embedders.Registry[View_List_HeaderActionsEmbeddersFunc[T]](opts...)
-	r.Register(obj)
-	if r.Count(obj) == 0 {
-		return nil
-	}
-
-	return r
+func View_Add_InitialDataEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_Add_InitialDataEmbeddersFunc[T]] {
+	return embeddersFunc[T, map[string]any, View_Add_InitialDataEmbeddersFunc[T]]("AdminAdd%sInitialData", obj)
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
@@ -447,6 +448,8 @@ func (v TreeNodeListView[T]) childrenColumn() list.ListColumn[T] {
 				return template.HTML("")
 			}
 
+			childrenURL = v.mutateURL(r, childrenURL)
+
 			return template.HTML(fmt.Sprintf(
 				`<a href="%s" class="button secondary hollow">%s</a>`,
 				template.HTMLEscapeString(childrenURL),
@@ -618,10 +621,12 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
+
 				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
+
 				return addNextURL(u, next)
 			},
 		})
@@ -641,10 +646,12 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
+
 				u, impl, err := v.Admin.ModelURL(v.Model.self(), URL_ADD_CHILD, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
+
 				u = v.mutateURL(r, u)
 				return addNextURL(u, next)
 			},
@@ -665,10 +672,12 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
+
 				u, impl, err := v.Admin.ModelURL(v.Model.self(), URL_MOVE, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
+
 				return addNextURL(u, next)
 			},
 		})
@@ -688,10 +697,12 @@ func (v TreeNodeListView[T]) rowActions(r *http.Request, next string) []*columns
 				if primaryField == nil {
 					return ""
 				}
+
 				u, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_DELETE, primaryField.GetValue())
 				if !impl || err != nil {
 					return ""
 				}
+
 				return addNextURL(u, next)
 			},
 		})
@@ -778,8 +789,10 @@ func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast
 		Title: trans.T(r.Context(), "Root %s", v.Model.GetPluralLabel(r.Context())),
 	}
 	if rootURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_INDEX); err == nil && impl {
+		rootURL = v.mutateURL(r, rootURL)
 		rootCrumb.URL = rootURL
 	}
+
 	breadcrumbs = append(breadcrumbs, rootCrumb)
 
 	if tn.Depth > 0 {
@@ -807,6 +820,11 @@ func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast
 			if err != nil || !impl {
 				ancURL = ""
 			}
+
+			if ancURL != "" {
+				ancURL = v.mutateURL(r, ancURL)
+			}
+
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: attrs.ToString(anc),
 				URL:   ancURL,
@@ -817,11 +835,14 @@ func (v TreeNodeListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast
 	last := admin.BreadCrumb{
 		Title: attrs.ToString(node),
 	}
+
 	if urlForLast && !attrs.IsZero(tn.ID()) {
 		if nodeURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_CHILDREN, tn.ID()); err == nil && impl {
+			nodeURL = v.mutateURL(r, nodeURL)
 			last.URL = nodeURL
 		}
 	}
+
 	breadcrumbs = append(breadcrumbs, last)
 
 	return breadcrumbs, nil
@@ -831,10 +852,13 @@ func addNextURL(current, next string) string {
 	if next == "" || current == "" {
 		return current
 	}
-	u, err := url.Parse(current)
-	if err != nil {
-		return current
+	var rawQuery string
+	var parts = strings.SplitN(current, "?", 2)
+	if len(parts) > 1 {
+		rawQuery = parts[1]
 	}
+
+	u := url.URL{RawPath: parts[0], Path: parts[0], RawQuery: rawQuery}
 	q := u.Query()
 	q.Set("next", next)
 	u.RawQuery = q.Encode()

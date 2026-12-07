@@ -8,14 +8,14 @@ import (
 )
 
 type TranslatableAdminMixin[T attrs.Definer] struct {
-	EmbeddedTranslatableMixin
+	QueryParam      string
 	LocaleFieldName string
 }
 
 func (t TranslatableAdminMixin[T]) ServeXXX(http.ResponseWriter, *http.Request) {}
 
 func (t TranslatableAdminMixin[T]) FilterQuerySet(r *http.Request, qs *queries.QuerySet[T]) (*queries.QuerySet[T], error) {
-	tag, err := t.EmbeddedTranslatableMixin.TagFromRequest(r)
+	tag, err := TagFromRequest(t.QueryParam, r)
 	if err != nil {
 		return qs, err
 	}

@@ -12,12 +12,8 @@ import (
 	"fmt"
 )
 
-type EmbeddedTranslatableMixin struct {
-	QueryParam string
-}
-
-func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag, error) {
-	languageId := r.URL.Query().Get(e.QueryParam)
+func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
+	languageId := r.URL.Query().Get(param)
 	tag, err := language.Parse(languageId)
 	if err != nil {
 		logger.Warnf("error parsing languageId %q: %v", languageId, err)
@@ -46,12 +42,12 @@ func (e EmbeddedTranslatableMixin) TagFromRequest(r *http.Request) (LanguageTag,
 }
 
 type TranslatableAdminHeaderComponent struct {
-	EmbeddedTranslatableMixin
+	QueryParam string
 	Request *http.Request
 }
 
 templ (t TranslatableAdminHeaderComponent) Component() {
-	{{ locale, err := t.TagFromRequest(t.Request) }}
+	{{ locale, err := TagFromRequest(t.QueryParam, t.Request) }}
 	if err != nil {
 		{{ return err }}
 	}

@@ -421,6 +421,10 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 			}
 		}
 
+		if serveView, ok := view.(ServedView); ok {
+			view = serveView.ViewForServe()
+		}
+
 		for mixin := range mixins.Mixins[View, View](view, false) {
 			if checker, ok := mixin.(Checker); ok {
 				if err = checker.Check(w, req); err != nil {
