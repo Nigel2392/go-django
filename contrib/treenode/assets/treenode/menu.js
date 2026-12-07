@@ -12,7 +12,7 @@
     }
 
     class TreeMenuController extends window.StimulusController {
-        static targets = ["submenu", "template"];
+        static targets = ["submenu", "template", "filters", "rootLink"];
         static values = { url: String, urlquery: String };
 
         connect() {
@@ -49,6 +49,57 @@
             this.fetchItems(event.currentTarget.dataset.treenodeId);
         }
 
+        filterChange() {
+            this.syncRootLink();
+            if (this.element.classList.contains("open")) {
+                this.fetchItems();
+            }
+        }
+
+        filterSubmit(event) {
+            event.preventDefault();
+            this.filterChange();
+        }
+
+        filterParams() {
+            if (!this.hasFiltersTarget) {
+                return null;
+            }
+            if (this.filtersTarget.menuFiltersController) {
+                return this.filtersTarget.menuFiltersController.getParams();
+            }
+            if (this.filtersTarget instanceof HTMLFormElement) {
+                const params = new URLSearchParams();
+                for (const [k, v] of new FormData(this.filtersTarget).entries()) {
+                    if (typeof v === "string" && v !== "") {
+                        params.append(k, v);
+                    }
+                }
+                return params;
+            }
+            return null;
+        }
+
+        syncRootLink() {
+            if (!this.hasRootLinkTarget) {
+                return;
+            }
+            if (!this.baseRootURL) {
+                this.baseRootURL = this.rootLinkTarget.getAttribute("href") || "";
+            }
+            const params = this.filterParams();
+            if (!params || Array.from(params.keys()).length === 0) {
+                this.rootLinkTarget.setAttribute("href", this.baseRootURL);
+                return;
+            }
+            const [basePath, existingQuery] = this.baseRootURL.split("?", 2);
+            const merged = new URLSearchParams(existingQuery || "");
+            for (const [k, v] of params.entries()) {
+                merged.set(k, v);
+            }
+            this.rootLinkTarget.setAttribute("href", basePath + "?" + merged.toString());
+        }
+
         open() {
             this.element.classList.add("open");
             this.element.setAttribute("aria-expanded", "true");
@@ -70,6 +121,15 @@
             const request = new AbortController();
             this.request = request;
             const query = new URLSearchParams(params);
+            const filterParams = this.filterParams();
+            if (filterParams) {
+                for (const [k, v] of filterParams.entries()) {
+                    if (!query.has(k)) {
+                        query.append(k, v);
+                    }
+                }
+            }
+            this.syncRootLink();
             query.set(this.urlqueryValue, nodeId);
             this.submenuTarget.textContent = "Loading...";
 

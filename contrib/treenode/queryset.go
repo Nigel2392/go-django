@@ -1,6 +1,7 @@
 package treenode
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -10,6 +11,38 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/embedder"
+	"github.com/Nigel2392/versatile/embedders"
+)
+
+func treeHookNameFunc(suffix string) func(reflect.Type) []string {
+	return func(t reflect.Type) []string {
+		var name = t.Name()
+		if name == "" || strings.ToUpper(string(name[0])) != string(name[0]) {
+			return nil
+		}
+		if parts := strings.SplitN(name, "[", 2); len(parts) > 1 {
+			name = parts[0]
+		}
+		return []string{fmt.Sprintf("%s%s", name, suffix)}
+	}
+}
+
+var (
+	BeforeAddChildEmbedders = embedders.Registry[func(context.Context, attrs.Definer, attrs.Definer) error](
+		embedders.NamesFunc(treeHookNameFunc("BeforeAddChild")),
+		embedders.OnlyDirectEmbedders(true),
+		embedders.ContextArg(true),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+	)
+
+	BeforeMoveNodeEmbedders = embedders.Registry[func(context.Context, attrs.Definer, attrs.Definer) error](
+		embedders.NamesFunc(treeHookNameFunc("BeforeMoveNode")),
+		embedders.OnlyDirectEmbedders(true),
+		embedders.ContextArg(true),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+	)
 )
 
 var _ queries.QuerySetCanClone[Model, *TreeQuerySet[Model], *queries.QuerySet[Model]] = (*TreeQuerySet[Model])(nil)
@@ -202,9 +235,10 @@ func (qs *TreeQuerySet[E]) addNodes(parent E, nodes []E) (err error) {
 		childCount int64
 		siblings   = qs.RootNodes()
 		hasParent  = !attrs.IsZero(parent)
+		parentRow  E
 	)
 	if hasParent {
-		var parentRow, err = qs.getCurrentNode(parent)
+		parentRow, err = qs.getCurrentNode(parent)
 		if err != nil {
 			return errors.Wrap(err, "failed to get parent node")
 		}
@@ -238,6 +272,12 @@ func (qs *TreeQuerySet[E]) addNodes(parent E, nodes []E) (err error) {
 			return fmt.Errorf("node was provided more than once")
 		}
 		seen[n] = struct{}{}
+		if hasParent {
+			BeforeAddChildEmbedders.Register(node)
+			if err = BeforeAddChildEmbedders.Call(node, qs.Context(), parentRow, node); err != nil {
+				return err
+			}
+		}
 	}
 
 	var depths = make([]int64, len(nodes))
@@ -499,6 +539,10 @@ func (qs *TreeQuerySet[E]) MoveNode(node E, newParent E) error {
 	parentRow, err := qs.getCurrentNode(newParent)
 	if err != nil {
 		return errors.Wrap(err, "failed to get new parent node")
+	}
+	BeforeMoveNodeEmbedders.Register(current)
+	if err = BeforeMoveNodeEmbedders.Call(current, qs.Context(), current, parentRow); err != nil {
+		return err
 	}
 	next, err := qs.ChildrenOf(parentRow).nextPathNumber()
 	if err != nil {

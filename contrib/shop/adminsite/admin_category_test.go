@@ -23,6 +23,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/session"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
@@ -37,6 +38,7 @@ import (
 	"github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/PuerkitoBio/goquery"
+	"golang.org/x/text/language"
 )
 
 type testCategoryUser struct {
@@ -1011,5 +1013,154 @@ func TestCategoryTreeAdminPermissionsAndNoAdminLeaks(t *testing.T) {
 	}
 	if mustReloadCategory(t, root.ID).Numchild != 1 {
 		t.Fatal("expected root Numchild unchanged after per-object denied AddChildView")
+	}
+}
+
+func TestCategoryTreeLocaleInvariants(t *testing.T) {
+	env := newCategoryTestEnv(t, &testCategoryUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true}, newTestPermTester(true))
+	qs := categoryQS(t)
+
+	nlRoot := &categories.Category{
+		Name: "Elektronica",
+		Slug: "elektronica",
+		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.Dutch)},
+		},
+	}
+	deRoot := &categories.Category{
+		Name: "Elektronik",
+		Slug: "elektronik",
+		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.German)},
+		},
+	}
+	if err := qs.AddRoots(nlRoot, deRoot); err != nil {
+		t.Fatalf("AddRoots failed: %v", err)
+	}
+
+	// 1. Adding child without explicit Locale inherits parent's locale (nl)
+	nlChild := &categories.Category{Name: "Telefoons", Slug: "telefoons"}
+	if err := nlRoot.AddChild(t.Context(), nlChild); err != nil {
+		t.Fatalf("AddChild under nlRoot failed: %v", err)
+	}
+	reloadedChild := mustReloadCategory(t, nlChild.ID)
+	if reloadedChild.Locale == nil || reloadedChild.Locale.LanguageTag.String() != "nl" {
+		t.Fatalf("inherited child locale = %v, want nl", reloadedChild.Locale)
+	}
+
+	// 2. Adding child with mismatched locale (de) under nlRoot is rejected
+	deChildUnderNL := &categories.Category{
+		Name: "Handys",
+		Slug: "handys",
+		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.German)},
+		},
+	}
+	if err := nlRoot.AddChild(t.Context(), deChildUnderNL); err == nil {
+		t.Fatal("expected error adding German child under Dutch parent")
+	}
+
+	// 3. Moving a German child under a Dutch parent is rejected
+	deChild := &categories.Category{Name: "Telefone", Slug: "telefone"}
+	if err := deRoot.AddChild(t.Context(), deChild); err != nil {
+		t.Fatalf("AddChild under deRoot failed: %v", err)
+	}
+	if err := qs.MoveNode(deChild, nlRoot); err == nil {
+		t.Fatal("expected error moving German node under Dutch parent")
+	}
+
+	// 4. Children list view ignores ?translatable_mixin_locale=de and does not render locale switcher
+	recChildren := env.get(fmt.Sprintf("/staff/apps/shop/category/%d/?translatable_mixin_locale=de", nlRoot.ID))
+	if recChildren.Code != http.StatusOK {
+		t.Fatalf("GET nlRoot children -> %d: %s", recChildren.Code, recChildren.Body.String())
+	}
+	body := recChildren.Body.String()
+	if !strings.Contains(body, "Telefoons") {
+		t.Fatal("expected Dutch child 'Telefoons' to remain visible even with ?translatable_mixin_locale=de")
+	}
+	if strings.Contains(body, "translatable-mixin--locale-selector") {
+		t.Fatal("did not expect locale selector header component on children list view")
+	}
+
+	// 5. Admin POST AddChild without query param inherits Dutch parent locale
+	recAdd := env.postForm(fmt.Sprintf("/staff/apps/shop/category/add/%d/", nlRoot.ID), url.Values{
+		"Name": {"LaptopsNL"},
+		"Slug": {"laptops-nl"},
+	})
+	if recAdd.Code != http.StatusSeeOther {
+		t.Fatalf("POST AddChild under nlRoot -> %d: %s", recAdd.Code, recAdd.Body.String())
+	}
+	nlLaptops, err := qs.Filter("Slug", "laptops-nl").Get()
+	if err != nil {
+		t.Fatalf("failed to fetch laptops-nl: %v", err)
+	}
+	if nlLaptops.Object.Locale == nil || nlLaptops.Object.Locale.LanguageTag.String() != "nl" {
+		t.Fatalf("admin AddChild locale = %v, want nl", nlLaptops.Object.Locale)
+	}
+
+	// 6. Menu JSON filters roots by ?translatable_mixin_locale= while children stay scoped to parent
+	type menuResp struct {
+		ParentItem *struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"parent_item"`
+		Items []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"items"`
+	}
+
+	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []language.Tag{language.Dutch, language.German})
+
+	recNLMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=nl")
+	if recNLMenu.Code != http.StatusOK {
+		t.Fatalf("GET nl menu -> %d: %s", recNLMenu.Code, recNLMenu.Body.String())
+	}
+	var nlMenu menuResp
+	if err := json.Unmarshal(recNLMenu.Body.Bytes(), &nlMenu); err != nil {
+		t.Fatalf("unmarshal nl menu: %v", err)
+	}
+	if len(nlMenu.Items) != 1 || nlMenu.Items[0].Title != "Elektronica" {
+		t.Fatalf("nl root menu items = %+v, want [Elektronica]", nlMenu.Items)
+	}
+
+	recDEMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=de")
+	if recDEMenu.Code != http.StatusOK {
+		t.Fatalf("GET de menu -> %d: %s", recDEMenu.Code, recDEMenu.Body.String())
+	}
+	var deMenu menuResp
+	if err := json.Unmarshal(recDEMenu.Body.Bytes(), &deMenu); err != nil {
+		t.Fatalf("unmarshal de menu: %v", err)
+	}
+	if len(deMenu.Items) != 1 || deMenu.Items[0].Title != "Elektronik" {
+		t.Fatalf("de root menu items = %+v, want [Elektronik]", deMenu.Items)
+	}
+
+	// Drilling into nlRoot ignores ?translatable_mixin_locale=de and returns nlRoot's children
+	recNLChildrenMenu := env.get(fmt.Sprintf("/staff/apps/shop/category/menu/?treenode_id=%d&translatable_mixin_locale=de", nlRoot.ID))
+	if recNLChildrenMenu.Code != http.StatusOK {
+		t.Fatalf("GET nlRoot children menu -> %d: %s", recNLChildrenMenu.Code, recNLChildrenMenu.Body.String())
+	}
+	var nlChildrenMenu menuResp
+	if err := json.Unmarshal(recNLChildrenMenu.Body.Bytes(), &nlChildrenMenu); err != nil {
+		t.Fatalf("unmarshal nlRoot children menu: %v", err)
+	}
+	if len(nlChildrenMenu.Items) != 2 {
+		t.Fatalf("nlRoot children menu items = %+v, want 2 Dutch children", nlChildrenMenu.Items)
+	}
+
+	// 7. Sidebar menu renders telepath-packed treemenu-filters with MenuLocaleFilter when multiple locales are configured
+	recHome := env.get("/staff/")
+	if recHome.Code != http.StatusOK {
+		t.Fatalf("GET /staff/ -> %d", recHome.Code)
+	}
+	docHome := env.parseHTML(recHome)
+	filterForm := docHome.Find(`form[data-controller="treemenu-filters"]`)
+	if filterForm.Length() != 1 {
+		t.Fatalf("expected 1 treemenu-filters form, got %d", filterForm.Length())
+	}
+	packed, _ := filterForm.Attr("data-treemenu-filters-filters-value")
+	if !strings.Contains(packed, "django.translations.MenuLocaleFilter") || !strings.Contains(packed, "translatable_mixin_locale") {
+		t.Fatalf("unexpected telepath packed menu filters: %s", packed)
 	}
 }

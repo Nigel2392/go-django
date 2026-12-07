@@ -189,11 +189,11 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 
 			if v.HeaderActionsEmbedders != nil {
 				err = v.HeaderActionsEmbedders.Call(
-					v.Model.GetObject(),
+					parent,
 					req,
 					v.Admin,
 					v.Model,
-					v.Model.GetObject(),
+					parent,
 					&buttons,
 				)
 

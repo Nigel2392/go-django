@@ -99,6 +99,9 @@ func NewAppConfig() django.AppConfig {
 			m.AddJS(media.JS(
 				django.Reverse("translations.js"),
 			))
+			m.AddJS(media.JS(
+				django.Static("translations/js/menu_locale_filter.js"),
+			))
 			m.AddCSS(media.CSS(
 				django.Static("translations/css/translations.css"),
 			))

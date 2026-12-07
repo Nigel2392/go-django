@@ -64,6 +64,7 @@ func registerTreeAssets(adminSite *admin.Admin) {
 			}
 			assets := media.NewMedia()
 			assets.AddJS(media.JS(django.Static("treenode/menu.js")))
+			assets.AddJS(media.JS(django.Static("treenode/menu_filters.js")))
 			assets.AddCSS(media.CSS(django.Static("treenode/menu.css")))
 			return assets
 		})
@@ -223,9 +224,10 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 	}
 
 	return &TreeNodeMenuItem{
-		MenuURL: menuURL,
-		RootURL: rootURL,
-		ItemURL: itemURL,
+		MenuURL:     menuURL,
+		RootURL:     rootURL,
+		ItemURL:     itemURL,
+		FiltersJSON: packMenuFilters(r, m.admin, m),
 		BaseItem: menu.BaseItem{
 			ItemName: fmt.Sprintf("%s_treenode", m.GetName()),
 			Ordering: m.Options.Menu.Order,

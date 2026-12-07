@@ -4,8 +4,20 @@
 .treenodes-menu-wrapper .treenodes-root-menu-item {
     font-size: 1.4em;
 }
-.treenodes-menu-wrapper:has(.level-up) .treenodes-root-menu-item {
+.treenodes-menu-wrapper:has(.level-up) .treenodes-root-menu-item,
+.treenodes-menu-wrapper:has(.level-up) .treenodes-menu-filters {
     display: none !important;
+}
+.treenodes-menu-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px dotted rgba(255, 255, 255, 0.2);
+}
+.treenodes-menu-filters select {
+    width: 100%;
+    padding: 0.35rem 0.5rem;
 }
 .treenodes-menu-item .treenodes-submenu-wrapper .menu-item-content {
     cursor: pointer;

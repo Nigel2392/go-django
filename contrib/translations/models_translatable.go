@@ -57,6 +57,47 @@ func (n *TranslatableMixin[E]) BeforeCreate(ctx context.Context) error {
 	return nil
 }
 
+func isPersistedModel(ctx context.Context, model attrs.Definer) bool {
+	if attrs.IsZero(model) {
+		return false
+	}
+	return !attrs.IsZero(attrs.PrimaryKey(ctx, model))
+}
+
+func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Context, parent attrs.Definer, child attrs.Definer) error {
+	p, ok := parent.(Model)
+	if !ok {
+		return nil
+	}
+	pMixin := p.TranslatableModelObject()
+	if pMixin.Locale == nil {
+		return nil
+	}
+	if n.Locale != nil && n.Locale.LanguageTag != pMixin.Locale.LanguageTag {
+		return fmt.Errorf(
+			"cannot add child with locale %q under parent with locale %q",
+			n.Locale.LanguageTag, pMixin.Locale.LanguageTag,
+		)
+	}
+	n.Locale = &Locale{LanguageTag: pMixin.Locale.LanguageTag}
+	return nil
+}
+
+func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Context, node attrs.Definer, newParent attrs.Definer) error {
+	p, ok := newParent.(Model)
+	if !ok {
+		return nil
+	}
+	pMixin := p.TranslatableModelObject()
+	if n.Locale != nil && pMixin.Locale != nil && n.Locale.LanguageTag != pMixin.Locale.LanguageTag {
+		return fmt.Errorf(
+			"cannot move node with locale %q under parent with locale %q",
+			n.Locale.LanguageTag, pMixin.Locale.LanguageTag,
+		)
+	}
+	return nil
+}
+
 //	// Admin%sBulkActions
 //	func (t *TranslatableMixin[T]) AdminTranslatableMixinBulkActions(r *http.Request, model T, items *[]admin.BulkAction[T]) {
 //
@@ -70,13 +111,18 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 	defs.Set("TranslationKey", translationKey)
 	initial["TranslationKey"] = translationKey
 
-	locale, _ := TagFromRequest("translatable_mixin_locale", r)
-	defs.Set("Locale", locale)
-	initial["Locale"] = locale
+	if r.URL.Query().Get("translatable_mixin_locale") != "" {
+		locale, _ := TagFromRequest("translatable_mixin_locale", r)
+		defs.Set("Locale", locale)
+		initial["Locale"] = locale
+	}
 }
 
 // Admin%sMutationURL
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
+	if isPersistedModel(r.Context(), model) {
+		return
+	}
 	locale := r.URL.Query().Get("translatable_mixin_locale")
 	if locale == "" {
 		return
@@ -88,11 +134,17 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request
 
 // Admin%sMixins
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, model T, items *[]views.View) {
+	if isPersistedModel(r.Context(), model) {
+		return
+	}
 	*items = append(*items, TranslatableAdminMixin[T]{LocaleFieldName: "Locale", QueryParam: "translatable_mixin_locale"})
 }
 
 // Admin%sHeaderActions
 func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Request, model T, items *[]templ.Component) {
+	if isPersistedModel(r.Context(), model) {
+		return
+	}
 	*items = append(*items, TranslatableAdminHeaderComponent{Request: r, QueryParam: "translatable_mixin_locale"})
 }
 

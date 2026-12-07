@@ -58,7 +58,7 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mainItemID == "" {
-		items, err = qs.GetNodesByDepth(0, 0, 1000)
+		items, err = getMenuRootNodes(r, m.admin, m, qs)
 		if err != nil {
 			except.Fail(http.StatusInternalServerError, err)
 			return
@@ -99,7 +99,7 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 	} else if prntBool && treeNode.IsRoot() {
 		// Main item is a root node; we can't fetch the parent node.
 		// Instead, override items and render the menu JSON.
-		items, err = qs.GetNodesByDepth(0, 0, 1000)
+		items, err = getMenuRootNodes(r, m.admin, m, qs)
 		if err != nil {
 			except.Fail(http.StatusInternalServerError, err)
 			return

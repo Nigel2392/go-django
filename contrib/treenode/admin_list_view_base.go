@@ -55,15 +55,23 @@ func (v BaseTreeNodeView[T]) currentURL(req *http.Request) string {
 	return req.URL.Path
 }
 
+func (v BaseTreeNodeView[T]) embedderTarget(r *http.Request) T {
+	if parent, ok := treeParentFromContext[T](r.Context()); ok {
+		return parent
+	}
+	return v.Model.GetObject().(T)
+}
+
 func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], currentURL string) []views.View {
+	var target = v.embedderTarget(r)
 	var modelBulkActions = v.Model.Options.List.BulkActions
 	if v.BulkActionsEmbedders != nil {
 		err := v.BulkActionsEmbedders.Call(
-			v.Model.GetObject(),
+			target,
 			r,
 			v.Admin,
 			v.Model,
-			v.Model.GetObject(),
+			target,
 			&modelBulkActions,
 		)
 
@@ -89,11 +97,11 @@ func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], cu
 
 	if v.MixinEmbedders != nil {
 		err := v.MixinEmbedders.Call(
-			v.Model.GetObject(),
+			target,
 			r,
 			v.Admin,
 			v.Model,
-			v.Model.GetObject(),
+			target,
 			&mixins,
 		)
 
@@ -244,12 +252,13 @@ func (v BaseTreeNodeView[T]) mutateURL(r *http.Request, urlVal string) string {
 	newURL := url.URL{Path: urlVal, RawPath: urlVal}
 
 	if v.MutationURLEmbedders != nil {
+		target := v.embedderTarget(r)
 		err := v.MutationURLEmbedders.Call(
-			v.Model.GetObject(),
+			target,
 			r,
 			v.Admin,
 			v.Model,
-			v.Model.GetObject(),
+			target,
 			&newURL,
 		)
 

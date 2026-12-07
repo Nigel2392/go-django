@@ -9,9 +9,10 @@ import (
 )
 
 type TreeNodeMenuItem struct {
-	MenuURL string
-	RootURL string
-	ItemURL string
+	MenuURL     string
+	RootURL     string
+	ItemURL     string
+	FiltersJSON string
 	menu.BaseItem
 }
 
@@ -43,12 +44,22 @@ templ (p *TreeNodeMenuItem) Component() {
 		</div>
         <div class="treenodes-submenu-wrapper">
 			<div class="menu-item treenodes-root-menu-item header-menu-item">
-				<a class="menu-item-content menu-item-link" href={ templ.SafeURL(p.RootURL) }>
+				<a class="menu-item-content menu-item-link" data-treemenu-target="rootLink" href={ templ.SafeURL(p.RootURL) }>
 					<div class="menu-item-label">
 						{ trans.T(ctx, "Root Nodes") }
 					</div>
 				</a>
 			</div>
+
+			if p.FiltersJSON != "" {
+				<form
+					class="treenodes-menu-filters"
+					data-controller="treemenu-filters"
+					data-treemenu-target="filters"
+					data-treemenu-filters-filters-value={ p.FiltersJSON }
+					data-action="treemenu-filters:change->treemenu#filterChange submit->treemenu#filterSubmit"
+				></form>
+			}
 
 			<div class="treenodes-submenu-menu" data-treemenu-target="submenu"></div>
 		</div>
