@@ -11,7 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"golang.org/x/text/language"
+	"github.com/biter777/countries"
 )
 
 var _ trans.TranslationBackend = &Translator{}
@@ -30,7 +30,7 @@ func NewTranslator(hdr *FileTranslationsHeader, translations map[trans.Locale]ma
 	}
 }
 
-func (t *Translator) IsAcceptedLocale(ctx context.Context, locales ...language.Tag) bool {
+func (t *Translator) IsAcceptedLocale(ctx context.Context, locales ...trans.Tag) bool {
 	var checks = sets.NewOrderedSet[string]()
 	for _, locale := range locales {
 		checks.Add(localeChecks(locale)...)
@@ -69,8 +69,8 @@ checkTranslatorHeader:
 		return false
 	}
 
-	_, _, confidence := m.Match(locales...)
-	return confidence != language.No
+	_, _, matched := m.Match(locales...)
+	return matched
 }
 
 func (t *Translator) Translate(ctx context.Context, v string) string {
@@ -232,21 +232,27 @@ func (t *Translator) TimeFormat(ctx context.Context, short bool) string {
 	return defaultTimeFormat(short)
 }
 
-func Translate(v string, locales ...language.Tag) (string, bool) {
+func Translate(v string, locales ...trans.Tag) (string, bool) {
 	if v == "" {
 		return v, false
 	}
 
 	if len(locales) == 0 {
-		locales = []language.Tag{trans.DefaultLocale()}
+		locales = []trans.Tag{trans.DefaultLocale()}
 		if django.Global != nil && django.Global.Settings != nil {
 			configured, _ := django.Global.Settings.Get(trans.APPVAR_TRANSLATIONS_LOCALES)
 			switch values := configured.(type) {
-			case []language.Tag:
+			case []trans.Tag:
 				locales = append(locales, values...)
+			case []countries.CountryCode:
+				for _, c := range values {
+					if c.IsValid() {
+						locales = append(locales, trans.FromCountry(c))
+					}
+				}
 			case []string:
 				for _, value := range values {
-					if tag, err := language.Parse(value); err == nil {
+					if tag, err := trans.ParseTag(value); err == nil {
 						locales = append(locales, tag)
 					}
 				}
@@ -311,25 +317,6 @@ func getTranslationFromMap(localeMap map[trans.Locale]map[trans.Untranslated][]t
 	return v, false, firstErr
 }
 
-func localeChecks(locale language.Tag) []string {
-	var (
-		localeStr   = locale.String()
-		base, baseC = locale.Base()
-		reg, regC   = locale.Region()
-		baseStr     = base.String()
-		regStr      = reg.String()
-		checks      = []string{
-			localeStr,
-		}
-	)
-
-	if baseC > language.No && baseStr != "" && baseStr != localeStr {
-		checks = append(checks, baseStr)
-	}
-
-	if regC > language.No && regStr != "" && regStr != localeStr {
-		checks = append(checks, regStr)
-	}
-
-	return checks
+func localeChecks(locale trans.Tag) []string {
+	return locale.Checks()
 }

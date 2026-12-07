@@ -6,34 +6,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/mux/v2"
-	"golang.org/x/text/language"
 )
-
-//	type TranslationsHandler struct {
-//		Next              http.Handler
-//		AllowedLocales    []language.Tag
-//		LocaleFromRequest func(*http.Request) language.Tag
-//	}
-//
-//	func (h *TranslationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-//
-//		//	var preferred string
-//		//	if lang, err := r.Cookie("lang"); err == nil {
-//		//		preferred = lang.Value
-//		//	}
-//		//
-//		//	var header = r.Header.Get("Accept-Language")
-//		//	var tag, _ = language.MatchStrings(
-//		//		matcher,
-//		//		preferred,
-//		//		header,
-//		//	)
-//		r = r.WithContext(ContextWithLocale(
-//			r.Context(), h.LocaleFromRequest(r),
-//		))
-//
-//
-//	}
 
 func NewLocalizedRoute() *mux.Route {
 	const param = "language_tag"
@@ -59,9 +32,9 @@ func localizationMiddleware(localeParam string) func(next http.Handler) http.Han
 
 			var (
 				err            error
-				tag            language.Tag
-				match          language.Tag
-				conf           language.Confidence
+				tag            Tag
+				match          Tag
+				matched        bool
 				vars           = mux.Vars(req)
 				languageId, ok = vars.GetOK(localeParam)
 			)
@@ -74,8 +47,7 @@ func localizationMiddleware(localeParam string) func(next http.Handler) http.Han
 				}
 
 				var header = req.Header.Get("Accept-Language")
-				tag, _ = language.MatchStrings(
-					matcher,
+				tag, _, _ = matcher.MatchStrings(
 					preferred,
 					header,
 				)
@@ -83,15 +55,15 @@ func localizationMiddleware(localeParam string) func(next http.Handler) http.Han
 				goto addTagRequest
 			}
 
-			tag, err = language.Parse(languageId)
+			tag, err = ParseTag(languageId)
 			if err != nil {
 				tag = DefaultLocale()
 				logger.Warnf("error parsing languageId %q: %v", languageId, err)
 				goto addTagRequest
 			}
 
-			match, _, conf = matcher.Match(tag)
-			if conf != language.No {
+			match, _, matched = matcher.Match(tag)
+			if matched {
 				tag = match
 			}
 
@@ -103,32 +75,4 @@ func localizationMiddleware(localeParam string) func(next http.Handler) http.Han
 			next.ServeHTTP(w, req)
 		})
 	}
-
-	//	return func(next http.Handler) http.Handler {
-	//		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-	//			var (
-	//				localeId        language.Tag
-	//				vars            = mux.Vars(r)
-	//				localeIdStr, ok = vars.GetOK(localeParam)
-	//			)
-	//
-	//			if ok {
-	//				var err error
-	//				localeId, err = language.Parse(localeIdStr)
-	//				if err != nil {
-	//					localeId = TRANSLATIONS_DEFAULT_LOCALE
-	//				}
-	//
-	//				if !IsAcceptedLocale(r.Context(), localeId) {
-	//					localeId = TRANSLATIONS_DEFAULT_LOCALE
-	//				}
-	//
-	//			} else {
-	//				localeId = TRANSLATIONS_DEFAULT_LOCALE
-	//			}
-	//
-	//			next.ServeHTTP(w, r.WithContext(
-	//				ContextWithLocale(r.Context(), localeId)))
-	//		})
-	//	}
 }

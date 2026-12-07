@@ -9,30 +9,31 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"net/http"
-
 	"context"
 	"fmt"
-	"github.com/Nigel2392/go-django/src/core/logger"
-	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 	"io"
 	"maps"
+	"net/http"
+
+	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
 func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
 	languageId := r.URL.Query().Get(param)
-	tag, err := language.Parse(languageId)
+	tag, err := trans.ParseTag(languageId)
 	if err != nil {
-		logger.Warnf("error parsing languageId %q: %v", languageId, err)
+		if languageId != "" {
+			logger.Warnf("error parsing languageId %q: %v", languageId, err)
+		}
 		tag = trans.LocaleFromContext(r.Context())
 	}
 
-	if tag == language.Und {
+	if tag == trans.Und {
 		tag = trans.LocaleFromContext(r.Context())
 	}
 
-	if tag == language.Und {
+	if tag == trans.Und {
 		tag = trans.DefaultLocale()
 	}
 
@@ -41,9 +42,8 @@ func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
 		return LanguageTag{}, err
 	}
 
-	match, _, conf := matcher.Match(tag)
-	if conf != language.No {
-		tag = match
+	if _, idx, matched := matcher.Match(tag); matched {
+		tag = matcher.Supported(idx)
 	}
 
 	return LanguageTag(tag), nil
@@ -122,7 +122,7 @@ func (t TranslatableAdminHeaderComponent) Component() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			selected := option.Locale.String() == language.Tag(locale).String()
+			selected := option.Locale.String() == locale.String()
 			var templ_7745c5c3_Var4 = []any{"translatable-mixin--locale-selector--icon", templ.KV("translatable-mixin--locale-selector--selected", selected)}
 			templ_7745c5c3_Err = templ.RenderCSSItems(ctx, templ_7745c5c3_Buffer, templ_7745c5c3_Var4...)
 			if templ_7745c5c3_Err != nil {

@@ -8,13 +8,12 @@ import (
 
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/mux/v2"
-	"golang.org/x/text/language"
 )
 
 func TestLocalizedRouteNestedDispatch(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
-		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []language.Tag{language.French, language.Dutch, language.MustParse("pt-PT")},
-		APPVAR_TRANSLATIONS_DEFAULT_LOCALE:  language.German,
+		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []Tag{French, Dutch, EuropeanPortuguese},
+		APPVAR_TRANSLATIONS_DEFAULT_LOCALE:  German,
 	})
 
 	router := mux.New()
@@ -48,7 +47,7 @@ func TestLocalizedRouteNestedDispatch(t *testing.T) {
 		{name: "static preprocessing bypasses localization", method: http.MethodGet, path: "/portal/fr/assets", status: http.StatusOK, body: "ko"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := ContextWithLocale(t.Context(), language.Korean)
+			ctx := ContextWithLocale(t.Context(), Korean)
 			req := httptest.NewRequestWithContext(ctx, tc.method, tc.path, nil)
 			req.Header.Set("Accept-Language", tc.header)
 			if tc.cookie != "" {
@@ -65,7 +64,7 @@ func TestLocalizedRouteNestedDispatch(t *testing.T) {
 
 func TestLocalizedRouteReverseRoundTrip(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
-		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []language.Tag{language.French, language.MustParse("pt-PT")},
+		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []Tag{French, EuropeanPortuguese},
 	})
 	router := mux.New()
 	localized := NewLocalizedRoute()

@@ -6,19 +6,17 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 func TranslatorMiddleware() func(next http.Handler) http.Handler {
-
 	langs := trans.AcceptLanguages()
 	if len(langs) == 0 {
-		langs = []language.Tag{
-			language.English,
-			language.Dutch,
+		langs = []trans.Tag{
+			trans.English,
+			trans.Dutch,
 		}
 	}
-	var matcher = language.NewMatcher(langs)
+	var matcher = trans.NewMatcher(langs)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 
@@ -33,8 +31,7 @@ func TranslatorMiddleware() func(next http.Handler) http.Handler {
 			}
 
 			var header = req.Header.Get("Accept-Language")
-			var tag, _ = language.MatchStrings(
-				matcher,
+			var tag, _, _ = matcher.MatchStrings(
 				preferred,
 				header,
 			)

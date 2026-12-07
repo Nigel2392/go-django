@@ -18,7 +18,6 @@ import (
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
-	"golang.org/x/text/language"
 )
 
 func TestTranslationsAppInitialize(t *testing.T) {
@@ -112,21 +111,21 @@ func setTestTranslationsApp(t *testing.T, app *TranslationsAppConfig) {
 func TestTranslatorMiddleware(t *testing.T) {
 	for _, tc := range []struct {
 		name, header, cookie string
-		configured           []language.Tag
+		configured           []trans.Tag
 		static               bool
-		want                 language.Tag
+		want                 trans.Tag
 	}{
-		{name: "default language", want: language.English},
-		{name: "from header", header: "nl", want: language.Dutch},
-		{name: "weighted header", header: "en;q=0.2,nl;q=0.9", want: language.Dutch},
-		{name: "cookie takes precedence", header: "nl", cookie: "en", want: language.English},
-		{name: "Dutch cookie takes precedence", header: "en", cookie: "nl", want: language.Dutch},
-		{name: "invalid cookie falls back to header", header: "nl", cookie: "not a tag", want: language.Dutch},
-		{name: "unsupported cookie falls back to header", header: "nl", cookie: "ja", want: language.Dutch},
-		{name: "unsupported header", header: "ja", want: language.English},
-		{name: "configured languages", header: "fr", configured: []language.Tag{language.German, language.French}, want: language.French},
-		{name: "configured default", configured: []language.Tag{language.German, language.French}, want: language.German},
-		{name: "static request retains context", header: "nl", static: true, want: language.Japanese},
+		{name: "default language", want: trans.English},
+		{name: "from header", header: "nl", want: trans.Dutch},
+		{name: "weighted header", header: "en;q=0.2,nl;q=0.9", want: trans.Dutch},
+		{name: "cookie takes precedence", header: "nl", cookie: "en", want: trans.English},
+		{name: "Dutch cookie takes precedence", header: "en", cookie: "nl", want: trans.Dutch},
+		{name: "invalid cookie falls back to header", header: "nl", cookie: "not a tag", want: trans.Dutch},
+		{name: "unsupported cookie falls back to header", header: "nl", cookie: "ja", want: trans.Dutch},
+		{name: "unsupported header", header: "ja", want: trans.English},
+		{name: "configured languages", header: "fr", configured: []trans.Tag{trans.German, trans.French}, want: trans.French},
+		{name: "configured default", configured: []trans.Tag{trans.German, trans.French}, want: trans.German},
+		{name: "static request retains context", header: "nl", static: true, want: trans.Japanese},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := django.Config(nil)
@@ -135,7 +134,7 @@ func TestTranslatorMiddleware(t *testing.T) {
 			}
 			setTestDjango(t, settings)
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
-			req = req.WithContext(trans.ContextWithLocale(req.Context(), language.Japanese))
+			req = req.WithContext(trans.ContextWithLocale(req.Context(), trans.Japanese))
 			req.Header.Set("Accept-Language", tc.header)
 			if tc.cookie != "" {
 				req.AddCookie(&http.Cookie{Name: "lang", Value: tc.cookie})
@@ -192,7 +191,7 @@ func TestTranslationsAppCatalogRoute(t *testing.T) {
 	if err := cfg.OnReady(); err != nil {
 		t.Fatal(err)
 	}
-	ctx := trans.ContextWithLocale(t.Context(), language.Dutch)
+	ctx := trans.ContextWithLocale(t.Context(), trans.Dutch)
 	if got := trans.T(ctx, "Hello"); got != "Hallo" {
 		t.Errorf("framework translation after OnReady = %q, want Hallo", got)
 	}

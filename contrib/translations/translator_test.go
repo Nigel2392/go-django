@@ -10,7 +10,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/elliotchance/orderedmap/v2"
-	"golang.org/x/text/language"
 )
 
 func testHeader(locales map[string]TranslationHeaderLocale) *FileTranslationsHeader {
@@ -26,13 +25,14 @@ func TestLocaleChecks(t *testing.T) {
 		tag  string
 		want []string
 	}{
-		{"nl", []string{"nl", "NL"}},
-		{"nl-BE", []string{"nl-BE", "nl", "BE"}},
-		{"zh-Hant-TW", []string{"zh-Hant-TW", "zh", "TW"}},
-		{"und", []string{"und", "en", "US"}},
+		{"nl", []string{"nl"}},
+		{"BE", []string{"BE", "be"}},
+		{"nl-BE", []string{"nl-BE", "nl", "BE", "be"}},
+		{"zh-Hant-TW", []string{"zh-TW", "zh", "TW", "tw"}},
+		{"und", []string{"und"}},
 	} {
 		t.Run(tc.tag, func(t *testing.T) {
-			if got := localeChecks(language.MustParse(tc.tag)); !slices.Equal(got, tc.want) {
+			if got := localeChecks(trans.MustParseTag(tc.tag)); !slices.Equal(got, tc.want) {
 				t.Errorf("localeChecks(%q) = %v, want %v", tc.tag, got, tc.want)
 			}
 		})
@@ -65,7 +65,7 @@ func TestTranslatorTranslate(t *testing.T) {
 		{name: "untranslated format", locale: "ja", app: "other", input: "%d results", args: []any{3}, want: "3 results"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := trans.ContextWithLocale(t.Context(), language.MustParse(tc.locale))
+			ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag(tc.locale))
 			ctx = djangoapps.ContextWithApp(ctx, apps.NewAppConfig(tc.app))
 			if got := backend.Translatef(ctx, tc.input, tc.args...); got != tc.want {
 				t.Errorf("Translatef(%q, %v) = %q, want %q", tc.input, tc.args, got, tc.want)
@@ -135,14 +135,14 @@ func TestTranslatorPluralize(t *testing.T) {
 		{"missing translated form", "it", 2, "files"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := trans.ContextWithLocale(t.Context(), language.MustParse(tc.locale))
+			ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag(tc.locale))
 			if got := backend.Pluralize(ctx, "file", "files", tc.count); got != tc.want {
 				t.Errorf("Pluralize(%d) = %q, want %q", tc.count, got, tc.want)
 			}
 		})
 	}
 
-	ctx := trans.ContextWithLocale(t.Context(), language.Dutch)
+	ctx := trans.ContextWithLocale(t.Context(), trans.Dutch)
 	if got := backend.Pluralize(ctx, "", "", 2); got != "" {
 		t.Errorf("Pluralize with empty forms = %q", got)
 	}
@@ -172,7 +172,7 @@ func TestTranslatorTimeFormat(t *testing.T) {
 		{"default long", "ja", false, "%A, %d %B %Y %H:%M:%S"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := trans.ContextWithLocale(t.Context(), language.MustParse(tc.locale))
+			ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag(tc.locale))
 			if got := backend.TimeFormat(ctx, tc.short); got != tc.want {
 				t.Errorf("TimeFormat(short=%t) = %q, want %q", tc.short, got, tc.want)
 			}
@@ -196,14 +196,14 @@ func TestTranslateReportsCatalogMembership(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, input, want string
-		locales           []language.Tag
+		locales           []trans.Tag
 		found             bool
 	}{
-		{"empty input", "", "", []language.Tag{language.Dutch}, false},
-		{"first available locale", "Hello", "Bonjour", []language.Tag{language.Japanese, language.French, language.Dutch}, true},
-		{"base language", "Hello", "Hallo", []language.Tag{language.MustParse("nl-BE")}, true},
-		{"blank translation", "Blank", "Blank", []language.Tag{language.Dutch}, false},
-		{"header missing", "Hello", "Hello", []language.Tag{language.German}, false},
+		{"empty input", "", "", []trans.Tag{trans.Dutch}, false},
+		{"first available locale", "Hello", "Bonjour", []trans.Tag{trans.Japanese, trans.French, trans.Dutch}, true},
+		{"base language", "Hello", "Hallo", []trans.Tag{trans.MustParseTag("nl-BE")}, true},
+		{"blank translation", "Blank", "Blank", []trans.Tag{trans.Dutch}, false},
+		{"header missing", "Hello", "Hello", []trans.Tag{trans.German}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, found := Translate(tc.input, tc.locales...); got != tc.want || found != tc.found {
@@ -213,7 +213,7 @@ func TestTranslateReportsCatalogMembership(t *testing.T) {
 	}
 
 	trans.DefaultBackend = nil
-	if got, found := Translate("Hello", language.Dutch); got != "Hello" || found {
+	if got, found := Translate("Hello", trans.Dutch); got != "Hello" || found {
 		t.Errorf("Translate with no backend = (%q, %t), want (Hello, false)", got, found)
 	}
 }

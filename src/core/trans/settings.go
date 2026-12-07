@@ -4,25 +4,32 @@ import (
 	"fmt"
 
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"golang.org/x/text/language"
+	"github.com/biter777/countries"
 )
 
 const (
-	APPVAR_TRANSLATIONS_LOCALES         = "APPVAR_TRANSLATIONS_LOCALES"        // []string or []language.Tag
-	APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE = "APPVAR_TRANSLATION_ACCEPT_LANGUAGE" // language.Tag slice
-	APPVAR_TRANSLATIONS_DEFAULT_LOCALE  = "APPVAR_TRANSLATIONS_DEFAULT_LOCALE" // language.Tag
+	APPVAR_TRANSLATIONS_LOCALES         = "APPVAR_TRANSLATIONS_LOCALES"        // []string, []trans.Tag, or []countries.CountryCode
+	APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE = "APPVAR_TRANSLATION_ACCEPT_LANGUAGE" // []trans.Tag or []countries.CountryCode
+	APPVAR_TRANSLATIONS_DEFAULT_LOCALE  = "APPVAR_TRANSLATIONS_DEFAULT_LOCALE" // string, trans.Tag, or countries.CountryCode
 )
 
-func acceptLanguages() (configured []language.Tag, err error) {
+func acceptLanguages() (configured []Tag, err error) {
 	switch allowed := djangoapps.CONFIG.Get[any](APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE).(type) {
 	case nil:
-	case []language.Tag:
+	case []Tag:
 		if len(allowed) > 0 {
 			configured = allowed
 		}
+	case []countries.CountryCode:
+		if len(allowed) > 0 {
+			configured = make([]Tag, 0, len(allowed))
+			for _, c := range allowed {
+				configured = append(configured, FromCountry(c))
+			}
+		}
 	default:
 		return nil, fmt.Errorf(
-			"%s must be []language.Tag, got %T",
+			"%s must be []trans.Tag or []countries.CountryCode, got %T",
 			APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE, allowed,
 		)
 	}
@@ -37,7 +44,7 @@ func acceptLanguages() (configured []language.Tag, err error) {
 	return configured, nil
 }
 
-func AcceptLanguages() []language.Tag {
+func AcceptLanguages() []Tag {
 	configured, err := acceptLanguages()
 	if err != nil {
 		panic(err)

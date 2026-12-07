@@ -9,12 +9,11 @@ import (
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"golang.org/x/text/language"
 )
 
 func TestTranslatorFallsBackForPartialRegionalCatalogs(t *testing.T) {
 	const message = "Open"
-	ctx := trans.ContextWithLocale(t.Context(), language.MustParse("nl-BE"))
+	ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag("nl-BE"))
 	for _, tc := range []struct {
 		name     string
 		regional []string
@@ -49,7 +48,7 @@ func TestTranslatorFallsBackForPartialRegionalCatalogs(t *testing.T) {
 
 func TestTranslatorAppCatalogLookup(t *testing.T) {
 	setTestTranslationsApp(t, nil)
-	ctx := trans.ContextWithLocale(t.Context(), language.MustParse("nl-BE"))
+	ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag("nl-BE"))
 	global := map[string]map[string][]string{"nl": {"Hello": {"Hallo"}}}
 	appTranslations := map[string]map[string]map[string][]string{
 		"shop": {
@@ -82,7 +81,7 @@ func TestTranslatorPluralRegionalFallback(t *testing.T) {
 	key := getHashForPluralTexts(singular, plural)
 	regional := TranslationHeaderLocale{NumPluralForms: 2, PluralRule: "n > 1"}
 	base := TranslationHeaderLocale{NumPluralForms: 2, PluralRule: "n != 1"}
-	ctx := trans.ContextWithLocale(t.Context(), language.MustParse("fr-CA"))
+	ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag("fr-CA"))
 	for _, tc := range []struct {
 		name           string
 		exact, base    []string
@@ -133,7 +132,7 @@ func TestPluralizeWithoutCatalogHeader(t *testing.T) {
 			"en": {NumPluralForms: 2},
 		}), nil, nil),
 	}
-	ctx := trans.ContextWithLocale(t.Context(), language.English)
+	ctx := trans.ContextWithLocale(t.Context(), trans.English)
 	for name, translator := range translators {
 		t.Run(name, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -164,12 +163,12 @@ func TestMalformedPluralRuleDoesNotAffectOtherLocales(t *testing.T) {
 		"nl": {getHashForPluralTexts("file", "files"): {"bestand", "bestanden"}},
 	}, nil)
 	for _, tc := range []struct {
-		locale language.Tag
+		locale trans.Tag
 		want   string
 	}{
-		{language.Dutch, "bestanden"},
-		{language.German, "file"},
-		{language.Dutch, "bestanden"},
+		{trans.Dutch, "bestanden"},
+		{trans.German, "file"},
+		{trans.Dutch, "bestanden"},
 	} {
 		ctx := trans.ContextWithLocale(t.Context(), tc.locale)
 		if got := translator.Pluralize(ctx, "file", "files", 2); got != tc.want {
@@ -194,14 +193,14 @@ func TestTranslatorPluralizeConcurrentInitialLookup(t *testing.T) {
 		requests.Go(func() {
 			<-start
 			for _, tc := range []struct {
-				locale language.Tag
+				locale trans.Tag
 				count  int
 				want   string
 			}{
-				{language.Dutch, 0, "bestanden"},
-				{language.Dutch, 1, "bestand"},
-				{language.French, 0, "fichier"},
-				{language.French, 2, "fichiers"},
+				{trans.Dutch, 0, "bestanden"},
+				{trans.Dutch, 1, "bestand"},
+				{trans.French, 0, "fichier"},
+				{trans.French, 2, "fichiers"},
 			} {
 				ctx := trans.ContextWithLocale(t.Context(), tc.locale)
 				if got := translator.Pluralize(ctx, "file", "files", tc.count); got != tc.want {
@@ -230,22 +229,22 @@ func TestTranslateLocaleDefaultsAndMalformedEntries(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		configured    any
-		defaultLocale language.Tag
+		defaultLocale trans.Tag
 		key, want     string
-		locales       []language.Tag
+		locales       []trans.Tag
 		found         bool
 	}{
 		{name: "default locale first", configured: []string{"nl"}, key: "Open", want: "Open in English", found: true},
-		{name: "custom default locale first", configured: []string{"nl"}, defaultLocale: language.French, key: "Close", want: "Fermer", found: true},
+		{name: "custom default locale first", configured: []string{"nl"}, defaultLocale: trans.French, key: "Close", want: "Fermer", found: true},
 		{name: "configured locale strings", configured: []string{"bad_tag!", "nl", "fr"}, key: "Close", want: "Sluiten", found: true},
-		{name: "configured locale tags", configured: []language.Tag{language.French, language.Dutch}, key: "Close", want: "Fermer", found: true},
-		{name: "explicit locales override settings", configured: []string{"nl"}, key: "Close", want: "Fermer", locales: []language.Tag{language.French}, found: true},
+		{name: "configured locale tags", configured: []trans.Tag{trans.French, trans.Dutch}, key: "Close", want: "Fermer", found: true},
+		{name: "explicit locales override settings", configured: []string{"nl"}, key: "Close", want: "Fermer", locales: []trans.Tag{trans.French}, found: true},
 		{name: "empty forms skip to next locale", configured: []string{"nl"}, key: "Blank", want: "Gevuld", found: true},
 		{name: "missing locale", configured: []string{"fr"}, key: "Unknown", want: "Unknown"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			settings := django.Config(map[string]any{trans.APPVAR_TRANSLATIONS_LOCALES: tc.configured})
-			if tc.defaultLocale != language.Und {
+			if tc.defaultLocale != trans.Und {
 				settings.Set(trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE, tc.defaultLocale)
 			}
 			setTestDjango(t, settings)
@@ -254,6 +253,48 @@ func TestTranslateLocaleDefaultsAndMalformedEntries(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("country locale shares BE model locale while preserving fr and nl UI translations", func(t *testing.T) {
+		settings := django.Config(map[string]any{
+			trans.APPVAR_TRANSLATIONS_LOCALES: []trans.Tag{
+				trans.Dutch,
+				trans.English,
+				trans.CountryBelgium,
+				trans.French,
+				trans.German,
+			},
+		})
+		setTestDjango(t, settings)
+
+		matcher, err := trans.Matcher()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, tc := range []struct {
+			accept   string
+			wantTag  string
+			wantText string
+		}{
+			{accept: "nl-BE", wantTag: "nl-BE", wantText: "Sluiten"},
+			{accept: "fr-BE", wantTag: "fr-BE", wantText: "Fermer"},
+		} {
+			matched, idx, ok := matcher.MatchStrings(tc.accept)
+			if !ok || matched.String() != tc.wantTag {
+				t.Fatalf("MatchStrings(%q) = (%s, %t), want (%s, true)", tc.accept, matched, ok, tc.wantTag)
+			}
+			if got := matcher.Supported(idx); got != trans.CountryBelgium {
+				t.Errorf("Supported(%d) = %s, want BE", idx, got)
+			}
+			if got := trans.ResolveConfiguredLocale(matched); got != trans.CountryBelgium {
+				t.Errorf("ResolveConfiguredLocale(%s) = %s, want BE", matched, got)
+			}
+			ctx := trans.ContextWithLocale(t.Context(), matched)
+			if got := trans.T(ctx, "Close"); got != tc.wantText {
+				t.Errorf("trans.T(%s, Close) = %q, want %q", matched, got, tc.wantText)
+			}
+		}
+	})
 
 	t.Run("without a django application", func(t *testing.T) {
 		setTestDjango(t, nil)
@@ -265,7 +306,7 @@ func TestTranslateLocaleDefaultsAndMalformedEntries(t *testing.T) {
 
 	t.Run("without catalog header", func(t *testing.T) {
 		trans.DefaultBackend = NewTranslator(nil, nil, nil)
-		if got, ok := Translate("Open", language.English); got != "Open" || ok {
+		if got, ok := Translate("Open", trans.English); got != "Open" || ok {
 			t.Errorf("Translate = (%q, %t), want (Open, false)", got, ok)
 		}
 	})

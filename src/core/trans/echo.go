@@ -3,13 +3,11 @@ package trans
 import (
 	"context"
 	"fmt"
-
-	"golang.org/x/text/language"
 )
 
 type SprintBackend struct{}
 
-func (b *SprintBackend) IsAcceptedLocale(ctx context.Context, locales ...language.Tag) bool {
+func (b *SprintBackend) IsAcceptedLocale(ctx context.Context, locales ...Tag) bool {
 	return true
 }
 

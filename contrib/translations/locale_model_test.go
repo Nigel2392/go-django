@@ -10,7 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
-	"golang.org/x/text/language"
+	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
 var (
@@ -25,16 +25,14 @@ func TestLanguageTagDatabaseRoundTrip(t *testing.T) {
 		want   string
 	}{
 		{"base language", "nl", "nl"},
+		{"country only", "BE", "BE"},
 		{"string region", "en-us", "en-US"},
 		{"byte region", []byte("pt-pt"), "pt-PT"},
-		{"script and region", "zh-hant-tw", "zh-Hant-TW"},
-		{"variant", "sl-rozaj", "sl-rozaj"},
-		{"Unicode extension", "en-US-u-ca-gregory", "en-US-u-ca-gregory"},
-		{"private use", "x-fixture", "x-fixture"},
+		{"script and region", "zh-hant-tw", "zh-TW"},
 		{"undetermined language", "und", "und"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(language.Dutch)
+			tag := LanguageTag(trans.Dutch)
 			if err := tag.Scan(tc.source); err != nil {
 				t.Fatal(err)
 			}
@@ -57,13 +55,13 @@ func TestLanguageTagScanKeepsValueOnFailure(t *testing.T) {
 	}{
 		{"null is ignored", nil, ""},
 		{"non-text driver value", int64(37), "int64 is not of type string or []byte"},
-		{"invalid text", "en!!!", "invalid language tag"},
-		{"invalid bytes", []byte("zh---"), "invalid language tag"},
-		{"empty string", "", "invalid language tag"},
-		{"empty bytes", []byte{}, "invalid language tag"},
+		{"invalid text", "en!!!", "invalid locale"},
+		{"invalid bytes", []byte("zh---"), "invalid locale"},
+		{"empty string", "", "invalid locale"},
+		{"empty bytes", []byte{}, "invalid locale"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(language.Dutch)
+			tag := LanguageTag(trans.Dutch)
 			err := tag.Scan(tc.source)
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("Scan error = %v, want %q", err, tc.wantErr)
@@ -81,11 +79,11 @@ func TestLanguageTagDatabaseLength(t *testing.T) {
 		value string
 		ok    bool
 	}{
-		{"at column width", "x-" + strings.Repeat("private-", 31) + "parts", true},
-		{"over column width", "x-" + strings.Repeat("private-", 31) + "partss", false},
+		{"at column width", strings.Repeat("a", 255), true},
+		{"over column width", strings.Repeat("a", 256), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(language.MustParse(tc.value))
+			tag := LanguageTag(trans.Tag{Language: tc.value})
 			value, err := tag.Value()
 			if tc.ok && (err != nil || value != tc.value) {
 				t.Errorf("Value = (%q, %v), want %q", value, err, tc.value)

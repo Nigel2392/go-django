@@ -17,7 +17,6 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/mux/v2"
-	"golang.org/x/text/language"
 )
 
 // Run the response body as a classic browser script with just the globals it uses.
@@ -90,7 +89,7 @@ func TestBrowserTranslationCatalog(t *testing.T) {
 	}
 
 	setTestDjango(t, django.Config(map[string]any{
-		trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []language.Tag{language.English, language.Dutch, language.Arabic, language.French, language.German},
+		trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []trans.Tag{trans.English, trans.Dutch, trans.Arabic, trans.French, trans.German},
 	}))
 	setTestTranslationsApp(t, nil)
 	cfg := NewAppConfig().(*TranslationsAppConfig)

@@ -19,7 +19,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"golang.org/x/text/language"
 )
 
 func TestSyncLocalesCommandRegistersAndPersists(t *testing.T) {
@@ -38,14 +37,14 @@ func TestSyncLocalesCommandRegistersAndPersists(t *testing.T) {
 		if err := registry.ExecCommand(args); err != nil {
 			t.Fatal(err)
 		}
-		assertStoredLocales(t, "de", "en-US", "fr", "nl", "zh-Hant-TW")
+		assertStoredLocales(t, "de", "en-US", "fr", "nl", "zh-TW")
 	}
 
-	django.Global.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []language.Tag{language.Portuguese, language.MustParse("pt-PT"), language.Und})
+	django.Global.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []trans.Tag{trans.Portuguese, trans.EuropeanPortuguese, trans.COUNTRY_BE, trans.Und})
 	if err := registry.ExecCommand([]string{"sync-locales"}); err != nil {
 		t.Fatal(err)
 	}
-	assertStoredLocales(t, "de", "en-US", "fr", "nl", "pt", "pt-PT", "und", "zh-Hant-TW")
+	assertStoredLocales(t, "BE", "de", "en-US", "fr", "nl", "pt", "pt-PT", "und", "zh-TW")
 }
 
 func TestSyncLocalesRejectsInputWithoutWriting(t *testing.T) {
@@ -61,7 +60,7 @@ func TestSyncLocalesRejectsInputWithoutWriting(t *testing.T) {
 		args    []string
 		wantErr string
 	}{
-		{"invalid setting type", "en-US", nil, "must be []string or []language.Tag"},
+		{"invalid setting type", "en-US", nil, "must be []string, []trans.Tag, or []countries.CountryCode"},
 		{"invalid configured tag", []string{"fr", "nl!!"}, nil, "invalid locale \"nl!!\""},
 		{"empty configured tag", []string{"fr", ""}, nil, "invalid locale \"\""},
 		{"whitespace-only tag", []string{"fr", " "}, nil, "invalid locale \" \""},

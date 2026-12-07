@@ -12,7 +12,6 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/goldcrest"
-	"golang.org/x/text/language"
 	"gopkg.in/yaml.v3"
 )
 
@@ -172,13 +171,13 @@ locales:
 	}
 	translator := NewTranslator(header, app.translations, nil)
 	for _, tc := range []struct {
-		tag        language.Tag
+		tag        trans.Tag
 		wantPlural string
 		wantFormat string
 	}{
-		{language.Spanish, "archivos", "%d/%m/%Y"},
-		{language.French, "documents", "%d-%m-%Y"},
-		{language.Japanese, "ファイル", "%Y年%m月%d日"},
+		{trans.Spanish, "archivos", "%d/%m/%Y"},
+		{trans.French, "documents", "%d-%m-%Y"},
+		{trans.Japanese, "ファイル", "%Y年%m月%d日"},
 	} {
 		t.Run(tc.tag.String(), func(t *testing.T) {
 			ctx := trans.ContextWithLocale(t.Context(), tc.tag)

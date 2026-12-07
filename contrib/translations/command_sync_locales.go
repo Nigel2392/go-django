@@ -12,7 +12,6 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 var syncLocalesCommand = &command.Cmd[[]string]{
@@ -54,7 +53,7 @@ var syncLocalesCommand = &command.Cmd[[]string]{
 		tags := make([]string, 0, len(names))
 		pending := make(map[string]*Locale, len(names))
 		for _, name := range names {
-			tag, err := language.Parse(strings.TrimSpace(name))
+			tag, err := trans.ParseTag(strings.TrimSpace(name))
 			if err != nil {
 				return fmt.Errorf("invalid locale %q: %w", name, err)
 			}

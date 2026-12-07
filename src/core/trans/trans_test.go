@@ -11,7 +11,6 @@ import (
 
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 type coreTranslationCall struct {
@@ -21,7 +20,7 @@ type coreTranslationCall struct {
 	plural   string
 	count    int
 	args     []any
-	locales  []language.Tag
+	locales  []trans.Tag
 }
 
 type coreRecordingBackend struct {
@@ -50,7 +49,7 @@ func (b *coreRecordingBackend) Pluralizef(ctx context.Context, singular, plural 
 	return "formatted pluralization"
 }
 
-func (b *coreRecordingBackend) IsAcceptedLocale(ctx context.Context, locales ...language.Tag) bool {
+func (b *coreRecordingBackend) IsAcceptedLocale(ctx context.Context, locales ...trans.Tag) bool {
 	b.calls = append(b.calls, coreTranslationCall{method: "IsAcceptedLocale", ctx: ctx, locales: slices.Clone(locales)})
 	return b.accepted
 }
@@ -70,7 +69,7 @@ func requireCoreCalls(t *testing.T, backend *coreRecordingBackend, want ...coreT
 }
 
 func TestTranslationBackendDispatch(t *testing.T) {
-	ctx := trans.ContextWithLocale(t.Context(), language.Dutch)
+	ctx := trans.ContextWithLocale(t.Context(), trans.Dutch)
 	for _, tc := range []struct {
 		name string
 		call func() string
@@ -129,8 +128,8 @@ func TestDeferredTranslationUsesBackendAndContextAtCallTime(t *testing.T) {
 	lazy := trans.L("Hello, %s", "Abel")
 	requireCoreCalls(t, creation)
 
-	dutch := trans.ContextWithLocale(t.Context(), language.Dutch)
-	german := trans.ContextWithLocale(t.Context(), language.German)
+	dutch := trans.ContextWithLocale(t.Context(), trans.Dutch)
+	german := trans.ContextWithLocale(t.Context(), trans.German)
 	invocation := &coreRecordingBackend{}
 	useCoreTranslationBackend(t, invocation)
 	for _, tc := range []struct {
@@ -360,7 +359,7 @@ func TestLazySerializationRoundTrip(t *testing.T) {
 
 func TestSprintBackendFormattingAndPluralRules(t *testing.T) {
 	backend := &trans.SprintBackend{}
-	ctx := trans.ContextWithLocale(t.Context(), language.Japanese)
+	ctx := trans.ContextWithLocale(t.Context(), trans.Japanese)
 	for _, tc := range []struct {
 		name string
 		got  string
@@ -389,7 +388,7 @@ func TestSprintBackendFormattingAndPluralRules(t *testing.T) {
 }
 
 func TestTranslationAcceptanceDispatch(t *testing.T) {
-	ctx := trans.ContextWithLocale(t.Context(), language.German)
+	ctx := trans.ContextWithLocale(t.Context(), trans.German)
 	backend := &coreRecordingBackend{}
 	useCoreTranslationBackend(t, backend)
 	if trans.IsAcceptedLocale(ctx) {
@@ -401,15 +400,15 @@ func TestTranslationAcceptanceDispatch(t *testing.T) {
 		t.Run(fmt.Sprint(accepted), func(t *testing.T) {
 			backend.calls = nil
 			backend.accepted = accepted
-			if got := trans.IsAcceptedLocale(ctx, language.Japanese, language.German); got != accepted {
+			if got := trans.IsAcceptedLocale(ctx, trans.Japanese, trans.German); got != accepted {
 				t.Errorf("IsAcceptedLocale = %t, want backend decision %t", got, accepted)
 			}
 			requireCoreCalls(t, backend, coreTranslationCall{
-				method: "IsAcceptedLocale", ctx: ctx, locales: []language.Tag{language.Japanese, language.German},
+				method: "IsAcceptedLocale", ctx: ctx, locales: []trans.Tag{trans.Japanese, trans.German},
 			})
 		})
 	}
-	if !(&trans.SprintBackend{}).IsAcceptedLocale(ctx, language.Japanese) {
+	if !(&trans.SprintBackend{}).IsAcceptedLocale(ctx, trans.Japanese) {
 		t.Error("SprintBackend rejected a translation locale")
 	}
 }

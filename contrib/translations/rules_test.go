@@ -12,7 +12,6 @@ import (
 
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 func TestBuiltInPluralRules(t *testing.T) {
@@ -156,7 +155,7 @@ func TestMakeTranslationsGeneratesUsablePluralRules(t *testing.T) {
 	backend := NewTranslator(&header, mapFromTranslations(matches), nil)
 	for _, tc := range locales {
 		t.Run(tc.locale, func(t *testing.T) {
-			ctx := trans.ContextWithLocale(t.Context(), language.MustParse(tc.locale))
+			ctx := trans.ContextWithLocale(t.Context(), trans.MustParseTag(tc.locale))
 			for i, count := range tc.counts {
 				want := tc.locale + "-form-" + strconv.Itoa(i)
 				if got := backend.Pluralize(ctx, "file", "files", count); got != want {

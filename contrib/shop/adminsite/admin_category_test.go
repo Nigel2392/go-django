@@ -38,7 +38,7 @@ import (
 	"github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/PuerkitoBio/goquery"
-	"golang.org/x/text/language"
+	"github.com/biter777/countries"
 )
 
 type testCategoryUser struct {
@@ -1024,14 +1024,14 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		Name: "Elektronica",
 		Slug: "elektronica",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.Dutch)},
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.NewTag("nl", countries.BE))},
 		},
 	}
 	deRoot := &categories.Category{
 		Name: "Elektronik",
 		Slug: "elektronik",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.German)},
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.FromCountry(countries.DE))},
 		},
 	}
 	if err := qs.AddRoots(nlRoot, deRoot); err != nil {
@@ -1044,16 +1044,16 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatalf("AddChild under nlRoot failed: %v", err)
 	}
 	reloadedChild := mustReloadCategory(t, nlChild.ID)
-	if reloadedChild.Locale == nil || reloadedChild.Locale.LanguageTag.String() != "nl" {
-		t.Fatalf("inherited child locale = %v, want nl", reloadedChild.Locale)
+	if reloadedChild.Locale == nil || reloadedChild.Locale.LanguageTag.String() != "nl-BE" {
+		t.Fatalf("inherited child locale = %v, want nl-BE", reloadedChild.Locale)
 	}
 
-	// 2. Adding child with mismatched locale (de) under nlRoot is rejected
+	// 2. Adding child with mismatched locale (DE) under nlRoot is rejected
 	deChildUnderNL := &categories.Category{
 		Name: "Handys",
 		Slug: "handys",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(language.German)},
+			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.FromCountry(countries.DE))},
 		},
 	}
 	if err := nlRoot.AddChild(t.Context(), deChildUnderNL); err == nil {
@@ -1094,8 +1094,8 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to fetch laptops-nl: %v", err)
 	}
-	if nlLaptops.Object.Locale == nil || nlLaptops.Object.Locale.LanguageTag.String() != "nl" {
-		t.Fatalf("admin AddChild locale = %v, want nl", nlLaptops.Object.Locale)
+	if nlLaptops.Object.Locale == nil || nlLaptops.Object.Locale.LanguageTag.String() != "nl-BE" {
+		t.Fatalf("admin AddChild locale = %v, want nl-BE", nlLaptops.Object.Locale)
 	}
 
 	// 6. Menu JSON filters roots by ?translatable_mixin_locale= while children stay scoped to parent
@@ -1110,23 +1110,23 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		} `json:"items"`
 	}
 
-	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []language.Tag{language.Dutch, language.German})
+	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []trans.Tag{trans.NewTag("nl", countries.BE), trans.FromCountry(countries.DE)})
 
-	recNLMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=nl")
+	recNLMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=nl-BE")
 	if recNLMenu.Code != http.StatusOK {
-		t.Fatalf("GET nl menu -> %d: %s", recNLMenu.Code, recNLMenu.Body.String())
+		t.Fatalf("GET nl-BE menu -> %d: %s", recNLMenu.Code, recNLMenu.Body.String())
 	}
 	var nlMenu menuResp
 	if err := json.Unmarshal(recNLMenu.Body.Bytes(), &nlMenu); err != nil {
-		t.Fatalf("unmarshal nl menu: %v", err)
+		t.Fatalf("unmarshal nl-BE menu: %v", err)
 	}
 	if len(nlMenu.Items) != 1 || nlMenu.Items[0].Title != "Elektronica" {
-		t.Fatalf("nl root menu items = %+v, want [Elektronica]", nlMenu.Items)
+		t.Fatalf("nl-BE root menu items = %+v, want [Elektronica]", nlMenu.Items)
 	}
 
-	recDEMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=de")
+	recDEMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=DE")
 	if recDEMenu.Code != http.StatusOK {
-		t.Fatalf("GET de menu -> %d: %s", recDEMenu.Code, recDEMenu.Body.String())
+		t.Fatalf("GET DE menu -> %d: %s", recDEMenu.Code, recDEMenu.Body.String())
 	}
 	var deMenu menuResp
 	if err := json.Unmarshal(recDEMenu.Body.Bytes(), &deMenu); err != nil {

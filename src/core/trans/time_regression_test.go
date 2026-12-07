@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 func TestTimeClockBoundaries(t *testing.T) {
@@ -198,7 +197,7 @@ func TestTimeRejectsInvalidSpecifiers(t *testing.T) {
 type frenchTimeBackend struct{ trans.SprintBackend }
 
 func (frenchTimeBackend) Translate(ctx context.Context, value string) string {
-	if trans.LocaleFromContext(ctx) == language.French {
+	if trans.LocaleFromContext(ctx) == trans.French {
 		if translated, ok := map[string]string{
 			"Thursday": "jeudi", "Thu": "jeu.", "February": "février", "Feb": "févr.", "PM": "après-midi",
 		}[value]; ok {
@@ -209,7 +208,7 @@ func (frenchTimeBackend) Translate(ctx context.Context, value string) string {
 }
 
 func (frenchTimeBackend) TimeFormat(ctx context.Context, short bool) string {
-	if trans.LocaleFromContext(ctx) != language.French {
+	if trans.LocaleFromContext(ctx) != trans.French {
 		return trans.DEFAULT_TIME_FORMAT
 	}
 	if short {
@@ -226,13 +225,13 @@ func TestTimeUsesBackendFormatsAndLocale(t *testing.T) {
 
 	for _, tc := range []struct {
 		name, format, want string
-		locale             language.Tag
+		locale             trans.Tag
 	}{
-		{"short format", trans.SHORT_TIME_FORMAT, "jeu. 29 févr.", language.French},
-		{"long format", trans.LONG_TIME_FORMAT, "jeudi 29 février 2024, 01:05 après-midi", language.French},
-		{"explicit localized directives", "%a / %B / %p", "jeu. / février / après-midi", language.French},
-		{"explicit source directives", "%a / %B / %p", "Thu / February / PM", language.English},
-		{"different locale has different default", trans.SHORT_TIME_FORMAT, "2024-02-29 13:05:00", language.English},
+		{"short format", trans.SHORT_TIME_FORMAT, "jeu. 29 févr.", trans.French},
+		{"long format", trans.LONG_TIME_FORMAT, "jeudi 29 février 2024, 01:05 après-midi", trans.French},
+		{"explicit localized directives", "%a / %B / %p", "jeu. / février / après-midi", trans.French},
+		{"explicit source directives", "%a / %B / %p", "Thu / February / PM", trans.English},
+		{"different locale has different default", trans.SHORT_TIME_FORMAT, "2024-02-29 13:05:00", trans.English},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := trans.ContextWithLocale(t.Context(), tc.locale)

@@ -27,7 +27,6 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
-	"golang.org/x/text/language"
 
 	// _ "github.com/Nigel2392/go-django/queries/src/migrator/pkg/javascript"
 	django "github.com/Nigel2392/go-django/src"
@@ -79,12 +78,13 @@ func main() {
 			django.APPVAR_DATABASE:                   db,
 			django.APPVAR_RECOVERER:                  false,
 			django.APPVAR_DISABLE_NOSURF:             true,
-			trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: language.Dutch.String(),
-			trans.APPVAR_TRANSLATIONS_LOCALES: []language.Tag{
-				language.Dutch,
-				language.English,
-				language.French,
-				language.German,
+			trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: trans.Dutch,
+			trans.APPVAR_TRANSLATIONS_LOCALES: []trans.Tag{
+				trans.Dutch,
+				trans.English,
+				trans.CountryBelgium,
+				trans.French,
+				trans.German,
 			},
 			secrets.APPVAR_SECRET_KEY:     string(hash[:]),
 			auth.APPVAR_AUTH_EMAIL_LOGIN:  true,

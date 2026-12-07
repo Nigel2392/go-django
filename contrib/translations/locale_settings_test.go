@@ -10,7 +10,6 @@ import (
 
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"golang.org/x/text/language"
 )
 
 func TestSyncLocalesWithoutDatabase(t *testing.T) {
@@ -73,7 +72,7 @@ func TestMakeTranslationsLocaleSettings(t *testing.T) {
 			wantFormCount: map[string]int{"pt-PT": 3},
 		},
 		{name: "trims and deduplicates equivalent identifiers", setting: []string{" EN-us ", "en-US", "nl"}, want: []string{"en-US", "nl"}},
-		{name: "language tags", setting: []language.Tag{language.Dutch, language.MustParse("fr-CA"), language.Dutch}, want: []string{"nl", "fr-CA"}},
+		{name: "language tags", setting: []trans.Tag{trans.Dutch, trans.CanadianFrench, trans.Dutch}, want: []string{"nl", "fr-CA"}},
 		{name: "unset"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,7 +215,7 @@ func TestMakeTranslationsRejectsInvalidLocaleSettings(t *testing.T) {
 		setting any
 		wantErr string
 	}{
-		{"wrong setting type", "en-US", "must be []string or []language.Tag"},
+		{"wrong setting type", "en-US", "must be []string, []trans.Tag, or []countries.CountryCode"},
 		{"malformed tag", []string{"nl", "nl!!"}, "invalid locale \"nl!!\""},
 		{"empty tag", []string{"nl", ""}, "invalid locale \"\""},
 		{"whitespace-only tag", []string{"nl", " "}, "invalid locale \" \""},

@@ -42,6 +42,7 @@ require (
 	filippo.io/edwards25519 v1.1.1 // indirect
 	github.com/Nigel2392/errors v1.0.4 // indirect
 	github.com/andybalholm/cascadia v1.3.3 // indirect
+	github.com/biter777/countries v1.7.5 // indirect
 	github.com/cpuguy83/go-md2man/v2 v2.0.7 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
 	github.com/go4org/hashtriemap v0.0.0-20260925222741-44e5305f85d9 // indirect

@@ -14,7 +14,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/a-h/templ"
-	"golang.org/x/text/language"
 )
 
 type Model interface {
@@ -47,11 +46,11 @@ func (n *TranslatableMixin[E]) BeforeCreate(ctx context.Context) error {
 	}
 	if n.Locale == nil {
 		tag := trans.LocaleFromContext(ctx)
-		if tag == language.Und {
+		if tag == trans.Und {
 			tag = trans.DefaultLocale()
 		}
 		n.Locale = &Locale{
-			LanguageTag: LanguageTag(tag),
+			LanguageTag: LanguageTag(trans.ResolveConfiguredLocale(tag)),
 		}
 	}
 	return nil

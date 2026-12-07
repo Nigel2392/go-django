@@ -6,7 +6,6 @@ import (
 
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-telepath/telepath"
-	"golang.org/x/text/language"
 )
 
 var _ telepath.AdapterGetter = (*TranslatableMenuFilter)(nil)
@@ -60,7 +59,7 @@ func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, mod
 	*items = append(*items, &TranslatableMenuFilter{
 		QueryParam: "translatable_mixin_locale",
 		Label:      trans.T(r.Context(), "Locale"),
-		Selected:   language.Tag(selectedTag).String(),
+		Selected:   selectedTag.String(),
 		Options:    options,
 	})
 }
