@@ -28,8 +28,11 @@ func LocaleFromContext(ctx context.Context) language.Tag {
 }
 
 func DefaultLocale() language.Tag {
-	loc, ok := djangoapps.CONFIG.GetOK[any](APPVAR_TRANSLATIONS_DEFAULT_LOCALE)
-	if !ok {
+	if djangoapps.CONFIG.ApplicationSettings == nil {
+		return language.English
+	}
+	loc, ok := djangoapps.CONFIG.ApplicationSettings.Get(APPVAR_TRANSLATIONS_DEFAULT_LOCALE)
+	if !ok || loc == nil {
 		return language.English
 	}
 

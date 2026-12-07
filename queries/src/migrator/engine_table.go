@@ -285,6 +285,12 @@ func NewModelTable(obj attrs.Definer) *ModelTable {
 		panic(fmt.Errorf("error during migrator table initialisation: %w", err))
 	}
 
+	for i := range t.Index {
+		if t.Index[i].table == nil {
+			t.Index[i].table = t
+		}
+	}
+
 	return t
 }
 

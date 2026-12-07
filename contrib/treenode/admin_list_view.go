@@ -97,7 +97,9 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 		TemplateName:    "admin/views/models/list.tmpl",
 		AmountParam:     "amount",
 		PageParam:       "page",
-		Mixins:          v.mixinsForView,
+		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
+			return v.mixinsForView(r, lv, currentURL)
+		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
 		},
@@ -108,7 +110,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 			return nil, nil
 		},
 		TitleFieldColumn: func(lc list.ListColumn[T]) list.ListColumn[T] {
-			return v.titleFieldColumn(lc, currentURL)
+			return v.titleFieldColumn(lc, "")
 		},
 		ChangeContextFn: func(r *http.Request, qs *queries.QuerySet[T], baseCtx ctx.Context) (ctx.Context, error) {
 			var paginator = list.PaginatorFromContext[T](r.Context())

@@ -163,7 +163,9 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 		TemplateName:    "admin/views/models/list.tmpl",
 		AmountParam:     "amount",
 		PageParam:       "page",
-		Mixins:          v.mixinsForView,
+		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
+			return v.mixinsForView(r, lv, currentURL)
+		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
 		},

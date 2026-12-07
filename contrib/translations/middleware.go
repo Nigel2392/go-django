@@ -11,7 +11,14 @@ import (
 
 func TranslatorMiddleware() func(next http.Handler) http.Handler {
 
-	var matcher = language.NewMatcher(trans.AcceptLanguages())
+	langs := trans.AcceptLanguages()
+	if len(langs) == 0 {
+		langs = []language.Tag{
+			language.English,
+			language.Dutch,
+		}
+	}
+	var matcher = language.NewMatcher(langs)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 

@@ -13,7 +13,7 @@ const (
 	APPVAR_TRANSLATIONS_DEFAULT_LOCALE  = "APPVAR_TRANSLATIONS_DEFAULT_LOCALE" // language.Tag
 )
 
-func AcceptLanguages() (configured []language.Tag) {
+func acceptLanguages() (configured []language.Tag, err error) {
 	switch allowed := djangoapps.CONFIG.Get[any](APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE).(type) {
 	case nil:
 	case []language.Tag:
@@ -21,19 +21,26 @@ func AcceptLanguages() (configured []language.Tag) {
 			configured = allowed
 		}
 	default:
-		panic(fmt.Errorf(
+		return nil, fmt.Errorf(
 			"%s must be []language.Tag, got %T",
 			APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE, allowed,
-		))
+		)
 	}
 
 	if len(configured) == 0 {
-		var err error
 		configured, err = ConfiguredLocales()
 		if err != nil {
-			panic(fmt.Errorf("failed to retrieve configured locales: %w", err))
+			return nil, fmt.Errorf("failed to retrieve configured locales: %w", err)
 		}
 	}
 
+	return configured, nil
+}
+
+func AcceptLanguages() []language.Tag {
+	configured, err := acceptLanguages()
+	if err != nil {
+		panic(err)
+	}
 	return configured
 }

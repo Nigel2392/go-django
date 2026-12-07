@@ -402,7 +402,8 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	if h := docRoot.Find("#content__header").Text(); !strings.Contains(h, "Root Categories (2)") {
 		t.Fatalf("root list header = %q, want Root Categories (2)", h)
 	}
-	if docRoot.Find(`a[href="/staff/apps/shop/category/add/"]`).Length() == 0 {
+	nextRootEsc := url.QueryEscape("/staff/apps/shop/category/")
+	if docRoot.Find(fmt.Sprintf(`a[href="/staff/apps/shop/category/add/?_next=%s"]`, nextRootEsc)).Length() == 0 {
 		t.Fatal("expected Add Root Category link in root list header")
 	}
 	if rows := docRoot.Find("table tbody tr").Length(); rows != 2 {
@@ -412,7 +413,6 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 		t.Fatal("root list should not include child or grandchild categories")
 	}
 
-	nextRootEsc := url.QueryEscape("/staff/apps/shop/category/")
 	for _, wantHref := range []string{
 		fmt.Sprintf("/staff/apps/shop/category/%d/", electronics.ID),
 		fmt.Sprintf("/staff/apps/shop/category/add/%d/?_next=%s", electronics.ID, nextRootEsc),

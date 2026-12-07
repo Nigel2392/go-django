@@ -93,7 +93,7 @@ templ (p *pageObject[T]) Component(queryParam string, numPageNumbers int, queryP
 					}
 				}
 			</div>
-			<div class="_next">
+			<div class="next">
 				if p.HasNext() {
 					<a {templ.Attributes(p.linkAttrs)...} href={ templ.SafeURL(fmt.Sprintf("%s?%s=%d%s", p.paginator.BaseURL(), queryParam, p.Next(), q)) }>{ trans.T(ctx, "Next") }</a>
 					{{ lastPage := p.LastPage() }}

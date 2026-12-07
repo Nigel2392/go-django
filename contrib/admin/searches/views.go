@@ -330,7 +330,7 @@ func (b *BoundSearchView) GetEditLink(id any) string {
 		searchURL = b.SearchView.SearchURL(b.R)
 	}
 
-	sb.WriteString("next=")
+	sb.WriteString("_next=")
 	sb.WriteString(url.QueryEscape(searchURL))
 	sb.WriteString("%3F")
 	sb.WriteString(url.QueryEscape(b.R.URL.RawQuery))

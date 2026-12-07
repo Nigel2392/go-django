@@ -55,8 +55,7 @@ func (v BaseTreeNodeView[T]) currentURL(req *http.Request) string {
 	return req.URL.Path
 }
 
-func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T]) []views.View {
-	var currentURL = v.currentURL(r)
+func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], currentURL string) []views.View {
 	var modelBulkActions = v.Model.Options.List.BulkActions
 	if v.BulkActionsEmbedders != nil {
 		err := v.BulkActionsEmbedders.Call(

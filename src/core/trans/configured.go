@@ -22,9 +22,15 @@ func Matcher() (language.Matcher, error) {
 		return nil, err
 	}
 
-	accept := AcceptLanguages()
+	accept, err := acceptLanguages()
+	if err != nil {
+		return nil, err
+	}
 	if len(accept) > 0 {
 		configured = accept
+	}
+	if len(configured) == 0 {
+		configured = []language.Tag{DefaultLocale()}
 	}
 
 	matcherCache.Lock()

@@ -97,7 +97,7 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 				URL: func(ctx context.Context) string {
 					u, _, _ := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
 					newURL := url.URL{Path: u, RawPath: u, RawQuery: fmt.Sprintf(
-						"next=%s", url.QueryEscape(r.URL.String()),
+						"_next=%s", url.QueryEscape(r.URL.String()),
 					)}
 
 					if v.MutationURLEmbedders != nil {

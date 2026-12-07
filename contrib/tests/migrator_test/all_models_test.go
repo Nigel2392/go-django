@@ -34,6 +34,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	_ "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
@@ -143,6 +144,10 @@ func allContribAppGroups() []appModelGroup {
 			models: []attrs.Definer{&auditlogs.Entry{}},
 		},
 		{
+			name:   "translations",
+			models: []attrs.Definer{&translations.Locale{}},
+		},
+		{
 			name: "shop",
 			models: []attrs.Definer{
 				&shopmodels.Category{},
@@ -237,8 +242,8 @@ func TestAllContribModels_TableAndDialectTypeMapping(t *testing.T) {
 	}
 
 	allModels := flattenGroupModels(groups)
-	if len(allModels) != 30 {
-		t.Fatalf("expected 29 contrib models + 1 richfields model = 30, got %d", len(allModels))
+	if len(allModels) != 31 {
+		t.Fatalf("expected 30 contrib models + 1 richfields model = 31, got %d", len(allModels))
 	}
 
 	for _, mdl := range allModels {

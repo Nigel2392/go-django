@@ -67,9 +67,10 @@ func TestTreeNodeRootListViewEmptyAndHeader(t *testing.T) {
 		if h := doc.Find("#content__header").Text(); !strings.Contains(h, "Root Sections (0)") {
 			t.Fatalf("header = %q, want Root Sections (0)", h)
 		}
-		addBtn := doc.Find(`a[href="/staff/apps/content/section/add/"]`)
+		wantAddHref := "/staff/apps/content/section/add/?_next=" + url.QueryEscape("/staff/apps/content/section/")
+		addBtn := doc.Find(fmt.Sprintf(`a[href="%s"]`, wantAddHref))
 		if addBtn.Length() == 0 || !strings.Contains(addBtn.Text(), "Add Root Section") {
-			t.Fatalf("expected 'Add Root Section' button linking to /staff/apps/content/section/add/, got %q", addBtn.Text())
+			t.Fatalf("expected 'Add Root Section' button linking to %s, got %q", wantAddHref, addBtn.Text())
 		}
 		if strings.Contains(rec.Body.String(), `name="list_action"`) {
 			t.Fatalf("did not expect bulk action submit button when root count == 0")
@@ -79,7 +80,7 @@ func TestTreeNodeRootListViewEmptyAndHeader(t *testing.T) {
 		perms.Allowed["staff:add"] = false
 		rec = env.get("/staff/apps/content/section/")
 		doc = env.parseHTML(rec)
-		if doc.Find(`a[href="/staff/apps/content/section/add/"]`).Length() != 0 {
+		if doc.Find(fmt.Sprintf(`a[href="%s"]`, wantAddHref)).Length() != 0 {
 			t.Fatal("expected Add Root Section button hidden when staff:add is denied")
 		}
 	})

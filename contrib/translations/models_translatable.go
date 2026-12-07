@@ -11,8 +11,10 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/a-h/templ"
+	"golang.org/x/text/language"
 )
 
 type Model interface {
@@ -39,6 +41,22 @@ func (n *TranslatableMixin[E]) TranslatableModelObject() *TranslatableMixin[Mode
 	return (*TranslatableMixin[Model])(n)
 }
 
+func (n *TranslatableMixin[E]) BeforeCreate(ctx context.Context) error {
+	if attrs.IsZero(n.TranslationKey) {
+		n.TranslationKey = drivers.NewULID()
+	}
+	if n.Locale == nil {
+		tag := trans.LocaleFromContext(ctx)
+		if tag == language.Und {
+			tag = trans.DefaultLocale()
+		}
+		n.Locale = &Locale{
+			LanguageTag: LanguageTag(tag),
+		}
+	}
+	return nil
+}
+
 //	// Admin%sBulkActions
 //	func (t *TranslatableMixin[T]) AdminTranslatableMixinBulkActions(r *http.Request, model T, items *[]admin.BulkAction[T]) {
 //
@@ -60,6 +78,9 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 // Admin%sMutationURL
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
 	locale := r.URL.Query().Get("translatable_mixin_locale")
+	if locale == "" {
+		return
+	}
 	query := url.Query()
 	query.Set("translatable_mixin_locale", locale)
 	url.RawQuery = query.Encode()
