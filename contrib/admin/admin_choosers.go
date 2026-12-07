@@ -47,7 +47,7 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 			context.Set("instance", instance)
 			context.Set("primaryField", primary)
 
-			var next = req.URL.Query().Get("next")
+			var next = req.URL.Query().Get("_next")
 			if next != "" {
 				context.Set("BackURL", next)
 			}
@@ -115,7 +115,7 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 				),
 			)
 
-			if nextURL := req.FormValue("next"); nextURL != "" {
+			if nextURL := req.FormValue("_next"); nextURL != "" {
 				http.Redirect(w, req, nextURL, http.StatusSeeOther)
 				return
 			}

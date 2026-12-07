@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -378,7 +378,7 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *PagesAdmin
 				context.Set("is_published", p.StatusFlags.Is(StatusFlagPublished))
 
 				var backURL string
-				if q := req.FormValue("next"); q != "" {
+				if q := req.FormValue("_next"); q != "" {
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
@@ -540,7 +540,7 @@ func revisionCompareHandler(w http.ResponseWriter, r *http.Request, a *PagesAdmi
 			context.Set("comparison", comparisonClass)
 
 			var backURL string
-			if q := req.FormValue("next"); q != "" {
+			if q := req.FormValue("_next"); q != "" {
 				backURL = q
 			}
 			context.Set("BackURL", backURL)

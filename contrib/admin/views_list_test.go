@@ -363,13 +363,13 @@ func TestAdminListViewPermissionsTitleLinkAndAddButton(t *testing.T) {
 	itemEditPrefix := baseURL + "/apps/catalog/item/edit/"
 	noteIndexURL := baseURL + "/apps/catalog/note/"
 
-	// 1. Without <name>:view_list -> redirects to <baseUrl>/relogin/?next=...
+	// 1. Without <name>:view_list -> redirects to <baseUrl>/relogin/?_next=...
 	recNoView := env.Get(itemIndexURL)
 	if recNoView.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303 without view_list perm, got %d", recNoView.Code)
 	}
-	if loc := recNoView.Header().Get("Location"); !strings.HasPrefix(loc, baseURL+"/relogin/?next=") {
-		t.Errorf("expected redirect to %s/relogin/?next=..., got %q", baseURL, loc)
+	if loc := recNoView.Header().Get("Location"); !strings.HasPrefix(loc, baseURL+"/relogin/?_next=") {
+		t.Errorf("expected redirect to %s/relogin/?_next=..., got %q", baseURL, loc)
 	}
 
 	// 2. Grant ONLY <name>:view_list -> Add, Edit links, Export, Bulk actions all omitted

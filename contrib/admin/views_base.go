@@ -279,7 +279,7 @@ func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 				})
 			}
 
-			if next := req.URL.Query().Get("next"); next != "" {
+			if next := req.URL.Query().Get("_next"); next != "" {
 				context.Set("BackURL", next)
 			}
 
@@ -346,7 +346,7 @@ func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 				),
 			)
 
-			if nextURL := req.FormValue("next"); nextURL != "" {
+			if nextURL := req.FormValue("_next"); nextURL != "" {
 				http.Redirect(w, req, nextURL, http.StatusSeeOther)
 				return
 			}

@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
@@ -686,7 +686,7 @@ func choosePageTypeHandler(w http.ResponseWriter, r *http.Request, a *PagesAdmin
 			context.Set("page_object", p)
 			context.Set("definitions", definitions)
 
-			var next = req.URL.Query().Get("next")
+			var next = req.URL.Query().Get("_next")
 			if next != "" {
 				context.Set("BackURL", next)
 			}
@@ -855,7 +855,7 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m 
 				context.Set("page_object", p)
 
 				var backURL string
-				if q := req.URL.Query().Get("next"); q != "" {
+				if q := req.URL.Query().Get("_next"); q != "" {
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
@@ -1085,7 +1085,7 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m
 				context.Set("page_object", instance)
 				context.Set("is_published", p.StatusFlags.Is(StatusFlagPublished))
 				var backURL string
-				if q := req.URL.Query().Get("next"); q != "" {
+				if q := req.URL.Query().Get("_next"); q != "" {
 					backURL = q
 				}
 				context.Set("BackURL", backURL)
@@ -1212,7 +1212,7 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp,
 			context.Set("page_object", p)
 
 			var backURL string
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				backURL = q
 			}
 			context.Set("BackURL", backURL)
@@ -1287,7 +1287,7 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminA
 			messages.Warning(r, "Page unpublished successfully")
 		}
 
-		if next := r.FormValue("next"); next != "" {
+		if next := r.FormValue("_next"); next != "" {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
@@ -1307,7 +1307,7 @@ func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminA
 			context.Set("model", m)
 			context.Set("page_object", p)
 
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				context.Set("BackURL", q)
 			}
 
@@ -1372,7 +1372,7 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp
 
 		messages.Success(r, "Page published successfully")
 
-		if next := r.FormValue("next"); next != "" {
+		if next := r.FormValue("_next"); next != "" {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
@@ -1392,7 +1392,7 @@ func publishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp
 			context.Set("model", m)
 			context.Set("page_object", p)
 
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				context.Set("BackURL", q)
 			}
 
@@ -1451,7 +1451,7 @@ func movePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m
 			goto renderView
 		}
 
-		if next := r.FormValue("next"); next != "" {
+		if next := r.FormValue("_next"); next != "" {
 			http.Redirect(w, r, next, http.StatusSeeOther)
 			return
 		}
@@ -1485,7 +1485,7 @@ renderView:
 			context.Set("page_object", p)
 			context.Set("form", form)
 
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				context.Set("BackURL", q)
 			}
 

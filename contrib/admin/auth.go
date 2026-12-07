@@ -170,7 +170,7 @@ func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Check if the user is already authenticated
 	var user = authentication.Retrieve(r)
-	var next = r.URL.Query().Get("next")
+	var next = r.URL.Query().Get("_next")
 	if user != nil && user.IsAuthenticated() {
 		// See if the user already has permissions to access the admin interface
 		if user.IsAdmin() || permissions.HasPermission(r, fmt.Sprintf("%s:access_admin", a.admin.name)) {
@@ -199,7 +199,7 @@ func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 
 func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 	var user = authentication.Retrieve(req)
-	var next = req.URL.Query().Get("next")
+	var next = req.URL.Query().Get("_next")
 
 	if user == nil || !user.IsAuthenticated() {
 		autherrors.Fail(
@@ -220,7 +220,7 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 
 	var context = ctx.RequestContext(req)
 	if next != "" {
-		context.Set("next", next)
+		context.Set("_next", next)
 	}
 
 	tpl.FRender(
@@ -230,7 +230,7 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 }
 
 func (a *auth) LogoutHandler(w http.ResponseWriter, req *http.Request) {
-	var redirectURL = req.URL.Query().Get("next")
+	var redirectURL = req.URL.Query().Get("_next")
 	if redirectURL == "" {
 		redirectURL = a.admin.Reverse("login")
 	}
@@ -262,9 +262,9 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 		TemplateName:    "admin/views/auth/login.tmpl",
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
 			var context = ctx.RequestContext(req)
-			// context.Set("next", req.URL.Query().Get("next"))
+			// context.Set("_next", req.URL.Query().Get"_next"t"))
 			var loginURL = a.admin.Reverse("login")
-			var nextURL = req.URL.Query().Get("next")
+			var nextURL = req.URL.Query().Get("_next")
 			if nextURL != "" {
 				var u, err = url.Parse(loginURL)
 				if err != nil {
@@ -272,7 +272,7 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 				}
 
 				q := u.Query()
-				q.Set("next", nextURL)
+				q.Set("_next", nextURL)
 				u.RawQuery = q.Encode()
 				loginURL = u.String()
 			}
@@ -295,7 +295,7 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 			return form.Login()
 		},
 		SuccessFn: func(w http.ResponseWriter, req *http.Request, form LoginForm) {
-			var nextURL = req.URL.Query().Get("next")
+			var nextURL = req.URL.Query().Get("_next")
 			if nextURL == "" {
 				nextURL = a.admin.Reverse("home")
 			}

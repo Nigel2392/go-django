@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -415,12 +415,13 @@ func TestTreeNodeRootListViewGetQuerySetGetListAndPrefetch(t *testing.T) {
 				},
 				List: treenode.TreeNodeListOptions[*AdminTreeDoc]{
 					Prefetch: searches.Prefetch{SelectRelated: []string{"Author"}},
-					GetQuerySet: func(_ *http.Request, _ *admin.Admin, _ admin.Model, parent *AdminTreeDoc) *queries.QuerySet[*AdminTreeDoc] {
+					GetQuerySet: func(_ *http.Request, _ *admin.Admin, _ admin.Model) *queries.QuerySet[*AdminTreeDoc] {
 						getQSCalled = true
-						if parent != nil {
-							return treenode.NewTreeQuerySet(&AdminTreeDoc{}).ChildrenOf(parent).Base()
-						}
 						return treenode.NewTreeQuerySet(&AdminTreeDoc{}).RootNodes().Base()
+					},
+					GetChildrenQuerySet: func(_ *http.Request, _ *admin.Admin, _ admin.Model, parent *AdminTreeDoc) *queries.QuerySet[*AdminTreeDoc] {
+						getQSCalled = true
+						return treenode.NewTreeQuerySet(&AdminTreeDoc{}).ChildrenOf(parent).Base()
 					},
 					GetList: func(_ *http.Request, _ *admin.Admin, _ admin.Model, results []*AdminTreeDoc) (list.StringRenderer, error) {
 						getListCalled = true
@@ -451,8 +452,8 @@ func TestTreeNodeRootListViewGetQuerySetGetListAndPrefetch(t *testing.T) {
 
 type customStringListRenderer struct{ html string }
 
-func (c *customStringListRenderer) Render() string          { return c.html }
-func (c *customStringListRenderer) Media() media.Media      { return media.NewMedia() }
+func (c *customStringListRenderer) Render() string     { return c.html }
+func (c *customStringListRenderer) Media() media.Media { return media.NewMedia() }
 
 func TestTreeNodeRootListViewTitleLinkAndRowActions(t *testing.T) {
 	t.Run("FullModelParityWithPagesRootList", func(t *testing.T) {
@@ -488,7 +489,7 @@ func TestTreeNodeRootListViewTitleLinkAndRowActions(t *testing.T) {
 								Show: func(*http.Request, attrs.Definitions, *AdminTreeSection) bool { return true },
 								Text: func(*http.Request, attrs.Definitions, *AdminTreeSection) string { return "Preview Node" },
 								URL: func(_ *http.Request, _ attrs.Definitions, row *AdminTreeSection) string {
-									return fmt.Sprintf("/preview/%d/?next=%s", row.ID, url.QueryEscape(next))
+									return fmt.Sprintf("/preview/%d/?_next=%s", row.ID, url.QueryEscape(next))
 								},
 							},
 						}
@@ -504,19 +505,19 @@ func TestTreeNodeRootListViewTitleLinkAndRowActions(t *testing.T) {
 		}
 		doc := env.parseHTML(rec)
 
-		// Title links to plain /edit/<id>/ (no ?next= on root list, 1-1 with pages)
+		// Title links to plain /edit/<id>/ (no ?_next= on root list, 1-1 with pages)
 		titleLink := doc.Find(fmt.Sprintf(`td a[href="/staff/apps/content/section/edit/%d/"]`, rootA.ID))
 		if titleLink.Length() == 0 {
-			t.Fatalf("expected title link /staff/apps/content/section/edit/%d/ without ?next= on root list", rootA.ID)
+			t.Fatalf("expected title link /staff/apps/content/section/edit/%d/ without ?_next= on root list", rootA.ID)
 		}
 
-		// Row actions include Edit, Add Child, Delete, and custom Preview Node with ?next=..., NEVER Move on root rows
+		// Row actions include Edit, Add Child, Delete, and custom Preview Node with ?_next=..., NEVER Move on root rows
 		nextEsc := url.QueryEscape("/staff/apps/content/section/")
 		for _, wantHref := range []string{
-			fmt.Sprintf("/staff/apps/content/section/edit/%d/?next=%s", rootA.ID, nextEsc),
-			fmt.Sprintf("/staff/apps/content/section/add/%d/?next=%s", rootA.ID, nextEsc),
-			fmt.Sprintf("/staff/apps/content/section/delete/%d/?next=%s", rootA.ID, nextEsc),
-			fmt.Sprintf("/preview/%d/?next=%s", rootA.ID, nextEsc),
+			fmt.Sprintf("/staff/apps/content/section/edit/%d/?_next=%s", rootA.ID, nextEsc),
+			fmt.Sprintf("/staff/apps/content/section/add/%d/?_next=%s", rootA.ID, nextEsc),
+			fmt.Sprintf("/staff/apps/content/section/delete/%d/?_next=%s", rootA.ID, nextEsc),
+			fmt.Sprintf("/preview/%d/?_next=%s", rootA.ID, nextEsc),
 		} {
 			if doc.Find(fmt.Sprintf(`a[href="%s"]`, wantHref)).Length() == 0 {
 				t.Fatalf("expected row action %q in root list HTML", wantHref)
@@ -793,7 +794,7 @@ func TestTreeNodeChildrenListViewRowActionsAndHeaderActions(t *testing.T) {
 
 	// Children list of rootA (Depth == 0 parent; rows are Depth == 1 children):
 	// - Parent header dropdown (.page-actions) MUST have Edit, Add Child, Delete, Custom Inspect, NO Move (because rootA is root)
-	// - Child rows (childA1, childA2) MUST have Edit, Add Child, Move, Delete (all with ?next=...)
+	// - Child rows (childA1, childA2) MUST have Edit, Add Child, Move, Delete (all with ?_next=...)
 	rec := env.get(fmt.Sprintf("/staff/apps/content/section/%d/", rootA.ID))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET rootA children -> %d", rec.Code)
@@ -815,12 +816,12 @@ func TestTreeNodeChildrenListViewRowActionsAndHeaderActions(t *testing.T) {
 		t.Fatalf("did not expect Move header action for root node %d", rootA.ID)
 	}
 
-	// Title link has ?next= on children list (1-1 with pages) and row has Move action
+	// Title link has ?_next= on children list (1-1 with pages) and row has Move action
 	for _, wantRowHref := range []string{
-		fmt.Sprintf("/staff/apps/content/section/edit/%d/?next=%s", childA1.ID, nextEsc),
-		fmt.Sprintf("/staff/apps/content/section/add/%d/?next=%s", childA1.ID, nextEsc),
-		fmt.Sprintf("/staff/apps/content/section/move/%d/?next=%s", childA1.ID, nextEsc),
-		fmt.Sprintf("/staff/apps/content/section/delete/%d/?next=%s", childA1.ID, nextEsc),
+		fmt.Sprintf("/staff/apps/content/section/edit/%d/?_next=%s", childA1.ID, nextEsc),
+		fmt.Sprintf("/staff/apps/content/section/add/%d/?_next=%s", childA1.ID, nextEsc),
+		fmt.Sprintf("/staff/apps/content/section/move/%d/?_next=%s", childA1.ID, nextEsc),
+		fmt.Sprintf("/staff/apps/content/section/delete/%d/?_next=%s", childA1.ID, nextEsc),
 	} {
 		if doc.Find(fmt.Sprintf(`a[href="%s"]`, wantRowHref)).Length() == 0 {
 			t.Fatalf("expected row action / link %q for childA1", wantRowHref)
@@ -1051,7 +1052,7 @@ func TestTreeNodeAuthAndPermissionsMatrix(t *testing.T) {
 
 	rootA, rootB, _, _, _, _ := seedAdminTreeSample(t)
 
-	// 1. Unauthenticated -> /staff/login/?next=...
+	// 1. Unauthenticated -> /staff/login/?_next=...
 	for _, path := range []string{
 		"/staff/apps/content/section/",
 		fmt.Sprintf("/staff/apps/content/section/%d/", rootA.ID),

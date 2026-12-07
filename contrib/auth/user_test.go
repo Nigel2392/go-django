@@ -75,10 +75,10 @@ func TestMain(m *testing.M) {
 		AppName: "auth",
 		FS: fstest.MapFS{
 			"auth/login.tmpl": {
-				Data: []byte(`{{ define "login" }}<form method="post" action="{{ .Get "FormURL" }}"><input type="hidden" name="next" value="{{ .Get "NextURL" }}">{{ $f := .Get "Form" }}{{ range $f.ErrorList }}<div class="form-error">{{ . }}</div>{{ end }}{{ $f.AsP }}</form>{{ end }}`),
+				Data: []byte(`{{ define "login" }}<form method="post" action="{{ .Get "FormURL" }}"><input type="hidden" name="_next" value="{{ .Get "NextURL" }}">{{ $f := .Get "Form" }}{{ range $f.ErrorList }}<div class="form-error">{{ . }}</div>{{ end }}{{ $f.AsP }}</form>{{ end }}`),
 			},
 			"auth/register.tmpl": {
-				Data: []byte(`{{ define "register" }}<form method="post" action="{{ .Get "FormURL" }}"><input type="hidden" name="next" value="{{ .Get "NextURL" }}">{{ $f := .Get "Form" }}{{ range $f.ErrorList }}<div class="form-error">{{ . }}</div>{{ end }}{{ $f.AsP }}</form>{{ end }}`),
+				Data: []byte(`{{ define "register" }}<form method="post" action="{{ .Get "FormURL" }}"><input type="hidden" name="_next" value="{{ .Get "NextURL" }}">{{ $f := .Get "Form" }}{{ range $f.ErrorList }}<div class="form-error">{{ . }}</div>{{ end }}{{ $f.AsP }}</form>{{ end }}`),
 			},
 		},
 		Matches: filesystem.MatchPrefix("auth/"),

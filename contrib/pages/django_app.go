@@ -445,7 +445,7 @@ func (p *pageLogDefinition) GetActions(r *http.Request, l auditlogs.LogEntry) []
 			DisplayLabel: trans.T(r.Context(), "Edit Live Page"),
 			ActionURL: fmt.Sprintf("%s?%s=%s",
 				admin.AdminSite.Reverse("pages:edit", id),
-				"next",
+				"_next",
 				r.URL.Path,
 			),
 		})

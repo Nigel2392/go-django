@@ -17,8 +17,8 @@
                 <p><strong>{{ T "You do not have permissions to access the admin site." }}</strong></p>
                 <p>{{ T "Please contact your administrator to get access, or log out and try again with a different account." }}</p>
             </div>
-            {{ $next := (.Get "next") }}
-            <a class="button warning" href="{{ admin_url "logout" }}?next={{ admin_url "login" }}{{ if $next }}{{ urlquery "?next=" }}{{ urlquery $next }}{{ end }}">
+            {{ $next := (.Get "_next") }}
+            <a class="button warning" href="{{ admin_url "logout" }}?_next={{ admin_url "login" }}{{ if $next }}{{ urlquery "?_next=" }}{{ urlquery $next }}{{ end }}">
                 {{ T "Log in with a different account" }}
             </a>
 

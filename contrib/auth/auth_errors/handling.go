@@ -51,7 +51,7 @@ func RegisterHook(reversePath string) {
 				}
 
 				q := u.Query()
-				q.Set("next", authError.NextURL)
+				q.Set("_next", authError.NextURL)
 				u.RawQuery = q.Encode()
 				redirectURL = u.String()
 			}

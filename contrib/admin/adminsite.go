@@ -226,7 +226,7 @@ func (a *Admin) Initialize(settings django.Settings) error {
 			var nextURL = authError.NextURL
 			if nextURL != "" {
 				redirectURL = fmt.Sprintf(
-					"%s?next=%s",
+					"%s?_next=%s",
 					redirectURL,
 					url.QueryEscape(nextURL),
 				)

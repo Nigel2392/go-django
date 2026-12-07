@@ -250,8 +250,8 @@ func TestAdminCreateViewGetPostSuccessAndHooks(t *testing.T) {
 		t.Errorf("expected Back text, got %q", txt)
 	}
 
-	// 2. GET with ?next=... sets BackURL / Cancel link.
-	recNext := env.Get(addURL + "?next=/staff/custom-return/")
+	// 2. GET with ?_next=... sets BackURL / Cancel link.
+	recNext := env.Get(addURL + "?_next=/staff/custom-return/")
 	if recNext.Code != http.StatusOK {
 		t.Fatalf("GET with next = %d, want 200", recNext.Code)
 	}
@@ -293,8 +293,8 @@ func TestAdminCreateViewGetPostSuccessAndHooks(t *testing.T) {
 		t.Errorf("HOOK_MODEL_ADD mismatch: calls=%d adminMatch=%v model=%v inst=%+v", hookCalls, hookAdmin == env.Admin, hookModel, hookInstance)
 	}
 
-	// 4. POST with ?next=... redirects to next URL.
-	recPostNext := env.PostForm(addURL+"?next=/staff/after-create/", url.Values{
+	// 4. POST with ?_next=... redirects to next URL.
+	recPostNext := env.PostForm(addURL+"?_next=/staff/after-create/", url.Values{
 		"Name":     {"Second"},
 		"Category": {"books"},
 		"Order":    {"2"},
@@ -807,8 +807,8 @@ func TestAdminEditViewGetPostSuccessDeleteLinkAndHooks(t *testing.T) {
 	}
 	perms.Grant(adminName + ":delete")
 
-	// 3. GET with ?next=... renders Cancel link.
-	recNext := env.Get(editURL + "?next=/staff/custom-cancel/")
+	// 3. GET with ?_next=... renders Cancel link.
+	recNext := env.Get(editURL + "?_next=/staff/custom-cancel/")
 	if href, _ := env.ParseHTML(recNext).Find(`div.form-buttons a.button.warning`).Attr("href"); href != "/staff/custom-cancel/" {
 		t.Errorf("expected Cancel link /staff/custom-cancel/, got %q", href)
 	}
@@ -839,7 +839,7 @@ func TestAdminEditViewGetPostSuccessDeleteLinkAndHooks(t *testing.T) {
 	}
 
 	// 5. POST with next param redirects to next.
-	recPostNext := env.PostForm(editURL+"?next=/staff/after-edit/", url.Values{
+	recPostNext := env.PostForm(editURL+"?_next=/staff/after-edit/", url.Values{
 		"Name":     {"UpdatedAgain"},
 		"Category": {"music"},
 		"Order":    {"10"},

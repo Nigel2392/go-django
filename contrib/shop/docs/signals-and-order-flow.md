@@ -264,5 +264,5 @@ Transitions happen via:
 | `"shop:payments:cancel"` | `payments.Signals.Cancel` | `INF` | `paymentCancelledDefinition` | `paymentAudit` keys + `request_id` |
 
 Shared action helpers in `handlers/auditlogs_definition.go`:
-- `shopEditAuditAction`: builds an `"admin:apps:model:edit"` action with `?next=<r.URL.Path>` when the user has `admin:edit` and any extra required permissions (`"products:edit"`, `"orders:edit"`).
+- `shopEditAuditAction`: builds an `"admin:apps:model:edit"` action with `?_next=<r.URL.Path>` when the user has `admin:edit` and any extra required permissions (`"products:edit"`, `"orders:edit"`).
 - `shopListAuditAction`: builds an `"admin:apps:model"` action when the user has `admin:view_list` (used by cart and payment audit entries).

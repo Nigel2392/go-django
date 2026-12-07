@@ -171,19 +171,19 @@ func TestAdminDeleteViewGETPOSTHookAndRedirects(t *testing.T) {
 	if !exists || cancelHref != editURL {
 		t.Errorf("expected Cancel href %q, got %q (exists=%v)", editURL, cancelHref, exists)
 	}
-	if doc.Find(`input[name="next"]`).Length() != 0 {
+	if doc.Find(`input[name="_next"]`).Length() != 0 {
 		t.Error("expected no hidden next input when next param is absent")
 	}
 
-	// 2. GET confirmation page with ?next=... sets BackURL hidden input and Cancel href
+	// 2. GET confirmation page with ?_next=... sets BackURL hidden input and Cancel href
 	customNext := baseURL + "/custom/back/"
-	recNext := env.Get(deleteURL + "?next=" + url.QueryEscape(customNext))
+	recNext := env.Get(deleteURL + "?_next=" + url.QueryEscape(customNext))
 	if recNext.Code != http.StatusOK {
 		t.Fatalf("GET with next = %d, want 200: %s", recNext.Code, recNext.Body.String())
 	}
 	assertNoAdminURLLeaks(t, recNext.Body.String())
 	docNext := env.ParseHTML(recNext)
-	if got, _ := docNext.Find(`input[type="hidden"][name="next"]`).Attr("value"); got != customNext {
+	if got, _ := docNext.Find(`input[type="hidden"][name="_next"]`).Attr("value"); got != customNext {
 		t.Errorf("expected hidden next value %q, got %q", customNext, got)
 	}
 	if got, _ := docNext.Find(`.form-buttons a.button.secondary`).Attr("href"); got != customNext {
@@ -236,7 +236,7 @@ func TestAdminDeleteViewGETPOSTHookAndRedirects(t *testing.T) {
 
 	// 4. POST with next form value redirects to next URL
 	deleteURL2 := fmt.Sprintf("%s/apps/catalog/item/delete/%d/", baseURL, item2.ID)
-	recPostNext := env.PostForm(deleteURL2, url.Values{"next": {customNext}})
+	recPostNext := env.PostForm(deleteURL2, url.Values{"_next": {customNext}})
 	if recPostNext.Code != http.StatusSeeOther {
 		t.Fatalf("POST with next = %d, want 303: %s", recPostNext.Code, recPostNext.Body.String())
 	}
@@ -523,8 +523,8 @@ func TestAdminDeleteViewPermissions(t *testing.T) {
 
 	deleteURL1 := fmt.Sprintf("%s/apps/catalog/item/delete/%d/", baseURL, item1.ID)
 	deleteURL2 := fmt.Sprintf("%s/apps/catalog/item/delete/%d/", baseURL, item2.ID)
-	wantRelogin1 := baseURL + "/relogin/?next=" + url.QueryEscape(deleteURL1)
-	wantRelogin2 := baseURL + "/relogin/?next=" + url.QueryEscape(deleteURL2)
+	wantRelogin1 := baseURL + "/relogin/?_next=" + url.QueryEscape(deleteURL1)
+	wantRelogin2 := baseURL + "/relogin/?_next=" + url.QueryEscape(deleteURL2)
 
 	// 1. Without staff:delete -> GET and POST redirect to relogin, item untouched, hook not called
 	recGetDenied := env.Get(deleteURL1)
@@ -752,7 +752,7 @@ func TestAdminBulkDeleteViewGETPOSTHookAndRedirects(t *testing.T) {
 	// 4. POST with next redirect
 	customNext := baseURL + "/after-bulk/"
 	nextBulkURL := fmt.Sprintf("%s?pk_list=%d&pk_list=%d", bulkBaseURL, item2.ID, item4.ID)
-	recNext := env.PostForm(nextBulkURL, url.Values{"next": {customNext}})
+	recNext := env.PostForm(nextBulkURL, url.Values{"_next": {customNext}})
 	if recNext.Code != http.StatusSeeOther || recNext.Header().Get("Location") != customNext {
 		t.Fatalf("POST bulk with next = (%d, %q), want (303, %q)", recNext.Code, recNext.Header().Get("Location"), customNext)
 	}
@@ -932,7 +932,7 @@ func TestAdminBulkDeleteViewPermissionsPerObject(t *testing.T) {
 
 	bulkBaseURL := baseURL + "/apps/catalog/item/delete/"
 	mixedURL := fmt.Sprintf("%s?pk_list=%d&pk_list=%d", bulkBaseURL, itemAllowed.ID, itemLocked.ID)
-	wantRelogin := baseURL + "/relogin/?next=" + url.QueryEscape(bulkBaseURL)
+	wantRelogin := baseURL + "/relogin/?_next=" + url.QueryEscape(bulkBaseURL)
 
 	// 1. Mixed selection (one allowed, one denied) -> GET and POST both denied and redirect to relogin
 	recGetMixed := env.Get(mixedURL)

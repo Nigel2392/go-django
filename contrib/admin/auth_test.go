@@ -65,7 +65,7 @@ func TestAuthMiddlewareRedirectsUnauthenticatedAndNonAdmin(t *testing.T) {
 		"/staff/search/",
 	}
 
-	// 1. Unauthenticated requests redirect 302 to /staff/login/?next=<path>
+	// 1. Unauthenticated requests redirect 302 to /staff/login/?_next=<path>
 	env.SetUser(&TestUser{Username: "anon", LoggedIn: false, IsAdministrator: false})
 	for _, path := range protectedPaths {
 		t.Run("unauthenticated:"+path, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestAuthMiddlewareRedirectsUnauthenticatedAndNonAdmin(t *testing.T) {
 				t.Fatalf("GET %s status = %d, want 302 Found", path, rec.Code)
 			}
 			loc := rec.Header().Get("Location")
-			wantLoc := "/staff/login/?next=" + url.QueryEscape(path)
+			wantLoc := "/staff/login/?_next=" + url.QueryEscape(path)
 			if loc != wantLoc {
 				t.Fatalf("GET %s Location = %q, want %q", path, loc, wantLoc)
 			}
@@ -90,7 +90,7 @@ func TestAuthMiddlewareRedirectsUnauthenticatedAndNonAdmin(t *testing.T) {
 		t.Fatalf("expected non-admin auth error to stay 401, got %d (Location=%q)", outRec.Code, outRec.Header().Get("Location"))
 	}
 
-	// 2. Authenticated non-admin without staff:access_admin redirects 303 to /staff/relogin/?next=<path>
+	// 2. Authenticated non-admin without staff:access_admin redirects 303 to /staff/relogin/?_next=<path>
 	env.SetUser(&TestUser{Username: "normal", LoggedIn: true, IsAdministrator: false})
 	for _, path := range protectedPaths {
 		t.Run("non-admin:"+path, func(t *testing.T) {
@@ -99,7 +99,7 @@ func TestAuthMiddlewareRedirectsUnauthenticatedAndNonAdmin(t *testing.T) {
 				t.Fatalf("GET %s status = %d, want 303 SeeOther", path, rec.Code)
 			}
 			loc := rec.Header().Get("Location")
-			wantLoc := "/staff/relogin/?next=" + url.QueryEscape(path)
+			wantLoc := "/staff/relogin/?_next=" + url.QueryEscape(path)
 			if loc != wantLoc {
 				t.Fatalf("GET %s Location = %q, want %q", path, loc, wantLoc)
 			}
@@ -160,14 +160,14 @@ func TestAuthLoginFormGetAndPost(t *testing.T) {
 		t.Fatalf("login form action = %q (exists=%v), want /staff/login/", action, exists)
 	}
 
-	// Unauthenticated GET /staff/login/?next=/staff/apps/testapp/ preserves next in LoginURL
-	recNext := env.Get("/staff/login/?next=%2Fstaff%2Fapps%2Ftestapp%2F")
+	// Unauthenticated GET /staff/login/?_next=/staff/apps/testapp/ preserves next in LoginURL
+	recNext := env.Get("/staff/login/?_next=%2Fstaff%2Fapps%2Ftestapp%2F")
 	if recNext.Code != http.StatusOK {
-		t.Fatalf("GET /staff/login/?next=... status = %d, want 200 OK", recNext.Code)
+		t.Fatalf("GET /staff/login/?_next=... status = %d, want 200 OK", recNext.Code)
 	}
 	docNext := env.ParseHTML(recNext)
 	actionNext, _ := docNext.Find("form").Attr("action")
-	if actionNext != "/staff/login/?next=%2Fstaff%2Fapps%2Ftestapp%2F" {
+	if actionNext != "/staff/login/?_next=%2Fstaff%2Fapps%2Ftestapp%2F" {
 		t.Fatalf("login form action with next = %q", actionNext)
 	}
 
@@ -201,10 +201,10 @@ func TestAuthLoginFormGetAndPost(t *testing.T) {
 		t.Fatalf("expected LoginCalls == 1, got %d", formAuth.LoginCalls)
 	}
 
-	// Valid POST with ?next= redirects to next
+	// Valid POST with ?_next= redirects to next
 	formAuth.CurrentUser = nil
 	env.SetUser(&TestUser{LoggedIn: false})
-	goodNextRec := env.PostForm("/staff/login/?next=%2Fstaff%2Fsearch%2F", url.Values{
+	goodNextRec := env.PostForm("/staff/login/?_next=%2Fstaff%2Fsearch%2F", url.Values{
 		"username": {"admin"},
 		"password": {"secret"},
 	})
@@ -218,19 +218,19 @@ func TestAuthLoginFormGetAndPost(t *testing.T) {
 	if authRec.Code != http.StatusSeeOther || authRec.Header().Get("Location") != "/staff/" {
 		t.Fatalf("authenticated admin GET /staff/login/ = (%d, %q), want (303, /staff/)", authRec.Code, authRec.Header().Get("Location"))
 	}
-	authNextRec := env.Get("/staff/login/?next=%2Fstaff%2Fapps%2Ftestapp%2F")
+	authNextRec := env.Get("/staff/login/?_next=%2Fstaff%2Fapps%2Ftestapp%2F")
 	if authNextRec.Code != http.StatusSeeOther || authNextRec.Header().Get("Location") != "/staff/apps/testapp/" {
-		t.Fatalf("authenticated admin GET /staff/login/?next=... = (%d, %q)", authNextRec.Code, authNextRec.Header().Get("Location"))
+		t.Fatalf("authenticated admin GET /staff/login/?_next=... = (%d, %q)", authNextRec.Code, authNextRec.Header().Get("Location"))
 	}
 
 	// Already authenticated non-admin hitting GET /staff/login/ redirects to relogin with next
 	env.SetUser(&TestUser{Username: "normal", LoggedIn: true, IsAdministrator: false})
-	nonAdminRec := env.Get("/staff/login/?next=%2Fstaff%2Fapps%2Ftestapp%2F")
-	if nonAdminRec.Code != http.StatusSeeOther || nonAdminRec.Header().Get("Location") != "/staff/relogin/?next=%2Fstaff%2Fapps%2Ftestapp%2F" {
-		t.Fatalf("authenticated non-admin GET /staff/login/?next=... = (%d, %q)", nonAdminRec.Code, nonAdminRec.Header().Get("Location"))
+	nonAdminRec := env.Get("/staff/login/?_next=%2Fstaff%2Fapps%2Ftestapp%2F")
+	if nonAdminRec.Code != http.StatusSeeOther || nonAdminRec.Header().Get("Location") != "/staff/relogin/?_next=%2Fstaff%2Fapps%2Ftestapp%2F" {
+		t.Fatalf("authenticated non-admin GET /staff/login/?_next=... = (%d, %q)", nonAdminRec.Code, nonAdminRec.Header().Get("Location"))
 	}
 	nonAdminNoNext := env.Get("/staff/login/")
-	if nonAdminNoNext.Code != http.StatusSeeOther || nonAdminNoNext.Header().Get("Location") != "/staff/relogin/?next=%2Fstaff%2Flogin%2F" {
+	if nonAdminNoNext.Code != http.StatusSeeOther || nonAdminNoNext.Header().Get("Location") != "/staff/relogin/?_next=%2Fstaff%2Flogin%2F" {
 		t.Fatalf("authenticated non-admin GET /staff/login/ = (%d, %q)", nonAdminNoNext.Code, nonAdminNoNext.Header().Get("Location"))
 	}
 }
@@ -243,14 +243,14 @@ func TestAuthReloginAndLogout(t *testing.T) {
 
 	// Unauthenticated GET /staff/relogin/ -> 302 to /staff/login/
 	env.SetUser(&TestUser{LoggedIn: false})
-	unauthRelogin := env.Get("/staff/relogin/?next=%2Fstaff%2F")
-	if unauthRelogin.Code != http.StatusFound || unauthRelogin.Header().Get("Location") != "/staff/login/?next=%2Fstaff%2F" {
+	unauthRelogin := env.Get("/staff/relogin/?_next=%2Fstaff%2F")
+	if unauthRelogin.Code != http.StatusFound || unauthRelogin.Header().Get("Location") != "/staff/login/?_next=%2Fstaff%2F" {
 		t.Fatalf("unauth GET /staff/relogin/ = (%d, %q)", unauthRelogin.Code, unauthRelogin.Header().Get("Location"))
 	}
 
-	// Authenticated non-admin GET /staff/relogin/?next=/staff/apps/testapp/ -> 200 with dynamic logout+login links
+	// Authenticated non-admin GET /staff/relogin/?_next=/staff/apps/testapp/ -> 200 with dynamic logout+login links
 	env.SetUser(&TestUser{Username: "normal", LoggedIn: true, IsAdministrator: false})
-	reloginRec := env.Get("/staff/relogin/?next=%2Fstaff%2Fapps%2Ftestapp%2F")
+	reloginRec := env.Get("/staff/relogin/?_next=%2Fstaff%2Fapps%2Ftestapp%2F")
 	if reloginRec.Code != http.StatusOK {
 		t.Fatalf("GET /staff/relogin/ status = %d, want 200 OK\n%s", reloginRec.Code, reloginRec.Body.String())
 	}
@@ -266,21 +266,21 @@ func TestAuthReloginAndLogout(t *testing.T) {
 	if !ok {
 		t.Fatal("relogin page missing a.button link")
 	}
-	if !strings.HasPrefix(href, "/staff/logout/?next=") {
+	if !strings.HasPrefix(href, "/staff/logout/?_next=") {
 		t.Fatalf("unexpected relogin button href prefix: %q", href)
 	}
 	parsedHref, err := url.Parse(href)
 	if err != nil {
 		t.Fatalf("failed to parse relogin href %q: %v", href, err)
 	}
-	if gotNext := parsedHref.Query().Get("next"); gotNext != "/staff/login/?next=/staff/apps/testapp/" {
-		t.Fatalf("unexpected decoded next query in relogin href: got %q, want %q", gotNext, "/staff/login/?next=/staff/apps/testapp/")
+	if gotNext := parsedHref.Query().Get("_next"); gotNext != "/staff/login/?_next=/staff/apps/testapp/" {
+		t.Fatalf("unexpected decoded next query in relogin href: got %q, want %q", gotNext, "/staff/login/?_next=/staff/apps/testapp/")
 	}
 
 	// Authenticated non-admin with access_admin permission hitting relogin gets 200 OK
 	// (prevents infinite redirect loop when a staff user lacks a specific view/model permission)
 	perms.Grant("staff:access_admin")
-	permRelogin := env.Get("/staff/relogin/?next=%2Fstaff%2Fsearch%2F")
+	permRelogin := env.Get("/staff/relogin/?_next=%2Fstaff%2Fsearch%2F")
 	if permRelogin.Code != http.StatusOK {
 		t.Fatalf("non-superuser with access_admin GET /staff/relogin/ = (%d, %q), want 200 OK", permRelogin.Code, permRelogin.Header().Get("Location"))
 	}
@@ -288,19 +288,19 @@ func TestAuthReloginAndLogout(t *testing.T) {
 	// Superuser hitting relogin with next redirects to next; without next redirects to /staff/
 	perms.Deny("staff:access_admin")
 	env.SetUser(&TestUser{Username: "super", LoggedIn: true, IsAdministrator: true})
-	superNextRelogin := env.Get("/staff/relogin/?next=%2Fstaff%2Fsearch%2F")
+	superNextRelogin := env.Get("/staff/relogin/?_next=%2Fstaff%2Fsearch%2F")
 	if superNextRelogin.Code != http.StatusSeeOther || superNextRelogin.Header().Get("Location") != "/staff/search/" {
-		t.Fatalf("superuser GET /staff/relogin/?next=... = (%d, %q)", superNextRelogin.Code, superNextRelogin.Header().Get("Location"))
+		t.Fatalf("superuser GET /staff/relogin/?_next=... = (%d, %q)", superNextRelogin.Code, superNextRelogin.Header().Get("Location"))
 	}
 	superRelogin := env.Get("/staff/relogin/")
 	if superRelogin.Code != http.StatusSeeOther || superRelogin.Header().Get("Location") != "/staff/" {
 		t.Fatalf("superuser GET /staff/relogin/ = (%d, %q)", superRelogin.Code, superRelogin.Header().Get("Location"))
 	}
 
-	// Unauthenticated logout -> 302 to /staff/login/?next=/staff/login/
+	// Unauthenticated logout -> 302 to /staff/login/?_next=/staff/login/
 	env.SetUser(&TestUser{LoggedIn: false})
 	unauthLogout := env.Get("/staff/logout/")
-	if unauthLogout.Code != http.StatusFound || unauthLogout.Header().Get("Location") != "/staff/login/?next=%2Fstaff%2Flogin%2F" {
+	if unauthLogout.Code != http.StatusFound || unauthLogout.Header().Get("Location") != "/staff/login/?_next=%2Fstaff%2Flogin%2F" {
 		t.Fatalf("unauth GET /staff/logout/ = (%d, %q)", unauthLogout.Code, unauthLogout.Header().Get("Location"))
 	}
 
@@ -314,8 +314,8 @@ func TestAuthReloginAndLogout(t *testing.T) {
 		t.Fatalf("expected LogoutCalls == 1 after GET logout, got %d", formAuth.LogoutCalls)
 	}
 
-	// Authenticated POST /staff/logout/?next=/goodbye redirects 303 to /goodbye
-	postLogout := env.PostForm("/staff/logout/?next=%2Fgoodbye", nil)
+	// Authenticated POST /staff/logout/?_next=/goodbye redirects 303 to /goodbye
+	postLogout := env.PostForm("/staff/logout/?_next=%2Fgoodbye", nil)
 	if postLogout.Code != http.StatusSeeOther || postLogout.Header().Get("Location") != "/goodbye" {
 		t.Fatalf("POST /staff/logout/ = (%d, %q)", postLogout.Code, postLogout.Header().Get("Location"))
 	}
@@ -352,9 +352,9 @@ func TestAuthLoginViewAuthentication(t *testing.T) {
 		t.Fatalf("expected HandleLoginCalls == 2, got %d", viewAuth.HandleLoginCalls)
 	}
 
-	// Protected route redirects unauthenticated user to /staff/login/?next=...
+	// Protected route redirects unauthenticated user to /staff/login/?_next=...
 	protRec := env.Get("/staff/apps/testapp/test_item/")
-	if protRec.Code != http.StatusFound || protRec.Header().Get("Location") != "/staff/login/?next=%2Fstaff%2Fapps%2Ftestapp%2Ftest_item%2F" {
+	if protRec.Code != http.StatusFound || protRec.Header().Get("Location") != "/staff/login/?_next=%2Fstaff%2Fapps%2Ftestapp%2Ftest_item%2F" {
 		t.Fatalf("protected route with LoginViewAuthentication = (%d, %q)", protRec.Code, protRec.Header().Get("Location"))
 	}
 

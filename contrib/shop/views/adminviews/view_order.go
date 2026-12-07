@@ -189,7 +189,7 @@ func ViewAddOrder(w http.ResponseWriter, r *http.Request) {
 			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				backURL = q
 			}
 
@@ -326,7 +326,7 @@ func ViewEditOrder(w http.ResponseWriter, r *http.Request, instance *orders.Orde
 			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				backURL = q
 			}
 

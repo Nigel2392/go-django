@@ -85,35 +85,35 @@ type ExportColumn[T any] interface {
 	ExportValue(r *http.Request, object T) (interface{}, error)
 }
 
-type listView__QuerySetGetter[T attrs.Definer] interface {
+type ListView__QuerySetGetter[T attrs.Definer] interface {
 	GetQuerySet(r *http.Request) (*queries.QuerySet[T], error)
 }
 
-type listView__QuerySetFilterer[T attrs.Definer] interface {
+type ListView__QuerySetFilterer[T attrs.Definer] interface {
 	FilterQuerySet(r *http.Request, qs *queries.QuerySet[T]) (*queries.QuerySet[T], error)
 }
 
-type listView__Paginator[T attrs.Definer] interface {
+type ListView__Paginator[T attrs.Definer] interface {
 	GetPaginator(r *http.Request, qs *queries.QuerySet[T]) (pagination.Pagination[T], pagination.PageObject[T], error)
 }
 
-type listView__ContextGetter[T attrs.Definer] interface {
+type ListView__ContextGetter[T attrs.Definer] interface {
 	GetContext(r *http.Request, qs *queries.QuerySet[T], context ctx.Context) (ctx.Context, error)
 }
 
-type listView__MixinContextGetter[T attrs.Definer] interface {
+type ListView__MixinContextGetter[T attrs.Definer] interface {
 	GetContext(r *http.Request, view views.View, qs *queries.QuerySet[T], context ctx.Context) (ctx.Context, error)
 }
 
-type listView__MixinHijacker[T attrs.Definer] interface {
+type ListView__MixinHijacker[T attrs.Definer] interface {
 	Hijack(w http.ResponseWriter, r *http.Request, view views.View, qs *queries.QuerySet[T], context ctx.Context) (http.ResponseWriter, *http.Request, error)
 }
 
-type listView__MixinSetup[T attrs.Definer] interface {
+type ListView__MixinSetup[T attrs.Definer] interface {
 	Setup(w http.ResponseWriter, req *http.Request, qs *queries.QuerySet[T]) (http.ResponseWriter, *http.Request)
 }
 
-type listView__MixinBinder interface {
+type ListView__MixinBinder interface {
 	Bind(w http.ResponseWriter, req *http.Request, view views.View) (http.ResponseWriter, *http.Request, views.View)
 }
 
@@ -121,15 +121,15 @@ type StringRenderer interface {
 	Render() string
 }
 
-type listView__ColumnGetter[T attrs.Definer] interface {
+type ListView__ColumnGetter[T attrs.Definer] interface {
 	GetListColumns(r *http.Request) ([]ListColumn[T], error)
 }
 
-type listView__ExportColumnGetter[T attrs.Definer] interface {
+type ListView__ExportColumnGetter[T attrs.Definer] interface {
 	ExportColumns() []ExportColumn[T]
 }
 
-type listView__ListGetter[T attrs.Definer] interface {
+type ListView__ListGetter[T attrs.Definer] interface {
 	GetList(r *http.Request, pageObject pagination.PageObject[T], columns []ListColumn[T], context ctx.Context) (StringRenderer, error)
 }
 

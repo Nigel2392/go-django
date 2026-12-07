@@ -209,7 +209,7 @@ func (v *boundDeleteView[T]) GetContext(req *http.Request) (ctx.Context, error) 
 		},
 	})
 
-	if next := req.FormValue("next"); next != "" {
+	if next := req.FormValue("_next"); next != "" {
 		c.Set("BackURL", next)
 	}
 
@@ -266,7 +266,7 @@ func (v *boundDeleteView[T]) ServePOST(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
-	if nextURL := r.FormValue("next"); nextURL != "" {
+	if nextURL := r.FormValue("_next"); nextURL != "" {
 		http.Redirect(w, r, nextURL, http.StatusSeeOther)
 		return
 	}

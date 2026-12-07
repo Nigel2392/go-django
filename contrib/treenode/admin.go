@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -73,17 +73,18 @@ func registerTreeAssets(adminSite *admin.Admin) {
 type TreeNodeListOptions[T Model] struct {
 	admin.FieldsView
 
-	PerPage           uint64
-	Ordering          []string
-	Prefetch          searches.Prefetch
-	Columns           map[string]list.ListColumn[T]
-	Format            map[string]func(v any) any
-	Filters           []filters.FilterSpec[T]
-	BulkActions       []admin.BulkAction[T]
-	GetQuerySet       func(r *http.Request, adminSite *admin.Admin, model admin.Model, parent T) *queries.QuerySet[T]
-	GetList           func(r *http.Request, adminSite *admin.Admin, model admin.Model, results []T) (list.StringRenderer, error)
-	RowActions        func(r *http.Request, next string) []*columns.ListAction[T]
-	NodeHeaderActions func(r *http.Request, node T) []menu.Action
+	PerPage             uint64
+	Ordering            []string
+	Prefetch            searches.Prefetch
+	Columns             map[string]list.ListColumn[T]
+	Format              map[string]func(v any) any
+	Filters             []filters.FilterSpec[T]
+	BulkActions         []admin.BulkAction[T]
+	GetQuerySet         func(r *http.Request, adminSite *admin.Admin, model admin.Model) *queries.QuerySet[T]
+	GetChildrenQuerySet func(r *http.Request, adminSite *admin.Admin, model admin.Model, parent T) *queries.QuerySet[T]
+	GetList             func(r *http.Request, adminSite *admin.Admin, model admin.Model, results []T) (list.StringRenderer, error)
+	RowActions          func(r *http.Request, next string) []*columns.ListAction[T]
+	NodeHeaderActions   func(r *http.Request, node T) []menu.Action
 }
 
 type AddChildModel interface {
@@ -381,9 +382,8 @@ func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin.Admin, model admin.
 	if m.Options.ChildrenListViewFn != nil {
 		return m.Options.ChildrenListViewFn(adminSite, m)
 	}
-	return TreeNodeListView[T]{
-		Admin:       adminSite,
-		Model:       m,
-		ForChildren: true,
+	return TreeNodeChildrenListView[T]{
+		Admin: adminSite,
+		Model: m,
 	}
 }

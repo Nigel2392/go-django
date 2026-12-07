@@ -17,7 +17,7 @@ func shopEditAuditAction(r *http.Request, object attrs.Definer, model string, id
 		!permissions.HasObjectPermission(r, object, extraPermissions...) {
 		return nil
 	}
-	query := url.Values{"next": {r.URL.Path}}
+	query := url.Values{"_next": {r.URL.Path}}
 	return []auditlogs.LogEntryAction{&auditlogs.BaseAction{
 		DisplayLabel: label,
 		ActionURL:    admin.AdminSite.Reverse(fmt.Sprintf("shop:%s:edit", model), id) + "?" + query.Encode(),

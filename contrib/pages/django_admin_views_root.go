@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/messages"
@@ -162,7 +162,7 @@ func chooseRootPageTypeHandler(w http.ResponseWriter, r *http.Request, a *PagesA
 			context.Set("model", m)
 			context.Set("definitions", definitions)
 
-			var next = req.URL.Query().Get("next")
+			var next = req.URL.Query().Get("_next")
 			if next != "" {
 				context.Set("BackURL", next)
 			}
@@ -328,7 +328,7 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp
 				context.Set("model", m)
 
 				var backURL string
-				if q := req.URL.Query().Get("next"); q != "" {
+				if q := req.URL.Query().Get("_next"); q != "" {
 					backURL = q
 				}
 				context.Set("BackURL", backURL)

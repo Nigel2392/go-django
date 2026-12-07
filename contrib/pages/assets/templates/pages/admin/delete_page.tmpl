@@ -29,7 +29,7 @@
                         </svg>
                     {{ end }}
                 </div>
-                <a class="model-list-item-link" href="{{ printf "%s?next=%s" (admin_url "pages:edit" $node.ID) (urlquery (admin_url "pages:delete" $context.Data.page_object.ID)) }}">
+                <a class="model-list-item-link" href="{{ printf "%s?_next=%s" (admin_url "pages:edit" $node.ID) (urlquery (admin_url "pages:delete" $context.Data.page_object.ID)) }}">
                     {{ if eq $idx 0 }}
                         <strong>{{ $node.Title }} ({{ $node.ID }})</strong>
                     {{ else }}

@@ -49,7 +49,7 @@ func getCallbackHandlerRedirect(r *http.Request) string {
 func (oa *OpenAuth2AppConfig) AuthHandler(w http.ResponseWriter, r *http.Request, a *AuthConfig) {
 	var user = authentication.Retrieve(r)
 	var redirectURL = r.URL.Query().Get(
-		"next",
+		"_next",
 	)
 	if user != nil && user.IsAuthenticated() {
 		if redirectURL == "" {
@@ -258,7 +258,7 @@ func (oa *OpenAuth2AppConfig) LoginHandler(w http.ResponseWriter, r *http.Reques
 }
 
 func (oa *OpenAuth2AppConfig) LogoutHandler(w http.ResponseWriter, r *http.Request) {
-	var redirectURL = r.URL.Query().Get("next")
+	var redirectURL = r.URL.Query().Get("_next")
 	if redirectURL == "" {
 		if oa.Config.RedirectAfterLogout != nil {
 			redirectURL = oa.Config.RedirectAfterLogout(r)

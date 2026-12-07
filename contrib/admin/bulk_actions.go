@@ -234,7 +234,7 @@ func BulkActionDelete[T attrs.Definer]() BulkAction[T] {
 
 			q := url.Values{
 				"pk_list": values,
-				"next":    []string{r.URL.RequestURI()},
+				"_next":    []string{r.URL.RequestURI()},
 			}
 			http.Redirect(w, r, fmt.Sprintf("%s?%s", bulkDeleteURL, q.Encode()), http.StatusSeeOther)
 			return 0, nil

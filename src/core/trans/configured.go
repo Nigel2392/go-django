@@ -33,6 +33,7 @@ func Matcher() (language.Matcher, error) {
 		matcherCache.locales = slices.Clone(configured)
 		matcherCache.matcher = language.NewMatcher(matcherCache.locales)
 	}
+
 	return matcherCache.matcher, nil
 }
 

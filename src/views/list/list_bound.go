@@ -12,11 +12,11 @@ import (
 )
 
 var (
-	_ listView__QuerySetGetter[attrs.Definer] = (*BoundView[attrs.Definer])(nil)
-	_ listView__Paginator[attrs.Definer]      = (*BoundView[attrs.Definer])(nil)
-	_ listView__ContextGetter[attrs.Definer]  = (*BoundView[attrs.Definer])(nil)
-	_ listView__ContextGetter[attrs.Definer]  = (*BoundView[attrs.Definer])(nil)
-	_ listView__ListGetter[attrs.Definer]     = (*BoundView[attrs.Definer])(nil)
+	_ ListView__QuerySetGetter[attrs.Definer] = (*BoundView[attrs.Definer])(nil)
+	_ ListView__Paginator[attrs.Definer]      = (*BoundView[attrs.Definer])(nil)
+	_ ListView__ContextGetter[attrs.Definer]  = (*BoundView[attrs.Definer])(nil)
+	_ ListView__ContextGetter[attrs.Definer]  = (*BoundView[attrs.Definer])(nil)
+	_ ListView__ListGetter[attrs.Definer]     = (*BoundView[attrs.Definer])(nil)
 )
 
 type BoundView[T attrs.Definer] struct {

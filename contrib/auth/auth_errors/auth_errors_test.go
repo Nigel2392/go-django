@@ -110,8 +110,8 @@ func TestRegisterHook_AndOnAuthenticationError(t *testing.T) {
 		if w.Code != http.StatusFound {
 			t.Fatalf("expected 302 Found, got %d", w.Code)
 		}
-		if loc := w.Header().Get("Location"); loc != "/auth/login/?next=%2Fsecret%3Ftab%3D1" {
-			t.Errorf("Location = %q, want /auth/login/?next=%%2Fsecret%%3Ftab%%3D1", loc)
+		if loc := w.Header().Get("Location"); loc != "/auth/login/?_next=%2Fsecret%3Ftab%3D1" {
+			t.Errorf("Location = %q, want /auth/login/?_next=%%2Fsecret%%3Ftab%%3D1", loc)
 		}
 	})
 

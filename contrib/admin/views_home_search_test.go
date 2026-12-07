@@ -64,10 +64,10 @@ func TestHomeViewRenderingAndCustomBaseURL(t *testing.T) {
 		},
 			newTestSearchableListModelConfig[*TestItem](
 				ModelOptions[*TestItem]{
-					Model:       &TestItem{},
+					Model:        &TestItem{},
 					NameOverride: "item",
-					Label:       trans.S("Item"),
-					PluralLabel: trans.S("Items"),
+					Label:        trans.S("Item"),
+					PluralLabel:  trans.S("Items"),
 				},
 				AdminListView[*TestItem]{
 					FieldsView: FieldsView{Fields: []string{"ID", "Name"}},
@@ -255,14 +255,14 @@ func TestAdminAppIndexView(t *testing.T) {
 
 	appURL := baseURL + "/apps/" + appName + "/"
 
-	// Without <name>:view_app:<app> permission -> redirects to <baseUrl>/relogin/?next=...
+	// Without <name>:view_app:<app> permission -> redirects to <baseUrl>/relogin/?_next=...
 	recDenied := env.Get(appURL)
 	if recDenied.Code != http.StatusSeeOther {
 		t.Fatalf("expected 303 redirect without view_app permission, got %d", recDenied.Code)
 	}
 	loc := recDenied.Header().Get("Location")
-	if !strings.HasPrefix(loc, baseURL+"/relogin/?next=") {
-		t.Errorf("expected redirect to %s/relogin/?next=..., got %q", baseURL, loc)
+	if !strings.HasPrefix(loc, baseURL+"/relogin/?_next=") {
+		t.Errorf("expected redirect to %s/relogin/?_next=..., got %q", baseURL, loc)
 	}
 
 	// Grant <name>:view_app:<app> -> 200 OK
@@ -391,7 +391,7 @@ func TestSearchViewMultiModelSwitchingAndEditLinks(t *testing.T) {
 		t.Errorf("did not expect non-matching item 'Beta Gadget' in search results")
 	}
 
-	// Edit link includes ?next= pointing to <baseUrl>/search/
+	// Edit link includes ?_next= pointing to <baseUrl>/search/
 	itemEditLinks := doc.Find(fmt.Sprintf(`#list_root a[href^="%s/apps/testapp/item/edit/"]`, baseURL))
 	if itemEditLinks.Length() == 0 {
 		t.Fatalf("expected edit link for TestItem in search results; HTML:\n%s", mustHTML(doc.Find("#list_root")))
@@ -401,9 +401,9 @@ func TestSearchViewMultiModelSwitchingAndEditLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to parse edit link %q: %v", editHref, err)
 	}
-	nextVal := parsedEdit.Query().Get("next")
+	nextVal := parsedEdit.Query().Get("_next")
 	if !strings.HasPrefix(nextVal, baseURL+"/search/?") {
-		t.Errorf("expected edit link ?next= to point to %s/search/?..., got %q (full href=%q)", baseURL, nextVal, editHref)
+		t.Errorf("expected edit link ?_next= to point to %s/search/?..., got %q (full href=%q)", baseURL, nextVal, editHref)
 	}
 
 	// 2. Switch model via ?content_type=<TestNote ShortTypeName> (proves swapped FindDefinition fix)
@@ -441,8 +441,8 @@ func TestSearchViewMultiModelSwitchingAndEditLinks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to parse note edit link %q: %v", noteEditHref, err)
 	}
-	if next := parsedNoteEdit.Query().Get("next"); !strings.HasPrefix(next, baseURL+"/search/?") {
-		t.Errorf("expected note edit link ?next= to point to %s/search/?..., got %q", baseURL, next)
+	if next := parsedNoteEdit.Query().Get("_next"); !strings.HasPrefix(next, baseURL+"/search/?") {
+		t.Errorf("expected note edit link ?_next= to point to %s/search/?..., got %q", baseURL, next)
 	}
 
 	// 3. Without <name>:edit permission, edit links are omitted cleanly

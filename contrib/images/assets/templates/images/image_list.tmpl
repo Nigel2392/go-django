@@ -65,7 +65,7 @@
             </div>
         </div>
         
-        <input type="hidden" name="next" value="{{ .Request.URL.Path }}">
+        <input type="hidden" name="_next" value="{{ .Request.URL.Path }}">
 
         <div id="content__body">
             <div class="images-list list-wrapper">
@@ -82,12 +82,12 @@
                         <div class="image-checkbox">
                             <input type="checkbox" class="form-input" name="pk_list" value="{{ $image.ID }}" id="image-{{ $image.ID }}" />
                             {{ if $allowsEdit }}
-                                <a href="{{ model_url $model "edit" $image.ID }}?next={{ urlquery $request.URL.Path }}" class="link">
+                                <a href="{{ model_url $model "edit" $image.ID }}?_next={{ urlquery $request.URL.Path }}" class="link">
                                     {{ T "Edit" }}
                                 </a>
                             {{ end }}
                             {{ if $allowsDelete }}
-                                <a href="{{ model_url $model "delete" $image.ID }}?next={{ urlquery $request.URL.Path }}" class="link danger">
+                                <a href="{{ model_url $model "delete" $image.ID }}?_next={{ urlquery $request.URL.Path }}" class="link danger">
                                     {{ T "Delete" }}
                                 </a>
                             {{ end }}

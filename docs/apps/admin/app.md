@@ -123,10 +123,10 @@ type LoginForm interface {
 ```
 
 - When `GetLoginHandler` is non-nil, it takes precedence over `GetLoginForm` on `admin:login`.
-- When `GetLoginHandler` is `nil`, `admin.LoginHandler` renders `"admin/views/auth/login.tmpl"`, creates the form using `GetLoginForm`, invokes `form.Login()`, emits `core.SIGNAL_LOGIN_FAILED` on invalid submissions, and redirects to `?next=` or `admin:home`.
-- During `AdminSite.Init`, `admin` registers `autherrors.OnAuthenticationError(RedirectLoginFailedToAdmin)`. Whenever `autherrors.Fail(...)` is raised on a URL matching `AdminSite.Route`, it redirects the user to `admin:login` (preserving `?next=...`) instead of the global `auth:login` route.
+- When `GetLoginHandler` is `nil`, `admin.LoginHandler` renders `"admin/views/auth/login.tmpl"`, creates the form using `GetLoginForm`, invokes `form.Login()`, emits `core.SIGNAL_LOGIN_FAILED` on invalid submissions, and redirects to `?_next=` or `admin:home`.
+- During `AdminSite.Init`, `admin` registers `autherrors.OnAuthenticationError(RedirectLoginFailedToAdmin)`. Whenever `autherrors.Fail(...)` is raised on a URL matching `AdminSite.Route`, it redirects the user to `admin:login` (preserving `?_next=...`) instead of the global `auth:login` route.
 - Two helper functions support access failures and redirects:
-  - `admin.ReLogin(w, r, nextURL...)`: Redirects (`303 See Other`) to `admin:relogin` with optional `?next=`. Authenticated users without admin permissions see `"admin/views/auth/relogin.tmpl"`; if the user is already an admin, `reloginHandler` redirects to `next` or `admin:home`.
+  - `admin.ReLogin(w, r, nextURL...)`: Redirects (`303 See Other`) to `admin:relogin` with optional `?_next=`. Authenticated users without admin permissions see `"admin/views/auth/relogin.tmpl"`; if the user is already an admin, `reloginHandler` redirects to `next` or `admin:home`.
   - `admin.Home(w, r, errorMessage...)`: Flashes an optional `messages.Error(r, ...)` message and redirects (`303 See Other`) to the `"admin"` route.
 
 ---

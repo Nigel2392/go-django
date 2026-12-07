@@ -13,6 +13,11 @@
     {{ $model := (.Get "model") }}
     <form method="post" class="admin-form" enctype="multipart/form-data" data-controller="form">
         {{ csrf_field }}
+        
+        {{ $BackURL := (.Get "BackURL") }}
+        {{ if $BackURL }}
+            <input type="hidden" name="_next" value="{{ $BackURL }}"/>
+        {{ end }}
 
         {{ $Form := (.Get "form") }}
         {{ include $Form.ErrorList "admin/shared/forms/error_list.tmpl" }}

@@ -195,7 +195,7 @@ func addNextUrl(current string, next string) string {
 		return current
 	}
 	var q = u.Query()
-	q.Set("next", next)
+	q.Set("_next", next)
 	u.RawQuery = q.Encode()
 	return u.String()
 }

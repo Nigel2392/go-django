@@ -415,8 +415,8 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	nextRootEsc := url.QueryEscape("/staff/apps/shop/category/")
 	for _, wantHref := range []string{
 		fmt.Sprintf("/staff/apps/shop/category/%d/", electronics.ID),
-		fmt.Sprintf("/staff/apps/shop/category/add/%d/?next=%s", electronics.ID, nextRootEsc),
-		fmt.Sprintf("/staff/apps/shop/category/delete/%d/?next=%s", electronics.ID, nextRootEsc),
+		fmt.Sprintf("/staff/apps/shop/category/add/%d/?_next=%s", electronics.ID, nextRootEsc),
+		fmt.Sprintf("/staff/apps/shop/category/delete/%d/?_next=%s", electronics.ID, nextRootEsc),
 	} {
 		if docRoot.Find(fmt.Sprintf(`a[href="%s"]`, wantHref)).Length() == 0 {
 			t.Fatalf("expected link %q in root list HTML", wantHref)
@@ -574,9 +574,9 @@ func TestCategoryTreeAdminCreateRootView(t *testing.T) {
 		t.Fatalf("POST valid root 1 -> (%d, %q), want (303, %q)\nBody:%s", recPost1.Code, recPost1.Header().Get("Location"), indexURL, recPost1.Body.String())
 	}
 
-	// 4. POST second root category with ?next=... creates second sibling root & redirects to next
+	// 4. POST second root category with ?_next=... creates second sibling root & redirects to next
 	customNext := "/staff/after-root-create/"
-	recPost2 := env.postForm(addURL+"?next="+url.QueryEscape(customNext), url.Values{
+	recPost2 := env.postForm(addURL+"?_next="+url.QueryEscape(customNext), url.Values{
 		"Name": {"Books"},
 		"Slug": {"books"},
 	})
@@ -728,9 +728,9 @@ func TestCategoryTreeAdminAddChildView(t *testing.T) {
 		t.Fatalf("unexpected grandchild node: %+v (parent: %+v)", smartphones, phonesReloaded)
 	}
 
-	// 5. POST AddChildView with ?next=... respects next redirect
+	// 5. POST AddChildView with ?_next=... respects next redirect
 	nextURL := "/staff/apps/shop/category/"
-	recPostNext := env.postForm(addChildURL+"?next="+url.QueryEscape(nextURL), url.Values{
+	recPostNext := env.postForm(addChildURL+"?_next="+url.QueryEscape(nextURL), url.Values{
 		"Name": {"Laptops"},
 		"Slug": {"laptops"},
 	})
@@ -782,10 +782,10 @@ func TestCategoryTreeAdminDeleteView(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. GET delete confirmation page for child with ?next=...
+	// 1. GET delete confirmation page for child with ?_next=...
 	parentURL := fmt.Sprintf("/staff/apps/shop/category/%d/", electronics.ID)
 	delPhonesURL := fmt.Sprintf("/staff/apps/shop/category/delete/%d/", phones.ID)
-	recGet := env.get(delPhonesURL + "?next=" + url.QueryEscape(parentURL))
+	recGet := env.get(delPhonesURL + "?_next=" + url.QueryEscape(parentURL))
 	if recGet.Code != http.StatusOK {
 		t.Fatalf("GET %s -> %d: %s", delPhonesURL, recGet.Code, recGet.Body.String())
 	}
@@ -794,12 +794,12 @@ func TestCategoryTreeAdminDeleteView(t *testing.T) {
 	if !strings.Contains(doc.Find(".alert.danger").Text(), "Phones") {
 		t.Fatalf("expected delete confirmation to mention Phones, got %q", doc.Find(".alert.danger").Text())
 	}
-	if gotNext, _ := doc.Find(`input[type="hidden"][name="next"]`).Attr("value"); gotNext != parentURL {
+	if gotNext, _ := doc.Find(`input[type="hidden"][name="_next"]`).Attr("value"); gotNext != parentURL {
 		t.Fatalf("hidden next = %q, want %q", gotNext, parentURL)
 	}
 
 	// 2. POST delete child (Phones) -> deletes Phones + grandchild Smartphones, decrements Electronics.Numchild from 2 -> 1
-	recPostChild := env.postForm(delPhonesURL, url.Values{"next": {parentURL}})
+	recPostChild := env.postForm(delPhonesURL, url.Values{"_next": {parentURL}})
 	if recPostChild.Code != http.StatusSeeOther || recPostChild.Header().Get("Location") != parentURL {
 		t.Fatalf("POST delete child -> (%d, %q), want (303, %q)", recPostChild.Code, recPostChild.Header().Get("Location"), parentURL)
 	}
@@ -973,8 +973,8 @@ func TestCategoryTreeAdminPermissionsAndNoAdminLeaks(t *testing.T) {
 		loc := rec.Header().Get("Location")
 		assertNoAdminURLLeaks(t, loc)
 		assertNoAdminURLLeaks(t, rec.Body.String())
-		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/staff/relogin/?next=") {
-			t.Fatalf("%s %s without perm -> (%d, %q), want (303, /staff/relogin/?next=...)", tc.method, tc.path, rec.Code, loc)
+		if rec.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/staff/relogin/?_next=") {
+			t.Fatalf("%s %s without perm -> (%d, %q), want (303, /staff/relogin/?_next=...)", tc.method, tc.path, rec.Code, loc)
 		}
 	}
 
@@ -1006,7 +1006,7 @@ func TestCategoryTreeAdminPermissionsAndNoAdminLeaks(t *testing.T) {
 	recObjDenied := env.postForm(addChildPath, url.Values{"Name": {"Blocked"}, "Slug": {"blocked"}})
 	loc := recObjDenied.Header().Get("Location")
 	assertNoAdminURLLeaks(t, loc)
-	if recObjDenied.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/staff/relogin/?next=") {
+	if recObjDenied.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/staff/relogin/?_next=") {
 		t.Fatalf("POST AddChildView with per-object denial -> (%d, %q), want 303 to /staff/relogin/", recObjDenied.Code, loc)
 	}
 	if mustReloadCategory(t, root.ID).Numchild != 1 {

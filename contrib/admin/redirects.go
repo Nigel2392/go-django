@@ -16,7 +16,7 @@ func (r *redirects) Login(w http.ResponseWriter, req *http.Request, nextURL ...s
 	var redirectURL = r.admin.Reverse("relogin")
 	if len(nextURL) > 0 {
 		redirectURL = fmt.Sprintf(
-			"%s?next=%s",
+			"%s?_next=%s",
 			redirectURL,
 			url.QueryEscape(nextURL[0]),
 		)

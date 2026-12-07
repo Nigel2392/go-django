@@ -461,7 +461,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		})
 
 		// 1. AuthHandler sets redirect cookie and redirects 302 to mock OAuth authorize URL
-		respAuth, err := c.Get(baseURL + "/auth2/mock?next=/welcome/dashboard")
+		respAuth, err := c.Get(baseURL + "/auth2/mock?_next=/welcome/dashboard")
 		if err != nil {
 			t.Fatalf("GET /auth2/mock: %v", err)
 		}
@@ -536,7 +536,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// 3. AuthHandler when already authenticated immediately redirects 303 to ?next or "/"
-		respAlready, err := c.Get(baseURL + "/auth2/mock?next=/already-done")
+		respAlready, err := c.Get(baseURL + "/auth2/mock?_next=/already-done")
 		if err != nil {
 			t.Fatalf("GET /auth2/mock when authenticated: %v", err)
 		}
@@ -623,7 +623,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// Logout when unauthenticated with ?next redirects cleanly
-		respUnauthLogout, err := c.Get(baseURL + "/auth2/logout?next=/public")
+		respUnauthLogout, err := c.Get(baseURL + "/auth2/logout?_next=/public")
 		if err != nil {
 			t.Fatalf("GET unauth logout: %v", err)
 		}
@@ -645,7 +645,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		c := newClient()
 		insecureBaseURL := "http://test.local"
-		respAuth, err := c.Get(insecureBaseURL + "/auth2/mock?next=/ignored")
+		respAuth, err := c.Get(insecureBaseURL + "/auth2/mock?_next=/ignored")
 		if err != nil {
 			t.Fatalf("GET /auth2/mock over http: %v", err)
 		}

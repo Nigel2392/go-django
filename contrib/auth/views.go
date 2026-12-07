@@ -54,7 +54,7 @@ func (v *AuthView[T]) GetContext(req *http.Request) (ctx.Context, error) {
 	}
 
 	var loginURL = django.Reverse(Auth.LoginReverseURL)
-	var nextURL = req.URL.Query().Get("next")
+	var nextURL = req.URL.Query().Get("_next")
 
 	context.Set("FormURL", loginURL)
 	if nextURL != "" {
@@ -107,7 +107,7 @@ checkFormErr:
 	return v.BaseView.Render(w, req, v.GetTemplates(req), context)
 
 formSuccess:
-	var nextURL = req.URL.Query().Get("next")
+	var nextURL = req.URL.Query().Get("_next")
 	if nextURL == "" {
 		var nextURLSetting = djangoapps.CONFIG.Get[interface{}](
 			APPVAR_LOGIN_REDIRECT_URL,
@@ -187,7 +187,7 @@ func LogoutView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var redirectURL = r.URL.Query().Get(
-		"next",
+		"_next",
 	)
 	if redirectURL == "" {
 		redirectURL = django.Reverse(

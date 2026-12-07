@@ -20,9 +20,9 @@ import (
 )
 
 var (
-	_ listView__ColumnGetter[attrs.Definer]   = (*View[attrs.Definer])(nil)
-	_ listView__QuerySetGetter[attrs.Definer] = (*View[attrs.Definer])(nil)
-	_ listView__Paginator[attrs.Definer]      = (*View[attrs.Definer])(nil)
+	_ ListView__ColumnGetter[attrs.Definer]   = (*View[attrs.Definer])(nil)
+	_ ListView__QuerySetGetter[attrs.Definer] = (*View[attrs.Definer])(nil)
+	_ ListView__Paginator[attrs.Definer]      = (*View[attrs.Definer])(nil)
 	_ views.View                              = (*View[attrs.Definer])(nil)
 	_ views.ControlledView                    = (*View[attrs.Definer])(nil)
 )
@@ -53,7 +53,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 
 	var err error
 	var qs *queries.QuerySet[T]
-	if getter, ok := view.(listView__QuerySetGetter[T]); ok {
+	if getter, ok := view.(ListView__QuerySetGetter[T]); ok {
 		qs, err = getter.GetQuerySet(r)
 	} else {
 		qs, err = v.GetQuerySet(r)
@@ -65,7 +65,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 
 	qs = qs.WithContext(r.Context())
 
-	if getter, ok := view.(listView__QuerySetFilterer[T]); ok {
+	if getter, ok := view.(ListView__QuerySetFilterer[T]); ok {
 		qs, err = getter.FilterQuerySet(r, qs)
 		if err != nil {
 			v.onError(w, r, err)
@@ -80,7 +80,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			continue
 		}
 
-		if filterer, ok := mixin.Root.(listView__QuerySetFilterer[T]); ok {
+		if filterer, ok := mixin.Root.(ListView__QuerySetFilterer[T]); ok {
 			qs, err = filterer.FilterQuerySet(r, qs)
 			if err != nil {
 				v.onError(w, r, err)
@@ -117,7 +117,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		}
 
 		for {
-			if setup, ok := mixin.Root.(listView__MixinSetup[T]); ok {
+			if setup, ok := mixin.Root.(ListView__MixinSetup[T]); ok {
 				w, r = setup.Setup(w, r, qs)
 			}
 
@@ -125,7 +125,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 				return
 			}
 
-			if binder, ok := mixin.Root.(listView__MixinBinder); ok {
+			if binder, ok := mixin.Root.(ListView__MixinBinder); ok {
 				w, r, mixin.Root = binder.Bind(w, r, mixin.Root)
 			} else {
 				break
@@ -141,7 +141,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		paginator  pagination.Pagination[T]
 		pageObject pagination.PageObject[T]
 	)
-	if getter, ok := view.(listView__Paginator[T]); ok {
+	if getter, ok := view.(ListView__Paginator[T]); ok {
 		paginator, pageObject, err = getter.GetPaginator(r, qs)
 	} else {
 		paginator, pageObject, err = v.GetPaginator(r, qs)
@@ -179,7 +179,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			continue
 		}
 
-		if getter, ok := mixin.Root.(listView__ContextGetter[T]); ok {
+		if getter, ok := mixin.Root.(ListView__ContextGetter[T]); ok {
 			viewCtx, err = getter.GetContext(r, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)
@@ -187,7 +187,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			}
 		}
 
-		if getter, ok := mixin.Root.(listView__MixinContextGetter[T]); ok {
+		if getter, ok := mixin.Root.(ListView__MixinContextGetter[T]); ok {
 			viewCtx, err = getter.GetContext(r, view, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)
@@ -196,7 +196,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 		}
 	}
 
-	if getter, ok := view.(listView__ContextGetter[T]); ok {
+	if getter, ok := view.(ListView__ContextGetter[T]); ok {
 		viewCtx, err = getter.GetContext(r, qs, viewCtx)
 		if err != nil {
 			v.onError(w, r, err)
@@ -211,7 +211,7 @@ func (v *View[T]) TakeControl(w http.ResponseWriter, r *http.Request, view views
 			continue
 		}
 
-		if getter, ok := mixin.Root.(listView__MixinHijacker[T]); ok {
+		if getter, ok := mixin.Root.(ListView__MixinHijacker[T]); ok {
 			wr, req, err := getter.Hijack(w, r, view, qs, viewCtx)
 			if err != nil {
 				v.onError(w, r, err)

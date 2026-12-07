@@ -93,7 +93,7 @@ All five `auth` settings are defined in `contrib/auth/settings.go`:
 | `APPVAR_AUTH_EMAIL_LOGIN` | `"AUTH_EMAIL_LOGIN"` | `bool` | `false` | Authenticate via `email` instead of `username` in login forms and CLI lookups. |
 | `APPVAR_REGISTER_AUTH_URLS` | `"REGISTER_AUTH_URLS"` | `bool` | `true` | Mount `/auth/login`, `/auth/register`, and `/auth/logout` routes in `app.Routing`. |
 | `APPVAR_ALLOW_USER_REGISTER` | `"ALLOW_USER_REGISTER"` | `bool` | `true` | Mount `/auth/register` when `REGISTER_AUTH_URLS` is `true`. |
-| `APPVAR_LOGIN_REDIRECT_URL` | `"LOGIN_REDIRECT_URL"` | `string` or `func(*http.Request) string` | `DEFAULT_LOGIN_REDIRECT_URL` (`"/"`) | Destination after login/register when no `?next=` query parameter is present, or when visiting login while already authenticated. |
+| `APPVAR_LOGIN_REDIRECT_URL` | `"LOGIN_REDIRECT_URL"` | `string` or `func(*http.Request) string` | `DEFAULT_LOGIN_REDIRECT_URL` (`"/"`) | Destination after login/register when no `?_next=` query parameter is present, or when visiting login while already authenticated. |
 | `APPVAR_LOGIN_VIEW_REVERSE_URL` | `"LOGIN_VIEW_REVERSE_URL"` | `string` | `"auth:login"` | Named route used by `autherrors.RegisterHook` and `AuthView` to build login redirect URLs. |
 
 `AuthApplication.Check` emits two startup warnings via [Checks](../../checks.md) when defaults are left unset:
@@ -157,7 +157,7 @@ tpl.Add(tpl.Config{
 <!-- templates/auth/login.tmpl -->
 {{ define "login" }}
 <form method="post" action="{{ .Get "FormURL" }}">
-    <input type="hidden" name="next" value="{{ .Get "NextURL" }}">
+    <input type="hidden" name="_next" value="{{ .Get "NextURL" }}">
     {{ $f := .Get "Form" }}
     {{ range $f.ErrorList }}
         <div class="form-error">{{ . }}</div>
@@ -201,7 +201,7 @@ regView := auth.RegisterView(&views.BaseView{
 app.Mux.Handle(mux.ANY, "/accounts/register", views.Serve(regView), "accounts_register")
 ```
 
-After a valid submission, `AuthView` runs `OnSuccess` (if set) and redirects `303 See Other` to `?next=` or `APPVAR_LOGIN_REDIRECT_URL`. `LogoutView` requires `POST`, logs the user out if authenticated, and redirects `303 See Other` to `?next=` or the reversed `Auth.LoginReverseURL`.
+After a valid submission, `AuthView` runs `OnSuccess` (if set) and redirects `303 See Other` to `?_next=` or `APPVAR_LOGIN_REDIRECT_URL`. `LogoutView` requires `POST`, logs the user out if authenticated, and redirects `303 See Other` to `?_next=` or the reversed `Auth.LoginReverseURL`.
 
 ---
 
@@ -303,7 +303,7 @@ func OnAuthenticationError(h AuthErrorHook)
 Calling `autherrors.Fail(http.StatusUnauthorized, "Login required", r.URL.RequestURI())` panics with an `*AuthenticationError` (status `0` defaults to `401`). During `auth.Init`, `autherrors.RegisterHook(Auth.LoginReverseURL)` attaches a `django.HOOK_SERVER_ERROR` handler that:
 
 1. Runs registered `OnAuthenticationError` hooks in order. If any returns `written == true`, handling stops (for example, [Admin](../admin/app.md) registers `RedirectLoginFailedToAdmin` to redirect `/admin/*` requests to `admin:login`, or an API app can return JSON `401`).
-2. Otherwise reverses `reversePath` (default `"auth:login"`), appends `?next=<NextURL>` if present, and responds with `302 Found`.
+2. Otherwise reverses `reversePath` (default `"auth:login"`), appends `?_next=<NextURL>` if present, and responds with `302 Found`.
 
 Defined error constants in `autherrors`:
 

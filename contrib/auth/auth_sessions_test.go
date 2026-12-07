@@ -165,7 +165,7 @@ func TestAuthSessions_FullSessionLifecycleAndFinalizer(t *testing.T) {
 	}
 
 	// 3. Logout destroys session and unauthenticates subsequent requests
-	respLogout, err := client.Post("http://test.local/auth/logout?next=/out", "", nil)
+	respLogout, err := client.Post("http://test.local/auth/logout?_next=/out", "", nil)
 	if err != nil {
 		t.Fatalf("POST /auth/logout: %v", err)
 	}

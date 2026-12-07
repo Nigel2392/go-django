@@ -26,7 +26,7 @@ import (
 
 var (
 	_ views.View                                  = (*ListObjectMixin[attrs.Definer])(nil)
-	_ listView__MixinContextGetter[attrs.Definer] = (*ListObjectMixin[attrs.Definer])(nil)
+	_ ListView__MixinContextGetter[attrs.Definer] = (*ListObjectMixin[attrs.Definer])(nil)
 )
 
 type ListObjectMixin[T attrs.Definer] struct {
@@ -38,7 +38,7 @@ type ListObjectMixin[T attrs.Definer] struct {
 func (m *ListObjectMixin[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
 
 func (m *ListObjectMixin[T]) GetContext(r *http.Request, view views.View, qs *queries.QuerySet[T], viewCtx ctx.Context) (ctx.Context, error) {
-	var listGetter, ok = view.(listView__ListGetter[T])
+	var listGetter, ok = view.(ListView__ListGetter[T])
 	if !ok {
 		return viewCtx, nil
 	}
@@ -47,7 +47,7 @@ func (m *ListObjectMixin[T]) GetContext(r *http.Request, view views.View, qs *qu
 		err     error
 		columns []ListColumn[T]
 	)
-	if colGetter, ok := view.(listView__ColumnGetter[T]); ok {
+	if colGetter, ok := view.(ListView__ColumnGetter[T]); ok {
 		columns, err = colGetter.GetListColumns(r)
 	} else {
 		columns, err = m.ListView.GetListColumns(r)
@@ -255,7 +255,7 @@ func (m *ListExportMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view
 	}
 
 	var exportCols []ExportColumn[T]
-	if colGetter, ok := view.(listView__ExportColumnGetter[T]); ok && len(m.Columns) == 0 {
+	if colGetter, ok := view.(ListView__ExportColumnGetter[T]); ok && len(m.Columns) == 0 {
 		exportCols = colGetter.ExportColumns()
 	} else {
 		exportCols = m.Columns

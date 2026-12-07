@@ -221,8 +221,8 @@ Once started with `admin` installed, navigate to `http://127.0.0.1:8080/admin/lo
 | Path | Reverse Name | Handler | Notes |
 | --- | --- | --- | --- |
 | `/auth2/login` | `"auth2:login"` | `App.LoginHandler` | Also hooked via `autherrors.RegisterHook("auth2:login")` |
-| `/auth2/logout` | `"auth2:logout"` | `App.LogoutHandler` | Supports `?next=` or `Config.RedirectAfterLogout` |
-| `/auth2/<<provider>>` | `"auth2:provider"` | `App.AuthHandler` | Stores optional `?next=` in a cookie and redirects to provider |
+| `/auth2/logout` | `"auth2:logout"` | `App.LogoutHandler` | Supports `?_next=` or `Config.RedirectAfterLogout` |
+| `/auth2/<<provider>>` | `"auth2:provider"` | `App.AuthHandler` | Stores optional `?_next=` in a cookie and redirects to provider |
 | `/auth2/<<provider>>/callback` | `"auth2:provider:callback"` | `App.CallbackHandler` | Exchanges code, fetches profile, creates/loads user, calls `Login` |
 
 ### Session and Request Helpers
@@ -350,4 +350,4 @@ Prompts interactively for the user's `UniqueIdentifier` and `Provider` name, the
 - **`LoginHandler` template is not bundled**: `/auth2/login` (`App.LoginHandler`) renders `"oauth2/login.tmpl"` with `BaseTemplateKey: "oauth2"`. The bundled assets in `contrib/openauth2` only include `oauth2/admin/login.tmpl` and `oauth2/admin/components/providers.tmpl`, so if you route users to `/auth2/login` directly you must supply and register an `oauth2/login.tmpl` template (or link directly to `/auth2/<provider>` or `/admin/login`).
 - **Existing-user tokens and profile data are not updated on re-login**: In `CallbackHandler`, when an existing user signs in again, `Update(user)` runs on the previously fetched `user` without copying the newly fetched `rawData` or exchanged `token` fields onto `user` first.
 - **Static `State` parameter**: `AuthHandler` defaults `State` to `"state"` (or the static `AuthConfig.State` value), and `CallbackHandler` does not validate a `state` query parameter on the callback request.
-- **Redirect cookie and logout fallback**: The `openauth2.redirectURL` cookie storing `?next=` is created with `Secure: true` (requiring HTTPS or localhost secure-context handling), and `LogoutHandler` redirects to `""` if both `?next=` and `Config.RedirectAfterLogout` are empty.
+- **Redirect cookie and logout fallback**: The `openauth2.redirectURL` cookie storing `?_next=` is created with `Secure: true` (requiring HTTPS or localhost secure-context handling), and `LogoutHandler` redirects to `""` if both `?_next=` and `Config.RedirectAfterLogout` are empty.

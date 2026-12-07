@@ -29,7 +29,7 @@
 
         {{ $BackURL := (.Get "BackURL") }}
         {{ if $BackURL }}
-            <input type="hidden" name="next" value="{{ $BackURL }}">
+            <input type="hidden" name="_next" value="{{ $BackURL }}">
         {{ end }}
 
         {{ range $field := .Data.form.Fields }}

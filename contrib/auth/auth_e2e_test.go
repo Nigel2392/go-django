@@ -815,7 +815,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 	t.Run("GetLoginAndRegisterPages", func(t *testing.T) {
 		client := newNoRedirectClient()
 
-		resp, err := client.Get(baseURL + "/auth/login?next=/dashboard")
+		resp, err := client.Get(baseURL + "/auth/login?_next=/dashboard")
 		if err != nil {
 			t.Fatalf("GET /auth/login: %v", err)
 		}
@@ -864,8 +864,8 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 			t.Errorf("expected 200 with form-error on invalid register, got %d body=%s", respBad.StatusCode, string(badBody))
 		}
 
-		// Valid register redirects 303 to ?next=/e2e-auth/target and persists user in DB
-		respGood, err := client.PostForm(baseURL+"/auth/register?next=/e2e-auth/target", url.Values{
+		// Valid register redirects 303 to ?_next=/e2e-auth/target and persists user in DB
+		respGood, err := client.PostForm(baseURL+"/auth/register?_next=/e2e-auth/target", url.Values{
 			"email":           {"e2e_reg@example.com"},
 			"username":        {"e2e_reg_user"},
 			"password":        {"ValidPass1!"},
@@ -941,7 +941,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 		}
 
 		// Valid login with ?next
-		respOk, err := client.PostForm(baseURL+"/auth/login?next=/custom-next", url.Values{
+		respOk, err := client.PostForm(baseURL+"/auth/login?_next=/custom-next", url.Values{
 			"username": {u.Username},
 			"password": {"ValidPass1!"},
 		})
@@ -1040,7 +1040,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 			t.Errorf("authenticated GET /auth/login expected 302 -> /home-redirect, got %d -> %q", respAlready.StatusCode, respAlready.Header.Get("Location"))
 		}
 
-		// POST /auth/logout?next=/goodbye fires SIGNAL_USER_LOGGED_OUT and redirects
+		// POST /auth/logout?_next=/goodbye fires SIGNAL_USER_LOGGED_OUT and redirects
 		var loggedOutFired bool
 		rOut, _ := core.SIGNAL_USER_LOGGED_OUT.Listen(ctx, func(_ context.Context, _ signals.Signal[core.UserWithRequest], _ core.UserWithRequest) error {
 			loggedOutFired = true
@@ -1048,7 +1048,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 		})
 		t.Cleanup(func() { _ = core.SIGNAL_USER_LOGGED_OUT.Disconnect(ctx, rOut) })
 
-		respLogout, err := client.Post(baseURL+"/auth/logout?next=/goodbye", "", nil)
+		respLogout, err := client.Post(baseURL+"/auth/logout?_next=/goodbye", "", nil)
 		if err != nil {
 			t.Fatalf("POST /auth/logout authenticated: %v", err)
 		}
@@ -1065,7 +1065,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 		u := createTestUser(t, ctx, "e2e_custom@example.com", "e2e_custom", "ValidPass1!", true, false)
 		client := newNoRedirectClient()
 
-		respOk, err := client.PostForm(baseURL+"/e2e-auth/custom-view?next=/done", url.Values{
+		respOk, err := client.PostForm(baseURL+"/e2e-auth/custom-view?_next=/done", url.Values{
 			"username": {u.Username},
 			"password": {"ValidPass1!"},
 		})
@@ -1093,7 +1093,7 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 	t.Run("AuthErrors_HookInE2EServer", func(t *testing.T) {
 		client := newNoRedirectClient()
 
-		// Default hook redirects 302 to /auth/login/?next=...
+		// Default hook redirects 302 to /auth/login/?_next=...
 		resp, err := client.Get(baseURL + "/e2e-auth/fail?tab=2")
 		if err != nil {
 			t.Fatalf("GET /e2e-auth/fail: %v", err)
@@ -1102,8 +1102,8 @@ func TestE2E_HTTP_AuthFlows(t *testing.T) {
 		if resp.StatusCode != http.StatusFound {
 			t.Fatalf("expected 302 Found from autherrors.Fail, got %d", resp.StatusCode)
 		}
-		if loc := resp.Header.Get("Location"); loc != "/auth/login/?next=%2Fe2e-auth%2Ffail%3Ftab%3D2" {
-			t.Errorf("Location = %q, want /auth/login/?next=%%2Fe2e-auth%%2Ffail%%3Ftab%%3D2", loc)
+		if loc := resp.Header.Get("Location"); loc != "/auth/login/?_next=%2Fe2e-auth%2Ffail%3Ftab%3D2" {
+			t.Errorf("Location = %q, want /auth/login/?_next=%%2Fe2e-auth%%2Ffail%%3Ftab%%3D2", loc)
 		}
 
 		// Custom OnAuthenticationError hook overrides redirect

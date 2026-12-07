@@ -54,7 +54,7 @@
             </div>
         </div>
         
-        <input type="hidden" name="next" value="{{ .Request.URL.Path }}">
+        <input type="hidden" name="_next" value="{{ .Request.URL.Path }}">
 
         <div class="documents-list list-wrapper">
             {{ $app := (.Get "app") }}
@@ -70,12 +70,12 @@
                     <div class="document-checkbox">
                         <input type="checkbox" class="form-input" name="pk_list" value="{{ $document.ID }}" id="document-{{ $document.ID }}" />
                         {{ if $allowsEdit }}
-                            <a href="{{ model_url $model "edit" $document.ID }}?next={{ urlquery $request.URL.Path }}" class="link">
+                            <a href="{{ model_url $model "edit" $document.ID }}?_next={{ urlquery $request.URL.Path }}" class="link">
                                 {{ T "Edit" }}
                             </a>
                         {{ end }}
                         {{ if $allowsDelete }}
-                            <a href="{{ model_url $model "delete" $document.ID }}?next={{ urlquery $request.URL.Path }}" class="link danger">
+                            <a href="{{ model_url $model "delete" $document.ID }}?_next={{ urlquery $request.URL.Path }}" class="link danger">
                                 {{ T "Delete" }}
                             </a>
                         {{ end }}

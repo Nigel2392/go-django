@@ -217,7 +217,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		data    = admin.AdminSite.NewContext(r, nil)
 	)
 
-	if q := r.URL.Query().Get("next"); q != "" {
+	if q := r.URL.Query().Get("_next"); q != "" {
 		backURL = q
 	}
 
@@ -313,7 +313,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
 			var context = admin.AdminSite.NewContext(req, nil)
 			var backURL string
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				backURL = q
 			}
 
@@ -486,7 +486,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
-			if q := req.URL.Query().Get("next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q != "" {
 				backURL = q
 			}
 

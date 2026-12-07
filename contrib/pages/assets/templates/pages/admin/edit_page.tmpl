@@ -43,7 +43,7 @@
             {{ end }}
 
             {{ if (has_perm  "pages:delete") }}
-                <a href="{{ admin_url "pages:delete" .Data.page_object.Reference.ID }}?next={{ urlquery (admin_url "pages:edit" .Data.page_object.Reference.ID) }}" class="button danger">{{ T "Delete Page" }}</a>
+                <a href="{{ admin_url "pages:delete" .Data.page_object.Reference.ID }}?_next={{ urlquery (admin_url "pages:edit" .Data.page_object.Reference.ID) }}" class="button danger">{{ T "Delete Page" }}</a>
             {{ end }}
         </div>
     </form>

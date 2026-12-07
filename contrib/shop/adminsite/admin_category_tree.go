@@ -28,11 +28,11 @@ var (
 	_ admin.Model                                 = (*CategoryTreeModel)(nil)
 	_ admin.ListableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
 	_ admin.CreateableModel                       = (*CategoryTreeModel)(nil)
-	_ treenode.AddChildModel                       = (*CategoryTreeModel)(nil)
+	_ treenode.AddChildModel                      = (*CategoryTreeModel)(nil)
 	_ admin.DeleteableModel[*categories.Category] = (*CategoryTreeModel)(nil)
 	_ admin.BulkDeleteableModel                   = (*CategoryTreeModel)(nil)
 
-	_ admin.CreateView  = categoryAddChildView{}
+	_ admin.CreateView   = categoryAddChildView{}
 	_ views.SetupView    = categoryAddChildView{}
 	_ views.BindableView = categoryAddChildView{}
 	_ views.MethodsView  = categoryAddChildView{}
@@ -221,7 +221,7 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 		},
 		ChangeContext: func(req *http.Request, _ *categories.Category, c ctx.Context) (ctx.Context, error) {
 			c.Set("parent_node", parent)
-			if req.URL.Query().Get("next") == "" {
+			if req.URL.Query().Get("_next") == "" {
 				if childrenURL, impl, err := adminSite.ModelURL(v.Model, treenode.URL_CHILDREN, parent.ID); impl && err == nil {
 					c.Set("BackURL", childrenURL)
 				}
@@ -239,7 +239,7 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 			return c, nil
 		},
 		OnSuccess: func(w http.ResponseWriter, req *http.Request, savedInstance *categories.Category, _ *panels.PanelForm[modelforms.ModelForm[*categories.Category], *categories.Category]) bool {
-			if req.FormValue("next") != "" {
+			if req.FormValue("_next") != "" {
 				return false
 			}
 			childrenURL, impl, err := adminSite.ModelURL(v.Model, treenode.URL_CHILDREN, parent.ID)
