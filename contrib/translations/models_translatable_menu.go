@@ -53,6 +53,7 @@ func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, mod
 		options = append(options, map[string]string{
 			"value": choice.Locale.String(),
 			"label": choice.Label,
+			"icon":  string(choice.Icon.HTML()),
 		})
 	}
 

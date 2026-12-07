@@ -15,9 +15,11 @@
     padding: 0.5rem 1rem;
     border-bottom: 1px dotted rgba(255, 255, 255, 0.2);
 }
-.treenodes-menu-filters select {
-    width: 100%;
-    padding: 0.35rem 0.5rem;
+.treenodes-menu-filters .translatable-mixin--locale-selector {
+    flex-wrap: wrap;
+}
+.treenodes-menu-filters .translatable-mixin--locale-selector--locale {
+    cursor: pointer;
 }
 .treenodes-menu-item .treenodes-submenu-wrapper .menu-item-content {
     cursor: pointer;

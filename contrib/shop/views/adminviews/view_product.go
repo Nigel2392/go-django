@@ -31,6 +31,8 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/go-django/src/forms/widgets/options"
 	djmodels "github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
@@ -56,6 +58,36 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 			return queries.GetQuerySet(&products.Product{}).SelectRelated("Category")
 		},
 		Filters: []filters.FilterSpec[*products.Product]{
+			&filters.BaseFilterSpec[*queries.QuerySet[*products.Product]]{
+				SpecName: "supplier",
+				FormField: fields.CharField(
+					fields.Label(trans.S("Supplier")),
+					fields.Widget(options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
+						var backends = orders.BoundSupplierBackends(ctx)
+						var opts = make([]widgets.Option, 0, len(backends))
+						for _, supplier := range backends {
+							opts = append(opts, widgets.NewOption(
+								supplier.InternalName(),
+								supplier.Label(),
+								supplier.InternalName(),
+							))
+						}
+						return opts
+					}, func(ow *options.OptionsWidget) {
+						ow.IncludeBlank = true
+						ow.BlankLabel = "-------"
+					})),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*products.Product]) (*queries.QuerySet[*products.Product], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
+
+					return object.Distinct().Filter(expr.Or(
+						expr.Q("Supplier", value),
+					)), nil
+				},
+			},
 			&filters.BaseFilterSpec[*queries.QuerySet[*products.Product]]{
 				SpecName: "search",
 				FormField: fields.CharField(

@@ -5,42 +5,56 @@
             this.selected = selected || "";
             this.options = Array.isArray(options) ? options : [];
             this.config = config || {};
-            this.select = null;
+            this.inputs = [];
         }
 
         render(container, onChange) {
             const wrapper = document.createElement("div");
-            wrapper.className = "treenodes-menu-filter-item translatable-menu-filter";
-
-            const select = document.createElement("select");
-            select.name = this.queryParam;
-            select.className = "translatable-menu-filter--select";
+            wrapper.className = "treenodes-menu-filter-item translatable-mixin--locale-selector";
             if (this.config.label) {
-                select.setAttribute("aria-label", this.config.label);
+                wrapper.setAttribute("role", "radiogroup");
+                wrapper.setAttribute("aria-label", this.config.label);
             }
 
+            this.inputs = [];
             for (const opt of this.options) {
-                const optionEl = document.createElement("option");
-                optionEl.value = opt.value;
-                optionEl.textContent = opt.label || opt.value;
-                if (opt.value === this.selected) {
-                    optionEl.selected = true;
+                const label = document.createElement("label");
+                label.className = "translatable-mixin--locale-selector--locale";
+                label.title = opt.label || opt.value;
+
+                const input = document.createElement("input");
+                input.type = "radio";
+                input.name = this.queryParam;
+                input.value = opt.value;
+                input.checked = opt.value === this.selected;
+
+                const icon = document.createElement("span");
+                icon.className = "translatable-mixin--locale-selector--icon";
+                if (opt.icon) {
+                    icon.innerHTML = opt.icon;
+                } else {
+                    icon.textContent = opt.label || opt.value;
                 }
-                select.appendChild(optionEl);
+
+                input.addEventListener("change", () => {
+                    if (input.checked) {
+                        this.selected = input.value;
+                        onChange();
+                    }
+                });
+
+                label.appendChild(input);
+                label.appendChild(icon);
+                wrapper.appendChild(label);
+                this.inputs.push(input);
             }
 
-            select.addEventListener("change", () => {
-                this.selected = select.value;
-                onChange();
-            });
-
-            this.select = select;
-            wrapper.appendChild(select);
             container.appendChild(wrapper);
         }
 
         getParams() {
-            const value = this.select ? this.select.value : this.selected;
+            const checked = this.inputs.find((i) => i.checked);
+            const value = checked ? checked.value : this.selected;
             if (!value) {
                 return null;
             }
