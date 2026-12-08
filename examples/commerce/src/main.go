@@ -78,7 +78,7 @@ func main() {
 			django.APPVAR_DATABASE:                   db,
 			django.APPVAR_RECOVERER:                  false,
 			django.APPVAR_DISABLE_NOSURF:             true,
-			trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: trans.Dutch,
+			trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: trans.Dutch.String(),
 			trans.APPVAR_TRANSLATIONS_LOCALES: []trans.Tag{
 				trans.Dutch,
 				trans.English,
