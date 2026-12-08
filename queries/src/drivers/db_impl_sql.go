@@ -59,7 +59,7 @@ func (d *queryWrapper[T]) QueryContext(ctx context.Context, query string, args .
 func (d *queryWrapper[T]) QueryRowContext(ctx context.Context, query string, args ...any) SQLRow {
 	var res, err = ContextQueryExec(ctx, d.d.Name, query, args, Q_QUERYROW, func(ctx context.Context, query string, args ...any) (*sql.Row, error) {
 		r := d.conn.QueryRowContext(ctx, query, args...)
-		return r, r.Err()
+		return r, databaseError(d.d, r.Err())
 	})
 	LogSQL(ctx, "sql.DB", err, query, args...)
 	return &sqlRowWrapper{
@@ -87,8 +87,9 @@ func (d *dbWrapper) Begin(ctx context.Context) (Transaction, error) {
 		return nil, databaseError(d.d, err)
 	}
 	return &txWrapper{
-		inTx:         true,
-		queryWrapper: queryWrapper[*sql.Tx]{conn: tx, d: d.d},
+		inTx: true,
+		conn: tx,
+		d:    d.d,
 	}, nil
 }
 
@@ -156,6 +157,11 @@ func (t *txWrapper) Rollback(ctx context.Context) error {
 type sqlRowWrapper struct {
 	*sql.Row
 	d *Driver
+}
+
+func (r *sqlRowWrapper) Scan(dest ...any) error {
+	err := r.Row.Scan(dest...)
+	return databaseError(r.d, err)
 }
 
 func (r *sqlRowWrapper) Err() error {

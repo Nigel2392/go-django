@@ -27,10 +27,6 @@ import (
 	_ "unsafe"
 )
 
-//QUERYSET EEN INTERFACE MAKEN
-//Objects() RETURNS NIET INTERFACE
-//GetQuerySet() RETURNS WEL INTERFACE
-
 const (
 	// Maximum number of results to return when using the `Get` method.
 	//

@@ -27,6 +27,21 @@ func (qs *SupplierQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Supplie
 	}
 }
 
+// A helper function to check if suppliers need to be created in the database
+func (qs *SupplierQuery) RequiresSync() (bool, error) {
+	var groups = make([]string, 0, SupplierBackendCount())
+	for _, supplier := range IterSupplierBackends(true) {
+		groups = append(groups, supplier.InternalName())
+	}
+
+	count, err := qs.Filter("InternalName__in", groups).Count()
+	if err != nil {
+		return false, err
+	}
+
+	return int(count) != len(groups), nil
+}
+
 // A helper function to automatically create all suppliers in the database
 func (qs *SupplierQuery) Sync() error {
 	qs = qs.Clone()

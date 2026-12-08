@@ -27,6 +27,21 @@ func (qs *ProviderQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Provide
 	}
 }
 
+// A helper function to check if suppliers need to be created in the database
+func (qs *ProviderQuery) RequiresSync() (bool, error) {
+	var names = make([]string, 0, ProviderBackendCount())
+	for _, supplier := range IterProviderBackends(true) {
+		names = append(names, supplier.InternalName())
+	}
+
+	count, err := qs.Filter("InternalName__in", names).Count()
+	if err != nil {
+		return false, err
+	}
+
+	return int(count) != len(names), nil
+}
+
 // Sync synchronizes registered payment provider backends with the ProviderAccount table.
 // Unregistered rows are disabled, existing registered rows keep their Enabled value,
 // and missing registered backends are created with Enabled set to true.

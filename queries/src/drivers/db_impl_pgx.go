@@ -268,6 +268,11 @@ func (r *pgxRows) NextResultSet() bool {
 	return false
 }
 
+func (r *pgxRows) Scan(dest ...any) error {
+	err := r.Rows.Scan(dest...)
+	return databaseError(r.d, err)
+}
+
 func (r *pgxRows) Columns() ([]string, error) {
 	columns := r.Rows.FieldDescriptions()
 	result := make([]string, len(columns))
@@ -284,6 +289,11 @@ func (r *pgxRows) Err() error {
 type pgxRow struct {
 	pgx.Row
 	d *Driver
+}
+
+func (r *pgxRow) Scan(dest ...any) error {
+	err := r.Row.Scan(dest...)
+	return databaseError(r.d, err)
 }
 
 func (r *pgxRow) Err() error {

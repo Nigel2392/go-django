@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	django "github.com/Nigel2392/go-django/src"
@@ -179,8 +179,8 @@ func (a *SettingsApp) Check(ctx context.Context, djangosettings django.Settings)
 	if errors.Is(err, errors.TableNotFound) {
 		messages = append(messages, checks.Critical(
 			"contrib.settings.TableNotExists",
-			"migrations are required",
-			(Setting)(nil),
+			"migrations are required to sync settings",
+			&RegisteredSetting{},
 			"Please run 'go run ./... [makemigrations | migrate]'",
 		))
 		return messages

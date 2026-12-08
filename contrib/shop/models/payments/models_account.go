@@ -49,12 +49,10 @@ func (a *ProviderAccount) FieldDefs(ctx context.Context) attrs.Definitions {
 		paymentField(a, "ID", &a.ID, attrs.Config{Primary: true, ReadOnly: true}),
 		fattrs.Field(a, "InternalName", &a.InternalName, func() fattrs.PtrFieldConfig[*ProviderAccount, string] {
 			return fattrs.PtrFieldConfig[*ProviderAccount, string]{
-				Config: attrs.Config{
-					MinLength: 2,
-					MaxLength: 75,
-					Attributes: map[string]interface{}{
-						attrs.AttrUniqueKey: true,
-					},
+				MinLength: 2,
+				MaxLength: 75,
+				Attributes: map[string]interface{}{
+					attrs.AttrUniqueKey: true,
 				},
 				IsZero: func(s string) bool {
 					return s == ""

@@ -26,9 +26,11 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/views/public"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
@@ -492,6 +494,69 @@ func NewAppConfig() (django.AppConfig, error) {
 	}
 
 	return SHOP, nil
+}
+
+func (a *ShopAppConfig) Check(ctx context.Context, djangosettings django.Settings) []checks.Message {
+	var messages = a.AppConfig.Check(ctx, djangosettings)
+	messages = a.checkSuppliers(ctx, messages)
+	messages = a.checkPSP(ctx, messages)
+	return messages
+}
+
+func (a *ShopAppConfig) checkSuppliers(ctx context.Context, messages []checks.Message) []checks.Message {
+	requiresSync, err := orders.SuppliersQuery().WithContext(ctx).RequiresSync()
+	if err != nil {
+		if errors.Is(err, errors.TableNotFound) {
+			messages = append(messages, checks.Critical(
+				"contrib.shop.orders.SupplierModel.TableNotExists",
+				"migrations are required to sync suppliers",
+				&orders.SupplierModel{},
+				"Please run 'go run ./... [makemigrations | migrate]'",
+			))
+
+			return messages
+		}
+
+		panic(fmt.Errorf("error while retrieving database suppliers: %w", err))
+	}
+
+	if requiresSync {
+		messages = append(messages, checks.Criticalf(
+			"contrib.shop.orders.SupplierModel.RequiresSync",
+			"synchronisation of suppliers is required",
+			&orders.SupplierModel{},
+			"Please run 'go run ./... sync-suppliers'",
+		))
+	}
+	return messages
+}
+
+func (a *ShopAppConfig) checkPSP(ctx context.Context, messages []checks.Message) []checks.Message {
+	requiresSync, err := payments.ProvidersQuery().WithContext(ctx).RequiresSync()
+	if err != nil {
+		if errors.Is(err, errors.TableNotFound) {
+			messages = append(messages, checks.Critical(
+				"contrib.shop.payments.ProviderAccount.TableNotExists",
+				"migrations are required to sync payment providers",
+				&payments.ProviderAccount{},
+				"Please run 'go run ./... [makemigrations | migrate]'",
+			))
+
+			return messages
+		}
+
+		panic(fmt.Errorf("error while retrieving database providers: %w", err))
+	}
+
+	if requiresSync {
+		messages = append(messages, checks.Criticalf(
+			"contrib.shop.payments.ProviderAccount.RequiresSync",
+			"synchronisation of payment providers is required",
+			&payments.ProviderAccount{},
+			"Please run 'go run ./... sync-psp]'",
+		))
+	}
+	return messages
 }
 
 func resolveShopCurrency() (currency.Unit, func(context.Context) currency.Unit) {
