@@ -53,7 +53,7 @@ func (v TreeNodeChildrenListView[T]) ViewForServe() views.View {
 func (v TreeNodeChildrenListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
 
 func (v TreeNodeChildrenListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	viewPerm := fmt.Sprintf("%s:view_list", v.Admin.Name())
+	viewPerm := v.Admin.Permission(admin.PERM_VIEW_LIST)
 
 	// Enforce model-level view_list permission before resolving the parent node to prevent unauthorized enumeration.
 	if !permissions.HasObjectPermission(req, v.Model.GetObject(), viewPerm) {
@@ -74,7 +74,7 @@ func (v TreeNodeChildrenListView[T]) Setup(w http.ResponseWriter, req *http.Requ
 	req = req.WithContext(contextWithTreeParent(req.Context(), parent))
 
 	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
-		permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
+		permissions.HasObjectPermission(req, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EDIT)) {
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
 
@@ -214,7 +214,7 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 			}
 
 			var actions = make([]admin.Action, 0)
-			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {
+			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EXPORT)) {
 				query := r.URL.Query()
 				query.Set("_export", "1")
 				actions = append(actions, admin.Action{
@@ -327,7 +327,7 @@ func (v TreeNodeChildrenListView[T]) headerButtons(r *http.Request, parent T, co
 	if count > 0 && boundBulkActions != nil &&
 		baseCtx.Get("view_list_form") != nil &&
 		v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
-		permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
+		permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EDIT)) {
 		buttons = append(buttons, admin.BulkActionButton(
 			trans.S("Change"),
 			components.ClassTypeWarning|components.ClassTypeHollow,

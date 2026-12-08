@@ -5,12 +5,13 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
@@ -45,6 +46,9 @@ type Model interface {
 	GetObject() attrs.Definer
 	GetMenuItem(*http.Request) menu.MenuItem
 	ContentType() contenttypes.ContentType
+
+	// PermissionTester returns a model-scoped permission tester that resolves admin capabilities and custom view permissions.
+	PermissionTester() permissions.PermissionTester
 
 	CanBuildModelURL(model any, viewName string) bool
 	BuildModelURL(sb builder.Builder, model any, viewName string, args ...any)

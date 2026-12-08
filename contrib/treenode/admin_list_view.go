@@ -36,7 +36,7 @@ func (v TreeNodeListView[T]) ViewForServe() views.View {
 func (v TreeNodeListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
 
 func (v TreeNodeListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	viewPerm := fmt.Sprintf("%s:view_list", v.Admin.Name())
+	viewPerm := v.Admin.Permission(admin.PERM_VIEW_LIST)
 
 	if !permissions.HasObjectPermission(req, v.Model.GetObject(), viewPerm) {
 		v.Admin.Redirects.Login(w, req, req.URL.Path)
@@ -44,7 +44,7 @@ func (v TreeNodeListView[T]) Setup(w http.ResponseWriter, req *http.Request) (ht
 	}
 
 	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
-		permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
+		permissions.HasObjectPermission(req, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EDIT)) {
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
 
@@ -142,7 +142,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 			}
 
 			var actions = make([]admin.Action, 0)
-			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {
+			if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EXPORT)) {
 				query := r.URL.Query()
 				query.Set("_export", "1")
 				actions = append(actions, admin.Action{
@@ -227,7 +227,7 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, count int, baseCtx c
 	var buttons []templ.Component
 
 	if addURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_ADD); impl && err == nil &&
-		permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.Name())) {
+		permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_ADD)) {
 		newAddUrl := v.mutateURL(r, addURL)
 		buttons = append(buttons, components.Link(components.ButtonConfig{
 			Text: trans.S("Add Root %s", v.Model.GetLabel(r.Context())),
@@ -241,7 +241,7 @@ func (v TreeNodeListView[T]) headerButtons(r *http.Request, count int, baseCtx c
 	if count > 0 && boundBulkActions != nil &&
 		baseCtx.Get("view_list_form") != nil &&
 		v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
-		permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.Name())) {
+		permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EDIT)) {
 		buttons = append(buttons, admin.BulkActionButton(
 			trans.S("Change"),
 			components.ClassTypeWarning|components.ClassTypeHollow,

@@ -154,7 +154,7 @@ func (a *AppDefinition) GetMenuItem(r *http.Request) menu.MenuItem {
 
 	var hidden bool
 	if a.admin != nil {
-		hidden = !permissions.HasPermission(r, fmt.Sprintf("%s:view_app:%s", a.admin.name, a.Name))
+		hidden = !permissions.HasPermission(r, a.admin.Permission(PERM_VIEW_APP, a.Name))
 	}
 
 	var menuItem = &menu.SubmenuItem{

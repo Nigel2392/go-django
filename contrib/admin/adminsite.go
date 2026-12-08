@@ -26,7 +26,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
-	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
@@ -416,8 +415,8 @@ func (a *Admin) SearchableModels(r *http.Request) []*searches.SearchOptions {
 				continue
 			}
 
-			// Exclude models the current user lacks list permission for so search does not leak unauthorized models.
-			if !permissions.HasObjectPermission(r, head.Value.GetObject(), fmt.Sprintf("%s:view_list", a.name)) {
+			// Exclude models the current user lacks list permission for via the model's PermissionTester so search does not leak unauthorized models.
+			if !head.Value.PermissionTester().HasPermission(r, PERM_VIEW_LIST) {
 				continue
 			}
 

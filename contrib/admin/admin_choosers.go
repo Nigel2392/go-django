@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"fmt"
 	"net/http"
 	"slices"
 
@@ -71,46 +70,25 @@ func configureAdminChooser(c chooser.Chooser, boundAdmin *Admin, boundModel Mode
 		return nil, nil
 	}
 
+	// Scope chooser list permissions to the active admin site's view_list permission so cross-app choosers remain usable without app-index access.
 	c.SetListPermissionsFn(func(r *http.Request) []string {
 		a, _ := resolve(r)
 		if a == nil {
 			return nil
 		}
-		return []string{fmt.Sprintf("%s:view_list", a.Name())}
+		return []string{a.Permission(PERM_VIEW_LIST)}
 	})
-	c.SetCreatePermissionsFn(func(r *http.Request) []string {
-		a, mdl := resolve(r)
-		if a == nil {
-			return nil
-		}
-		return modelCreatePermissions(a, mdl)
-	})
+	// Gate chooser creation via modelAllowsCreate and the model's PermissionTester so DisallowCreate and custom CreateView permissions are enforced through the interface.
 	c.SetCanCreateFn(func(r *http.Request) bool {
 		a, mdl := resolve(r)
-		if a == nil || mdl == nil {
+		if a == nil {
 			return true
 		}
-		return modelAllowsCreate(a, mdl)
-	})
-}
-
-// modelCreatePermissions returns custom CreateView permissions when configured, falling back to the admin site's add permission.
-func modelCreatePermissions(a *Admin, mdl Model) []string {
-	if a == nil {
-		return nil
-	}
-	if mdl != nil {
-		if creatable, ok := mdl.(CreateableModel); ok {
-			if cv := creatable.CreateView(a, mdl); cv != nil {
-				if pg, ok := cv.(interface{ ViewPermissions() []string }); ok {
-					if perms := pg.ViewPermissions(); len(perms) > 0 {
-						return perms
-					}
-				}
-			}
+		if mdl == nil {
+			return permissions.HasObjectPermission(r, c.GetModel(), a.Permission(PERM_ADD))
 		}
-	}
-	return []string{fmt.Sprintf("%s:add", a.Name())}
+		return modelAllowsCreate(a, mdl) && mdl.PermissionTester().HasPermission(r, PERM_ADD)
+	})
 }
 
 // modelAllowsCreate verifies the model permits URL_ADD and provides a CreateView so choosers cannot bypass DisallowCreate.
@@ -153,8 +131,8 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 		return nil
 	}
 
-	perms := modelCreatePermissions(adminSite, adminModel)
-	if !permissions.HasObjectPermission(r, adminModel.GetObject(), perms...) {
+	// Enforce model-scoped add permissions via PermissionTester so chooser creation cannot bypass custom CreateView permissions.
+	if !adminModel.PermissionTester().HasPermission(r, PERM_ADD) {
 		except.Fail(
 			http.StatusForbidden,
 			"User does not have permission to add this object",

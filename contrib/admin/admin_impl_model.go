@@ -194,9 +194,8 @@ func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
 		Label:    menuLabel,
 		Ordering: o.Options.Menu.Order,
 		Logo:     menuIcon,
-		Hidden: !permissions.HasObjectPermission(
-			r, o.Options.Model, fmt.Sprintf("%s:view_list", o.admin.name),
-		),
+		// Check list visibility through the model's PermissionTester so custom ListView permissions are honored.
+		Hidden: !o.PermissionTester().HasPermission(r, PERM_VIEW_LIST),
 		Link: func() string {
 			return listUrl
 		},
@@ -205,6 +204,46 @@ func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
 
 func (o *OptionsModel[T]) ContentType() contenttypes.ContentType {
 	return o.contentType
+}
+
+// PermissionTester returns a model-scoped permission tester that resolves bare capabilities and custom view permissions.
+func (o *OptionsModel[T]) PermissionTester() permissions.PermissionTester {
+	this := o.this
+	if this == nil {
+		this = o
+	}
+	return &modelPermissionTester{
+		adminSite: o.admin,
+		model:     this,
+		resolveView: func(a *Admin, capability string) []string {
+			if a == nil {
+				return nil
+			}
+			switch capability {
+			case PERM_VIEW_LIST:
+				if listable, ok := this.(ListableModel[T]); ok {
+					return viewPermissionsFrom(listable.ListView(a, this))
+				}
+			case PERM_ADD:
+				if creatable, ok := this.(CreateableModel); ok {
+					return viewPermissionsFrom(creatable.CreateView(a, this))
+				}
+			case PERM_EDIT:
+				if editable, ok := this.(EditableModel[T]); ok {
+					return viewPermissionsFrom(editable.EditView(a, this))
+				}
+			case PERM_DELETE:
+				if deletable, ok := this.(DeleteableModel[T]); ok {
+					return viewPermissionsFrom(deletable.DeleteView(a, this))
+				}
+			case PERM_BULK_DELETE:
+				if bulkDeletable, ok := this.(BulkDeleteableModel); ok {
+					return viewPermissionsFrom(bulkDeletable.BulkDeleteView(a, this))
+				}
+			}
+			return nil
+		},
+	}
 }
 
 func (o *OptionsModel[T]) GetInstance(ctx context.Context, identifier any) (T, error) {

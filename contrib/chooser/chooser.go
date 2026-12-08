@@ -43,7 +43,6 @@ type Chooser interface {
 	GetRoute() *mux.Route
 	CanCreate() bool
 	SetListPermissionsFn(fn func(req *http.Request) []string)
-	SetCreatePermissionsFn(fn func(req *http.Request) []string)
 	SetCanCreateFn(fn func(req *http.Request) bool)
 }
 
@@ -64,9 +63,8 @@ type ChooserDefinition[T attrs.Definer] struct {
 	Route           *mux.Route
 	once            once.Once
 
-	listPermissionsFn   func(req *http.Request) []string
-	createPermissionsFn func(req *http.Request) []string
-	canCreateFn         func(req *http.Request) bool
+	listPermissionsFn func(req *http.Request) []string
+	canCreateFn       func(req *http.Request) bool
 }
 
 type WrappedModel[T attrs.Definer] struct {
@@ -350,31 +348,17 @@ func (c *ChooserDefinition[T]) SetListPermissionsFn(fn func(req *http.Request) [
 	c.listPermissionsFn = fn
 }
 
-func (c *ChooserDefinition[T]) SetCreatePermissionsFn(fn func(req *http.Request) []string) {
-	c.createPermissionsFn = fn
-}
-
 func (c *ChooserDefinition[T]) SetCanCreateFn(fn func(req *http.Request) bool) {
 	c.canCreateFn = fn
 }
 
-// listPermissions, createPermissions, and canCreateForRequest evaluate explicit page permissions or routing-hook callbacks without hardcoding site-specific names.
+// listPermissions and canCreateForRequest evaluate explicit page permissions or routing-hook callbacks without hardcoding site-specific names.
 func (c *ChooserDefinition[T]) listPermissions(req *http.Request) []string {
 	if c.ListPage != nil && len(c.ListPage.Permissions) > 0 {
 		return c.ListPage.Permissions
 	}
 	if c.listPermissionsFn != nil {
 		return c.listPermissionsFn(req)
-	}
-	return nil
-}
-
-func (c *ChooserDefinition[T]) createPermissions(req *http.Request) []string {
-	if c.CreatePage != nil && len(c.CreatePage.Permissions) > 0 {
-		return c.CreatePage.Permissions
-	}
-	if c.createPermissionsFn != nil {
-		return c.createPermissionsFn(req)
 	}
 	return nil
 }
@@ -386,8 +370,8 @@ func (c *ChooserDefinition[T]) canCreateForRequest(req *http.Request) bool {
 	if c.canCreateFn != nil && !c.canCreateFn(req) {
 		return false
 	}
-	if perms := c.createPermissions(req); len(perms) > 0 {
-		return permissions.HasObjectPermission(req, c.Model, perms...)
+	if c.CreatePage != nil && len(c.CreatePage.Permissions) > 0 {
+		return permissions.HasObjectPermission(req, c.Model, c.CreatePage.Permissions...)
 	}
 	return true
 }

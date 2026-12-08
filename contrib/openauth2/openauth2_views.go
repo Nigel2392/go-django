@@ -6,8 +6,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
-	"net/url"
-	"strings"
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -16,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"golang.org/x/oauth2"
@@ -26,25 +25,6 @@ const (
 	// Store the OAuth2 CSRF state token in a dedicated cookie for callback verification.
 	stateCookieName = "openauth2.oauthState"
 )
-
-// isSafeRedirectURL validates that a redirect target is a relative path to prevent open redirect attacks.
-func isSafeRedirectURL(raw string) bool {
-	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
-		return false
-	}
-	for i := 0; i < len(raw); i++ {
-		c := raw[i]
-		if c == '\\' || c < 0x20 || c == 0x7f {
-			return false
-		}
-	}
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	return u.Scheme == "" && u.Host == "" && u.Opaque == "" &&
-		strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "//")
-}
 
 // generateOAuthState creates a cryptographically random state token to protect OAuth2 logins against CSRF.
 func generateOAuthState() string {
@@ -117,7 +97,7 @@ func (oa *OpenAuth2AppConfig) AuthHandler(w http.ResponseWriter, r *http.Request
 		"_next",
 	)
 	// Discard unsafe _next query redirects to prevent open redirects after OAuth2 authentication.
-	if !isSafeRedirectURL(redirectURL) {
+	if !httputils.IsSafeRedirectURL(redirectURL) {
 		redirectURL = ""
 	}
 	if user != nil && user.IsAuthenticated() {
@@ -310,7 +290,7 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 	var redirectURL string
 	if cookieRedirect != "" {
 		setCallbackHandlerRedirect(w, "", true)
-		if isSafeRedirectURL(cookieRedirect) {
+		if httputils.IsSafeRedirectURL(cookieRedirect) {
 			redirectURL = cookieRedirect
 		}
 	}
@@ -347,7 +327,7 @@ func (oa *OpenAuth2AppConfig) LoginHandler(w http.ResponseWriter, r *http.Reques
 func (oa *OpenAuth2AppConfig) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	var redirectURL = r.URL.Query().Get("_next")
 	// Reject unsafe _next redirect targets on logout to prevent open redirects.
-	if !isSafeRedirectURL(redirectURL) {
+	if !httputils.IsSafeRedirectURL(redirectURL) {
 		redirectURL = ""
 	}
 	if redirectURL == "" {

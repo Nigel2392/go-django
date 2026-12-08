@@ -88,7 +88,7 @@ func (v AdminEditView[T]) formSpec(adminSite *Admin) adminFormSpec[T] {
 		admin:         adminSite,
 		model:         v.Model,
 		permissions:   v.Permissions,
-		defaultPerm:   "edit",
+		defaultPerm:   PERM_EDIT,
 		fieldsView:    v.FieldsView,
 		templateName:  tplName,
 		widgets:       v.Widgets,
@@ -167,7 +167,7 @@ func (v AdminEditView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 		// Redirect unauthorized callers to login when instance loading fails so unprivileged users cannot probe record existence.
 		perms := v.Permissions
 		if len(perms) == 0 {
-			perms = []string{fmt.Sprintf("%s:edit", adminSite.name)}
+			perms = []string{adminSite.Permission(PERM_EDIT)}
 		}
 		if !permissions.HasObjectPermission(req, v.Model.GetObject(), perms...) {
 			return &deniedRedirectView{admin: adminSite}, nil

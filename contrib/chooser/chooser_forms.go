@@ -11,7 +11,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
-	"github.com/Nigel2392/go-django/src/permissions"
 	hut "github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/goldcrest"
@@ -102,16 +101,14 @@ func (v *BoundChooserFormPage[T]) ServeXXX(w http.ResponseWriter, req *http.Requ
 }
 
 func (v *BoundChooserFormPage[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	// Enforce configured create permissions on the target model before rendering or processing the form.
+	// Enforce chooser creation eligibility and permissions on the target model before rendering or processing the form.
 	if v.View != nil && v.View._Definition != nil {
-		if perms := v.View._Definition.createPermissions(req); len(perms) > 0 {
-			if !permissions.HasObjectPermission(req, v.Model, perms...) {
-				except.Fail(
-					http.StatusForbidden,
-					"User does not have permission to add this object",
-				)
-				return nil, nil
-			}
+		if !v.View._Definition.canCreateForRequest(req) {
+			except.Fail(
+				http.StatusForbidden,
+				"User does not have permission to add this object",
+			)
+			return nil, nil
 		}
 	}
 

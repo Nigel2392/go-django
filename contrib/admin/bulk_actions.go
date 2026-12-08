@@ -43,13 +43,13 @@ func (b *BulkActionsMixin[T]) Bind(w http.ResponseWriter, req *http.Request, vie
 	}
 
 	var actions = make(map[string]BulkAction[T])
-	// Check object-level bulk_actions permission against the model when available so per-model permission restrictions are enforced.
+	// Check model-scoped bulk_actions permission via PermissionTester when a model is attached so per-model permission rules are enforced.
 	var hasBulkActionsPerm bool
 	if adminSite != nil {
 		if b.Model != nil {
-			hasBulkActionsPerm = permissions.HasObjectPermission(req, b.Model.GetObject(), fmt.Sprintf("%s:bulk_actions", adminSite.name))
+			hasBulkActionsPerm = b.Model.PermissionTester().HasPermission(req, PERM_BULK_ACTIONS)
 		} else {
-			hasBulkActionsPerm = permissions.HasPermission(req, fmt.Sprintf("%s:bulk_actions", adminSite.name))
+			hasBulkActionsPerm = permissions.HasPermission(req, adminSite.Permission(PERM_BULK_ACTIONS))
 		}
 	}
 	if hasBulkActionsPerm {
@@ -200,9 +200,9 @@ func (b *BaseBulkAction[T]) HasPermission(r *http.Request, model Model) bool {
 	if len(b.Permissions) == 0 {
 		return true
 	}
-	// Check object-level permissions against the target model when present so model-scoped bulk action rules are respected.
+	// Delegate bulk action permission checks to the target model's PermissionTester when present so model-scoped rules are respected.
 	if model != nil {
-		return permissions.HasObjectPermission(r, model.GetObject(), b.Permissions...)
+		return model.PermissionTester().HasPermission(r, b.Permissions...)
 	}
 	return permissions.HasPermission(r, b.Permissions...)
 }
@@ -221,8 +221,8 @@ func BulkActionDelete[T attrs.Definer]() BulkAction[T] {
 				return false
 			}
 			adminSite := AdminFromContext(r.Context())
-			// Require object-level delete permission on the model so users cannot invoke bulk delete on models they cannot delete.
-			return adminSite != nil && permissions.HasObjectPermission(r, model.GetObject(), fmt.Sprintf("%s:delete", adminSite.Name()))
+			// Require model-scoped delete permission via PermissionTester so users cannot invoke bulk delete on models they cannot delete.
+			return adminSite != nil && model.PermissionTester().HasPermission(r, PERM_DELETE)
 		},
 		Func: func(w http.ResponseWriter, r *http.Request, model Model, qs *queries.QuerySet[T]) (int, error) {
 			adminSite := AdminFromContext(r.Context())

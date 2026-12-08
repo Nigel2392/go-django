@@ -151,8 +151,14 @@ var firstInit = sync.OnceFunc(func() {
 		if user != nil && user.IsAuthenticated() {
 			if definer, ok := user.(attrs.Definer); ok {
 				var editUrl, impl, err = adminSite.ModelURL(definer, URL_EDIT, attrs.PrimaryKey(r.Context(), definer))
-				// Delegate account edit link visibility to HasObjectPermission instead of bypassing checks with IsAdmin.
-				if impl && err == nil && permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name)) {
+				// Delegate account edit link visibility to the user model's PermissionTester so custom EditView permissions are enforced.
+				var canEdit bool
+				if modelDef := adminSite.FindDefinition(definer); modelDef != nil {
+					canEdit = modelDef.PermissionTester().HasObjectPermission(r, user, PERM_EDIT)
+				} else {
+					canEdit = permissions.HasObjectPermission(r, user, adminSite.Permission(PERM_EDIT))
+				}
+				if impl && err == nil && canEdit {
 					menuItem.Items = append(menuItem.Items, &menu.Item{
 						ItemName: "user_change",
 						Label:    trans.T(r.Context(), "Edit Account"),

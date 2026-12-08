@@ -211,8 +211,6 @@ func NewAppConfig() django.AppConfig {
 		})
 
 		// Register the user model and the auth app with the admin app.
-		// Cache the admin site name to scope user management view permissions consistently.
-		var adminName = admin.AdminSite.Name()
 		var _ = admin.AdminSite.Register(
 			// Register the auth app with the admin app.
 			&admin.AppOptions{
@@ -259,7 +257,7 @@ func NewAppConfig() django.AppConfig {
 					ViewOptions: admin.ViewOptions{
 						Exclude:     []string{"ID", "CreatedAt", "UpdatedAt"},
 						// Require auth app access and add permission before allowing user creation.
-						Permissions: []string{adminName + ":view_app:auth", adminName + ":add"},
+						Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_ADD)},
 					},
 					// Lock and strip privilege fields when non-administrators create users.
 					FormInit: initAuthAddForm,
@@ -282,7 +280,7 @@ func NewAppConfig() django.AppConfig {
 					ViewOptions: admin.ViewOptions{
 						Exclude:     []string{"ID"},
 						// Require auth app access and edit permission before allowing user edits.
-						Permissions: []string{adminName + ":view_app:auth", adminName + ":edit"},
+						Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_EDIT)},
 					},
 					FormInit: initAuthEditForm,
 					Panels: []panels.Panel{
@@ -305,7 +303,7 @@ func NewAppConfig() django.AppConfig {
 				},
 				// Require auth delete permissions and enforce guards against self or admin deletion.
 				DeleteView: admin.DeleteViewOptions[*User]{
-					Permissions:     []string{adminName + ":view_app:auth", adminName + ":delete"},
+					Permissions:     []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_DELETE)},
 					DeleteInstances: deleteAuthUsers,
 				},
 				// Customize the view / fields for the user models' list view.
@@ -344,7 +342,7 @@ func NewAppConfig() django.AppConfig {
 					},
 					ViewOptions: admin.ViewOptions{
 						// Require auth app access and list permission before listing user accounts.
-						Permissions: []string{adminName + ":view_app:auth", adminName + ":view_list"},
+						Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_VIEW_LIST)},
 						Fields: []string{
 							"ID",
 							"Email__Edit",
@@ -360,7 +358,7 @@ func NewAppConfig() django.AppConfig {
 							trans.S("Email"),
 							"Email", func(r *http.Request, defs attrs.Definitions, row *User) string {
 								// Omit the user edit link when the caller lacks object-level edit permission.
-								if !permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name())) {
+								if !permissions.HasObjectPermission(r, row, admin.AdminSite.Permission(admin.PERM_EDIT)) {
 									return ""
 								}
 								return admin.AdminSite.Reverse("auth:user:edit", defs.Get("ID"))

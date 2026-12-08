@@ -59,8 +59,8 @@ func (v AdminBulkDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (vi
 	perms := v.Permissions
 	if len(perms) == 0 {
 		perms = []string{
-			fmt.Sprintf("%s:bulk_actions", adminSite.name),
-			fmt.Sprintf("%s:delete", adminSite.name),
+			adminSite.Permission(PERM_BULK_ACTIONS),
+			adminSite.Permission(PERM_DELETE),
 		}
 	}
 	denyOrErr := func(err error) (views.View, error) {

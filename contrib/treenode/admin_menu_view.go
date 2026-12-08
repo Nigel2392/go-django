@@ -2,10 +2,10 @@ package treenode
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strconv"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/permissions"
@@ -35,7 +35,7 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 		response   = &treeMenuResponse{}
 		parentItem treeMenuItem
 		ctx        = r.Context()
-		viewPerm   = fmt.Sprintf("%s:view_list", m.admin.Name())
+		viewPerm   = m.admin.Permission(admin.PERM_VIEW_LIST)
 		items      []T
 		mainItem   T
 		treeNode   *TreeNode[Model]

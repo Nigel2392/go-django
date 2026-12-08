@@ -63,7 +63,7 @@ func (v AdminDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (views.
 	// Default to delete permission and wrap Bind errors with denyOrErr so unauthorized callers are redirected instead of probing object existence.
 	perms := v.Permissions
 	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:delete", adminSite.name)}
+		perms = []string{adminSite.Permission(PERM_DELETE)}
 	}
 	denyOrErr := func(err error) (views.View, error) {
 		if !permissions.HasObjectPermission(r, v.Model.GetObject(), perms...) {
@@ -179,7 +179,7 @@ func (v *boundDeleteView[T]) Setup(w http.ResponseWriter, r *http.Request) (http
 
 	perms := v.Permissions
 	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:delete", v.Admin.name)}
+		perms = []string{v.Admin.Permission(PERM_DELETE)}
 	}
 
 	for _, instance := range v.Instances {

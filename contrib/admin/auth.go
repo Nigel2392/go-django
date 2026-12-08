@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
@@ -17,6 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 )
@@ -153,7 +153,7 @@ func (a *auth) authenticatedMiddleware(next http.Handler) http.Handler {
 			goto serveAdmin
 		}
 
-		if !permissions.HasPermission(req, fmt.Sprintf("%s:access_admin", a.admin.name)) {
+		if !permissions.HasPermission(req, a.admin.Permission(PERM_ACCESS_ADMIN)) {
 			logger.Warnf(
 				"User \"%s\" tried to access %q without permission",
 				attrs.ToString(user), a.admin.name,
@@ -167,35 +167,15 @@ func (a *auth) authenticatedMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-// sanitizeRedirectURL validates that a redirect target is a safe local path to prevent open redirects to external or malformed URLs.
-func sanitizeRedirectURL(raw, fallback string) string {
-	if raw == "" {
-		return fallback
-	}
-	if !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") || strings.HasPrefix(raw, `/\`) {
-		return fallback
-	}
-	for i := 0; i < len(raw); i++ {
-		if raw[i] < 0x20 || raw[i] == 0x7f || raw[i] == '\\' {
-			return fallback
-		}
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "" || u.Host != "" {
-		return fallback
-	}
-	return raw
-}
-
 func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 
 	// Check if the user is already authenticated
 	var user = authentication.Retrieve(r)
 	// Sanitize the _next query parameter to prevent open redirects after login.
-	var next = sanitizeRedirectURL(r.URL.Query().Get("_next"), "")
+	var next = httputils.SanitizeRedirectURL(r.URL.Query().Get("_next"))
 	if user != nil && user.IsAuthenticated() {
 		// See if the user already has permissions to access the admin interface
-		if user.IsAdmin() || permissions.HasPermission(r, fmt.Sprintf("%s:access_admin", a.admin.name)) {
+		if user.IsAdmin() || permissions.HasPermission(r, a.admin.Permission(PERM_ACCESS_ADMIN)) {
 			if next == "" {
 				next = a.admin.Reverse("home")
 			}
@@ -222,7 +202,7 @@ func (a *auth) LogInHandler(w http.ResponseWriter, r *http.Request) {
 func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 	var user = authentication.Retrieve(req)
 	// Sanitize the _next query parameter to prevent open redirects after re-login.
-	var next = sanitizeRedirectURL(req.URL.Query().Get("_next"), "")
+	var next = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
 
 	if user == nil || !user.IsAuthenticated() {
 		autherrors.Fail(
@@ -254,7 +234,7 @@ func (a *auth) ReLogInHandler(w http.ResponseWriter, req *http.Request) {
 
 func (a *auth) LogoutHandler(w http.ResponseWriter, req *http.Request) {
 	// Sanitize the _next query parameter and fall back to the login URL to prevent open redirects on logout.
-	var redirectURL = sanitizeRedirectURL(req.URL.Query().Get("_next"), a.admin.Reverse("login"))
+	var redirectURL = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"), a.admin.Reverse("login"))
 
 	var user = authentication.Retrieve(req)
 	if user == nil || !user.IsAuthenticated() {
@@ -286,7 +266,7 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 			// context.Set("_next", req.URL.Query().Get"_next"t"))
 			var loginURL = a.admin.Reverse("login")
 			// Sanitize the _next query parameter before forwarding it in the login form action URL to prevent open redirects.
-			var nextURL = sanitizeRedirectURL(req.URL.Query().Get("_next"), "")
+			var nextURL = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
 			if nextURL != "" {
 				var u, err = url.Parse(loginURL)
 				if err != nil {
@@ -318,7 +298,7 @@ func (a *auth) _loginHandlerView(w http.ResponseWriter, r *http.Request) {
 		},
 		SuccessFn: func(w http.ResponseWriter, req *http.Request, form LoginForm) {
 			// Sanitize the _next query parameter and fall back to admin home to prevent open redirects after authentication.
-			var nextURL = sanitizeRedirectURL(req.URL.Query().Get("_next"), a.admin.Reverse("home"))
+			var nextURL = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"), a.admin.Reverse("home"))
 
 			http.Redirect(w, req, nextURL, http.StatusSeeOther)
 		},

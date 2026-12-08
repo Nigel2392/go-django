@@ -92,7 +92,7 @@ func (v AdminCreateView[T]) formSpec(adminSite *Admin) adminFormSpec[T] {
 		admin:        adminSite,
 		model:        v.Model,
 		permissions:  v.Permissions,
-		defaultPerm:  "add",
+		defaultPerm:  PERM_ADD,
 		fieldsView:   v.FieldsView,
 		templateName: tplName,
 		widgets:      v.Widgets,

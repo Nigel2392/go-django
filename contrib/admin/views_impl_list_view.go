@@ -93,12 +93,14 @@ func (v AdminListView[T]) ViewForServe() views.View {
 }
 
 func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	// Enforce configured or default view_list object permissions before serving the list view to prevent unauthorized access.
-	var perms = v.Permissions
-	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:view_list", v.Admin.name)}
+	// Enforce configured or model-scoped view_list permissions before serving the list view to prevent unauthorized access.
+	var allowed bool
+	if len(v.Permissions) > 0 {
+		allowed = permissions.HasObjectPermission(req, v.Model.GetObject(), v.Permissions...)
+	} else {
+		allowed = v.Model.PermissionTester().HasPermission(req, PERM_VIEW_LIST)
 	}
-	if !permissions.HasObjectPermission(req, v.Model.GetObject(), perms...) {
+	if !allowed {
 		v.Admin.Redirects.Login(w, req, req.URL.Path)
 		return nil, nil
 	}
@@ -109,8 +111,9 @@ func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.
 		return nil, nil
 	}
 
+	// Enable inline list editing only when the user passes model-scoped edit permission checks.
 	if v.Admin.CanModelURL(v.Model.GetObject(), URL_EDIT) &&
-		permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.name)) {
+		v.Model.PermissionTester().HasPermission(req, PERM_EDIT) {
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
 
@@ -207,7 +210,8 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				})
 			}
 
-			if indexUrlImpl && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.name)) {
+			// Attach the list export mixin only when the user passes model-scoped export permission checks.
+			if indexUrlImpl && v.Model.PermissionTester().HasPermission(r, PERM_EXPORT) {
 				mixins = append(mixins, &list.ListExportMixin[T]{
 					Model:  v.Model.GetObject().(T),
 					Export: list.ExportText[T],
@@ -255,8 +259,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 			var buttons = []templ.Component{}
 
+			// Show the Add button only when the user passes model-scoped add permission checks.
 			addUrl, impl, err := v.Admin.ModelURL(v.Model.GetObject(), URL_ADD)
-			if impl && err == nil && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:add", v.Admin.name)) {
+			if impl && err == nil && v.Model.PermissionTester().HasPermission(r, PERM_ADD) {
 				newAddUrl := url.URL{Path: addUrl, RawPath: addUrl}
 
 				if v.MutationURLEmbedders != nil {
@@ -286,10 +291,11 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				}))
 			}
 
+			// Show the inline Change submit button only when the user passes model-scoped edit permission checks.
 			var boundBulkActions = BulkActionsFromContext[T](r.Context())
 			if count > 0 && boundBulkActions != nil &&
 				ctx.Get("view_list_form") != nil && v.Admin.CanModelURL(v.Model.GetObject(), URL_EDIT) &&
-				permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:edit", v.Admin.name)) {
+				v.Model.PermissionTester().HasPermission(r, PERM_EDIT) {
 
 				buttons = append(buttons, BulkActionButton(
 					trans.S("Change"),
@@ -330,8 +336,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				}
 			}
 
+			// Show the Export header action only when the user passes model-scoped export permission checks.
 			var actions = make([]Action, 0)
-			if indexUrlImpl && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.name)) {
+			if indexUrlImpl && v.Model.PermissionTester().HasPermission(r, PERM_EXPORT) {
 				query := r.URL.Query()
 				query.Set("_export", "1")
 
@@ -408,7 +415,8 @@ func (v AdminListView[T]) listTitle(lc list.ListColumn[T]) list.ListColumn[T] {
 			return ""
 		}
 
-		if !permissions.HasObjectPermission(r, instance, fmt.Sprintf("%s:edit", v.Admin.name)) {
+		// Check object-level edit permission through the model's PermissionTester before linking a row title to its edit URL.
+		if !v.Model.PermissionTester().HasObjectPermission(r, instance, PERM_EDIT) {
 			return ""
 		}
 

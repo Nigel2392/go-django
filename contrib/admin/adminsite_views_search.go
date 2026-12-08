@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
@@ -10,23 +9,22 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"github.com/Nigel2392/go-django/src/views"
 )
 
 func SearchView(a *Admin) *searches.SearchView {
 	return &searches.SearchView{
-		BaseView: views.BaseView{
-			AllowedMethods:  []string{http.MethodGet},
-			BaseTemplateKey: a.name,
-			TemplateName:    "admin/views/search.tmpl",
-		},
+		AllowedMethods:  []string{http.MethodGet},
+		BaseTemplateKey: a.name,
+		TemplateName:    "admin/views/search.tmpl",
 		HasEditPermission: func(r *http.Request, v *searches.BoundSearchView, opts *searches.SearchOptions) bool {
-			// Verify the model supports edit URLs and the user has object-level edit permission before showing search edit links.
-			if opts == nil || opts.Model == nil {
+			// Verify the model supports edit URLs and passes model-scoped edit permission checks before showing search edit links.
+			if opts == nil || opts.Model == nil || !a.CanModelURL(opts.Model, URL_EDIT) {
 				return false
 			}
-			return a.CanModelURL(opts.Model, URL_EDIT) &&
-				permissions.HasObjectPermission(r, opts.Model, fmt.Sprintf("%s:edit", a.name))
+			if model := a.FindDefinition(opts.Model); model != nil {
+				return model.PermissionTester().HasPermission(r, PERM_EDIT)
+			}
+			return permissions.HasObjectPermission(r, opts.Model, a.Permission(PERM_EDIT))
 		},
 		SearchURL: func(r *http.Request) string {
 			return a.Reverse("search")
@@ -54,8 +52,8 @@ func SearchView(a *Admin) *searches.SearchView {
 				return nil
 			}
 
-			// Deny search options for models the user cannot list to prevent unauthorized search access.
-			if !permissions.HasObjectPermission(r, model.GetObject(), fmt.Sprintf("%s:view_list", a.name)) {
+			// Deny search options for models the user cannot list via the model's PermissionTester to prevent unauthorized search access.
+			if !model.PermissionTester().HasPermission(r, PERM_VIEW_LIST) {
 				return nil
 			}
 

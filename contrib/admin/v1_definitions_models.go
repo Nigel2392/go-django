@@ -464,6 +464,34 @@ func (o *ModelDefinition[T]) ContentType() contenttypes.ContentType {
 	return o.cType().ContentType()
 }
 
+// PermissionTester returns a model-scoped permission tester that resolves bare capabilities and configured view permissions.
+func (m *ModelDefinition[T]) PermissionTester() permissions.PermissionTester {
+	return &modelPermissionTester{
+		adminSite: m.admin,
+		model:     m,
+		resolveView: func(a *Admin, capability string) []string {
+			switch capability {
+			case PERM_VIEW_LIST:
+				return m.ListView.Permissions
+			case PERM_ADD:
+				return m.AddView.Permissions
+			case PERM_EDIT:
+				return m.EditView.Permissions
+			case PERM_DELETE:
+				return m.DeleteView.Permissions
+			case PERM_BULK_DELETE:
+				if len(m.DeleteView.BulkPermissions) > 0 {
+					return m.DeleteView.BulkPermissions
+				}
+				if len(m.DeleteView.Permissions) > 0 && a != nil {
+					return append(slices.Clone(m.DeleteView.Permissions), a.Permission(PERM_BULK_ACTIONS))
+				}
+			}
+			return nil
+		},
+	}
+}
+
 func (o *ModelDefinition[T]) GetMenuLabel(ctx context.Context) string {
 	if o.MenuLabel != nil {
 		return o.MenuLabel(ctx)
@@ -547,9 +575,8 @@ func (m *ModelDefinition[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 		Label:    m.GetMenuLabel(r.Context()),
 		Ordering: m.MenuOrder,
 		Logo:     menuIcon,
-		Hidden: !permissions.HasObjectPermission(
-			r, m.GetObject(), fmt.Sprintf("%s:view_list", m.admin.name),
-		),
+		// Check list visibility through the model's PermissionTester so custom ListView permissions are honored.
+		Hidden: !m.PermissionTester().HasPermission(r, PERM_VIEW_LIST),
 		Link: func() string {
 			return listURL
 		},
@@ -868,7 +895,7 @@ func (m *ModelDefinition[T]) BulkDeleteView(adminSite *Admin, mdl Model) BulkDel
 	// Derive bulk delete permissions from custom delete permissions when BulkPermissions is not explicitly overridden.
 	bulkPerms := m.DeleteView.BulkPermissions
 	if len(bulkPerms) == 0 && len(m.DeleteView.Permissions) > 0 {
-		bulkPerms = append(slices.Clone(m.DeleteView.Permissions), fmt.Sprintf("%s:bulk_actions", adminSite.name))
+		bulkPerms = append(slices.Clone(m.DeleteView.Permissions), adminSite.Permission(PERM_BULK_ACTIONS))
 	}
 
 	return AdminBulkDeleteView[T]{
@@ -937,9 +964,10 @@ func (m *ModelDefinition[T]) SearchOptions(_ *http.Request) *searches.SearchOpti
 	}
 	if clone.AllowEdit == nil {
 		clone.AllowEdit = func(req *http.Request) bool {
+			// Gate search edit links through the model's PermissionTester so custom EditView permissions are honored.
 			return m.admin != nil &&
 				!m.DisallowEdit &&
-				permissions.HasObjectPermission(req, m.GetObject(), fmt.Sprintf("%s:edit", m.admin.name))
+				m.PermissionTester().HasPermission(req, PERM_EDIT)
 		}
 	}
 	if clone.GetEditLink == nil {
@@ -963,12 +991,11 @@ func (m *ModelDefinition[T]) SearchOptions(_ *http.Request) *searches.SearchOpti
 			return list.Column[attrs.Definer](m.FieldLabel(m.ListView.ViewOptions, field, field), field)
 		}
 	}
-	// Gate model search visibility by custom ListView permissions when configured.
+	// Gate model search visibility by custom ListView permissions via the model's PermissionTester when configured.
 	if len(m.ListView.Permissions) > 0 {
 		origSearchable := clone.Searchable
-		listPerms := m.ListView.Permissions
 		clone.Searchable = func(req *http.Request) bool {
-			if !permissions.HasObjectPermission(req, m.GetObject(), listPerms...) {
+			if !m.PermissionTester().HasPermission(req, PERM_VIEW_LIST) {
 				return false
 			}
 			if origSearchable != nil {
@@ -1134,6 +1161,11 @@ func (o *WrappedModelDefinition[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 
 func (o *WrappedModelDefinition[T]) ContentType() contenttypes.ContentType {
 	return o.Wrapped.ContentType()
+}
+
+// PermissionTester delegates permission checks to the wrapped ModelDefinition so model-scoped rules remain consistent.
+func (o *WrappedModelDefinition[T]) PermissionTester() permissions.PermissionTester {
+	return o.Wrapped.PermissionTester()
 }
 
 func (o *WrappedModelDefinition[T]) CanBuildModelURL(model any, viewName string) bool {

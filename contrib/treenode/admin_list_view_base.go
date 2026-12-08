@@ -115,7 +115,7 @@ func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], cu
 		}
 	}
 
-	if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), fmt.Sprintf("%s:export", v.Admin.Name())) {
+	if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EXPORT)) {
 		mixins = append(mixins, &list.ListExportMixin[T]{
 			Model:  v.Model.modelObj(),
 			Export: list.ExportText[T],
@@ -219,7 +219,7 @@ func (v BaseTreeNodeView[T]) titleFieldColumn(lc list.ListColumn[T], currentURL 
 
 		pk := primaryField.GetValue()
 		if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) {
-			if !permissions.HasObjectPermission(r, instance, fmt.Sprintf("%s:edit", v.Admin.Name())) {
+			if !permissions.HasObjectPermission(r, instance, v.Admin.Permission(admin.PERM_EDIT)) {
 				return ""
 			}
 			if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, pk); impl && err == nil {
@@ -279,7 +279,7 @@ func (v BaseTreeNodeView[T]) rowActions(r *http.Request, next string) []*columns
 	var actions []*columns.ListAction[T]
 
 	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) {
-		editPerm := fmt.Sprintf("%s:edit", v.Admin.Name())
+		editPerm := v.Admin.Permission(admin.PERM_EDIT)
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
 				return permissions.HasObjectPermission(r, row, editPerm)
@@ -304,7 +304,7 @@ func (v BaseTreeNodeView[T]) rowActions(r *http.Request, next string) []*columns
 	}
 
 	if v.Admin.CanModelURL(v.Model.self(), URL_ADD_CHILD) {
-		addPerm := fmt.Sprintf("%s:add", v.Admin.Name())
+		addPerm := v.Admin.Permission(admin.PERM_ADD)
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
 				return permissions.HasObjectPermission(r, row, addPerm)
@@ -330,7 +330,7 @@ func (v BaseTreeNodeView[T]) rowActions(r *http.Request, next string) []*columns
 	}
 
 	if v.Admin.CanModelURL(v.Model.self(), URL_MOVE) {
-		movePerm := fmt.Sprintf("%s:move", v.Admin.Name())
+		movePerm := v.Admin.Permission("move")
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
 				return !row.TreeNodeObject().IsRoot() && permissions.HasObjectPermission(r, row, movePerm)
@@ -355,7 +355,7 @@ func (v BaseTreeNodeView[T]) rowActions(r *http.Request, next string) []*columns
 	}
 
 	if v.Admin.CanModelURL(v.Model.self(), admin.URL_DELETE) {
-		delPerm := fmt.Sprintf("%s:delete", v.Admin.Name())
+		delPerm := v.Admin.Permission(admin.PERM_DELETE)
 		actions = append(actions, &columns.ListAction[T]{
 			Show: func(r *http.Request, defs attrs.Definitions, row T) bool {
 				return permissions.HasObjectPermission(r, row, delPerm)
@@ -391,7 +391,7 @@ func (v BaseTreeNodeView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 	pk := node.TreeNodeObject().ID()
 
 	if editURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_EDIT, pk); impl && err == nil {
-		editPerm := fmt.Sprintf("%s:edit", v.Admin.Name())
+		editPerm := v.Admin.Permission(admin.PERM_EDIT)
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Edit"),
 			Show: func(r *http.Request) bool {
@@ -404,7 +404,7 @@ func (v BaseTreeNodeView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 	}
 
 	if addChildURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_ADD_CHILD, pk); impl && err == nil {
-		addPerm := fmt.Sprintf("%s:add", v.Admin.Name())
+		addPerm := v.Admin.Permission(admin.PERM_ADD)
 		addChildURL = v.mutateURL(r, addChildURL)
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Add Child"),
@@ -419,7 +419,7 @@ func (v BaseTreeNodeView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 
 	if !node.TreeNodeObject().IsRoot() {
 		if moveURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_MOVE, pk); impl && err == nil {
-			movePerm := fmt.Sprintf("%s:move", v.Admin.Name())
+			movePerm := v.Admin.Permission("move")
 			actions = append(actions, &menu.BaseAction{
 				Text: trans.S("Move"),
 				Show: func(r *http.Request) bool {
@@ -433,7 +433,7 @@ func (v BaseTreeNodeView[T]) nodeHeaderActions(r *http.Request, node T) []menu.A
 	}
 
 	if deleteURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_DELETE, pk); impl && err == nil {
-		delPerm := fmt.Sprintf("%s:delete", v.Admin.Name())
+		delPerm := v.Admin.Permission(admin.PERM_DELETE)
 		actions = append(actions, &menu.BaseAction{
 			Text: trans.S("Delete"),
 			Show: func(r *http.Request) bool {

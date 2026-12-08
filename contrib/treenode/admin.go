@@ -234,7 +234,7 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 			Logo:     menuIcon,
 			Label:    menuLabel,
 			Hidden: !permissions.HasObjectPermission(
-				r, m.GetObject(), fmt.Sprintf("%s:view_list", m.admin.Name()),
+				r, m.GetObject(), m.admin.Permission(admin.PERM_VIEW_LIST),
 			),
 		},
 	}

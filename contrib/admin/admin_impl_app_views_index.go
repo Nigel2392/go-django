@@ -1,7 +1,6 @@
 package admin
 
 import (
-	"fmt"
 	"net/http"
 
 	"github.com/Nigel2392/go-django/src/core/ctx"
@@ -49,7 +48,7 @@ func (v *adminAppIndexView) Setup(w http.ResponseWriter, r *http.Request) (http.
 	// Enforce configured or default view_app permissions before serving the app index to prevent unauthorized access.
 	var perms = v.permissions
 	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:view_app:%s", v.adminSite.name, v.app.GetName())}
+		perms = []string{v.adminSite.Permission(PERM_VIEW_APP, v.app.GetName())}
 	}
 	if !permissions.HasPermission(r, perms...) {
 		v.adminSite.Redirects.Login(w, r, r.URL.Path)
@@ -77,10 +76,10 @@ func (v *adminAppIndexView) GetContext(r *http.Request) (ctx.Context, error) {
 		)
 	}
 
-	// Only include models the user has view_list permission for so restricted model names are not leaked on the app index.
+	// Only include models the user has list permission for via the model's PermissionTester so restricted model names are not leaked.
 	var modelNames = make([]string, 0, node.modelsByType.Len())
 	for front := node.modelsByType.Front(); front != nil; front = front.Next() {
-		if !permissions.HasObjectPermission(r, front.Value.GetObject(), fmt.Sprintf("%s:view_list", v.adminSite.name)) {
+		if !front.Value.PermissionTester().HasPermission(r, PERM_VIEW_LIST) {
 			continue
 		}
 		modelNames = append(modelNames, front.Value.GetLabel(r.Context()))

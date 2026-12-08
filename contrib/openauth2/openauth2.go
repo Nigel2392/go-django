@@ -217,8 +217,6 @@ func NewAppConfig(cnf Config) django.AppConfig {
 				[]string{"openauth2"}, 0, newProviderComponent(App),
 			)
 
-			// Cache the admin site name to scope openauth2 admin view permissions consistently.
-			adminName := admin.AdminSite.Name()
 			admin.AdminSite.Register(
 				&admin.AppOptions{
 					Name:                "openauth2",
@@ -313,7 +311,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 						},
 						ViewOptions: admin.ViewOptions{
 							// Require openauth2 app access and edit permission before editing OAuth2 users.
-							Permissions: []string{adminName + ":view_app:openauth2", adminName + ":edit"},
+							Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "openauth2"), admin.AdminSite.Permission(admin.PERM_EDIT)},
 						},
 					},
 					ListView: admin.ListViewOptions[attrs.Definer]{
@@ -351,7 +349,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 						},
 						ViewOptions: admin.ViewOptions{
 							// Require openauth2 app access and list permission before viewing the OAuth2 user list.
-							Permissions: []string{adminName + ":view_app:openauth2", adminName + ":view_list"},
+							Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "openauth2"), admin.AdminSite.Permission(admin.PERM_VIEW_LIST)},
 							Labels: map[string]func(context.Context) string{
 								"ProviderName": trans.S("Provider"),
 							},
@@ -408,8 +406,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 										}
 										return permissions.HasObjectPermission(
 											r, row,
-											fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
-											fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+											admin.AdminSite.Permission(admin.PERM_VIEW_APP, "openauth2"),
+											admin.AdminSite.Permission(admin.PERM_EDIT),
 										)
 									},
 								},
@@ -425,8 +423,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 										}
 										return permissions.HasObjectPermission(
 											r, row,
-											fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
-											fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+											admin.AdminSite.Permission(admin.PERM_VIEW_APP, "openauth2"),
+											admin.AdminSite.Permission(admin.PERM_EDIT),
 										)
 									},
 								},
@@ -448,8 +446,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 									// Omit the OAuth2 user edit link when the caller lacks openauth2 app and object-level edit permissions.
 									if !permissions.HasObjectPermission(
 										r, row,
-										fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
-										fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+										admin.AdminSite.Permission(admin.PERM_VIEW_APP, "openauth2"),
+										admin.AdminSite.Permission(admin.PERM_EDIT),
 									) {
 										return ""
 									}

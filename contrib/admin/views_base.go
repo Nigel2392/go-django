@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 
@@ -271,7 +270,7 @@ func (v *boundAdminFormView[T]) Setup(w http.ResponseWriter, req *http.Request) 
 func (s adminFormSpec[T]) bind(instance T) *boundAdminFormView[T] {
 	perms := s.permissions
 	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:%s", s.admin.name, s.defaultPerm)}
+		perms = []string{s.admin.Permission(s.defaultPerm)}
 	}
 
 	formView := &views.FormView[*panels.PanelForm[modelforms.ModelForm[T], T]]{

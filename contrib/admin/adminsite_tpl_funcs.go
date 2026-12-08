@@ -3,7 +3,6 @@ package admin
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"html/template"
 	"net/http"
 	"runtime/debug"
@@ -110,7 +109,7 @@ func (a *Admin) templateFuncs() template.FuncMap {
 			return a.CanModelURL(model, viewName)
 		},
 		"admin_perm": func(perm string) string {
-			return fmt.Sprintf("%s:%s", a.name, perm)
+			return a.Permission(perm)
 		},
 	}
 }

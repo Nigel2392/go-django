@@ -68,7 +68,7 @@ func (a *Application) GetMenuItem(r *http.Request) menu.MenuItem {
 		Logo:     logoFn,
 		Ordering: a.MenuOrder,
 		Hidden: !permissions.HasPermission(
-			r, fmt.Sprintf("%s:view_app:%s", a.admin.name, a.Name),
+			r, a.admin.Permission(PERM_VIEW_APP, a.Name),
 		),
 		Menu: &menu.Menu{
 			Items: make([]menu.MenuItem, 0),
