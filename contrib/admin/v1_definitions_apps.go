@@ -171,6 +171,8 @@ func (a *AppDefinition) GetMenuItem(r *http.Request) menu.MenuItem {
 	if a.Options.EnableIndexView && a.admin != nil {
 		menuItem.Menu.Items = append(menuItem.Menu.Items, &menu.Item{
 			Label: label,
+			// Propagate the app's hidden state to its index menu item so unauthorized users cannot see the link when the submenu collapses.
+			Hidden: menuItem.Hidden,
 			Link: func() string {
 				return a.admin.Reverse(a.Name)
 			},
@@ -191,12 +193,15 @@ func (a *AppDefinition) GetMenuItem(r *http.Request) menu.MenuItem {
 		}
 	}
 
-	for hook := range HOOK_TPL_APP_MENU.VariableIter(a.Name) {
-		if hook == nil {
-			continue
-		}
-		if items := hook(a.admin, r, a); len(items) > 0 {
-			menuItem.Menu.Items = append(menuItem.Menu.Items, items...)
+	// Skip app menu hooks when the app is hidden so unauthorized users cannot see hook-injected menu items.
+	if !menuItem.Hidden {
+		for hook := range HOOK_TPL_APP_MENU.VariableIter(a.Name) {
+			if hook == nil {
+				continue
+			}
+			if items := hook(a.admin, r, a); len(items) > 0 {
+				menuItem.Menu.Items = append(menuItem.Menu.Items, items...)
+			}
 		}
 	}
 

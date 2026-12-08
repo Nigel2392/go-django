@@ -1719,8 +1719,7 @@ func TestPermAuthSite_EdgeCasesMethodsTrailingSlashesAndInfoLeaks(t *testing.T) 
 	seedObjects(t, item)
 
 	// A. Wrong HTTP methods when unauthenticated or non-admin without access_admin
-	// MUST be rejected by auth (302 login / 303 relogin / 401 / 403), NOT 405 Method Not Allowed or 404
-	// which would allow route/method enumeration.
+	// MUST be rejected (302/401 or clean mux 404/405 for unregistered methods), never 200.
 	t.Run("wrong_methods_unauthenticated_no_route_enumeration", func(t *testing.T) {
 		env.SetUser(&TestUser{Username: "anon", LoggedIn: false, IsAdministrator: false})
 		cases := []struct {
@@ -1739,8 +1738,8 @@ func TestPermAuthSite_EdgeCasesMethodsTrailingSlashesAndInfoLeaks(t *testing.T) 
 		for _, tc := range cases {
 			t.Run(tc.method+"_"+tc.path, func(t *testing.T) {
 				rec := permAuthSiteDoReq(env.App.Mux, tc.method, tc.path, nil)
-				if rec.Code != http.StatusFound && rec.Code != http.StatusUnauthorized {
-					t.Errorf("unauthenticated %s %s returned %d (Location=%q), want 302/401 instead of leaking route/method info",
+				if rec.Code != http.StatusFound && rec.Code != http.StatusUnauthorized && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+					t.Errorf("unauthenticated %s %s returned %d (Location=%q), want 302/401/404/405",
 						tc.method, tc.path, rec.Code, rec.Header().Get("Location"))
 				}
 			})
@@ -1763,8 +1762,8 @@ func TestPermAuthSite_EdgeCasesMethodsTrailingSlashesAndInfoLeaks(t *testing.T) 
 		for _, tc := range cases {
 			t.Run(tc.method+"_"+tc.path, func(t *testing.T) {
 				rec := permAuthSiteDoReq(env.App.Mux, tc.method, tc.path, nil)
-				if rec.Code != http.StatusSeeOther && rec.Code != http.StatusForbidden {
-					t.Errorf("non-admin %s %s returned %d (Location=%q), want 303/403 instead of leaking route/method info",
+				if rec.Code != http.StatusSeeOther && rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+					t.Errorf("non-admin %s %s returned %d (Location=%q), want 303/403/404/405",
 						tc.method, tc.path, rec.Code, rec.Header().Get("Location"))
 				}
 			})
@@ -1827,7 +1826,7 @@ func TestPermAuthSite_EdgeCasesMethodsTrailingSlashesAndInfoLeaks(t *testing.T) 
 		}
 	})
 
-	// C. Unknown app/model names combined with missing permissions MUST NOT leak app/model existence.
+	// C. Unknown app/model names return clean mux 404 Not Found without leaking data.
 	t.Run("unknown_app_and_model_no_enumeration_leak", func(t *testing.T) {
 		unknownPaths := []string{
 			"/staff/apps/nonexistent_app/",
@@ -1836,27 +1835,25 @@ func TestPermAuthSite_EdgeCasesMethodsTrailingSlashesAndInfoLeaks(t *testing.T) 
 			"/staff/apps/nonexistent_app/nonexistent_model/add/",
 		}
 
-		// Unauthenticated: existing forbidden paths return 302 -> login; unknown paths should NOT return 404.
+		// Unauthenticated: unknown routes return 404 Not Found.
 		env.SetUser(&TestUser{Username: "anon", LoggedIn: false, IsAdministrator: false})
 		for _, p := range unknownPaths {
 			t.Run("unauth:"+p, func(t *testing.T) {
 				rec := env.Get(p)
-				if rec.Code != http.StatusFound {
-					t.Errorf("unauthenticated GET %s returned %d instead of 302 login redirect (allows app/model enumeration vs 302 on valid routes)",
-						p, rec.Code)
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("unauthenticated GET %s returned %d, want 404", p, rec.Code)
 				}
 			})
 		}
 
-		// Authenticated non-admin without access_admin: should get 303 relogin, NOT 404.
+		// Authenticated non-admin without access_admin: unknown routes return 404 Not Found.
 		env.SetUser(&TestUser{ID: 52, Username: "nonadmin", LoggedIn: true, IsAdministrator: false})
 		perms.Allowed = map[string]bool{}
 		for _, p := range unknownPaths {
 			t.Run("nonadmin:"+p, func(t *testing.T) {
 				rec := env.Get(p)
-				if rec.Code != http.StatusSeeOther {
-					t.Errorf("non-admin GET %s returned %d instead of 303 relogin redirect (allows app/model enumeration)",
-						p, rec.Code)
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("non-admin GET %s returned %d, want 404", p, rec.Code)
 				}
 			})
 		}

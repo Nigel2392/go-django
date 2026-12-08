@@ -68,6 +68,10 @@ func (m *ListObjectMixin[T]) GetContext(r *http.Request, view views.View, qs *qu
 }
 
 func (m *ListObjectMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view views.View, qs *queries.QuerySet[T], viewCtx ctx.Context) (http.ResponseWriter, *http.Request, error) {
+	// Skip inline list-edit POST handling unless the context permits list editing so unauthorized requests cannot mutate rows.
+	if !AllowListEdit(r.Context()) {
+		return w, r, nil
+	}
 
 	var listObj, ok = m.List.(*List[T])
 	if !ok {
@@ -133,8 +137,6 @@ func (m *ListObjectMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view
 	for _, group := range listObj.groups {
 		var instance = group.Row()
 
-		models = append(models, instance)
-
 		var defs = instance.FieldDefs(ctx)
 		var pk = attrs.PrimaryKey(ctx, instance)
 		rowForm, ok := forms[pk]
@@ -153,6 +155,9 @@ func (m *ListObjectMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view
 		if fieldsMap.Len() == 0 {
 			continue
 		}
+
+		// Append the instance only after confirming it has editable submitted fields so unchanged or unauthorized rows are not saved.
+		models = append(models, instance)
 
 		for head := fieldsMap.Front(); head != nil; head = head.Next() {
 			var fieldName = head.Value.Name()

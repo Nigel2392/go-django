@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 
@@ -12,8 +13,120 @@ import (
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/goldcrest"
+	"github.com/Nigel2392/mux/v2"
 )
+
+// init registers the admin chooser routing hook so choosers mounted under any Admin site inherit site-scoped permissions.
+func init() {
+	goldcrest.Register(chooser.HOOK_BUILD_ROUTING, 0, adminChooserBuildRoutingHook)
+}
+
+// adminChooserBuildRoutingHook wires request-scoped admin permissions onto choosers mounted outside URLBuilders (e.g. pages).
+func adminChooserBuildRoutingHook(_ mux.Multiplexer, c chooser.Chooser) error {
+	configureAdminChooser(c, nil, nil)
+	return nil
+}
+
+// buildModelURLBuilders builds model URL builders and binds admin-scoped chooser permissions to any mounted choosers.
+func buildModelURLBuilders(adminSite *Admin, model Model, modelRoute mux.Multiplexer, urlBuilders httputils.URLBuilders, extra ...any) error {
+	args := make([]any, 0, len(extra)+1)
+	args = append(args, extra...)
+	if adminSite != nil {
+		args = append(args, adminSite)
+	}
+	if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, urlBuilders, args...); err != nil {
+		return err
+	}
+	for builder, err := range httputils.UnwrapRouters(urlBuilders) {
+		if err != nil {
+			return err
+		}
+		if c, ok := builder.(chooser.Chooser); ok {
+			configureAdminChooser(c, adminSite, model)
+		}
+	}
+	return nil
+}
+
+// configureAdminChooser attaches site-scoped list/create permission checks and create-eligibility checks to an admin chooser.
+func configureAdminChooser(c chooser.Chooser, boundAdmin *Admin, boundModel Model) {
+	resolve := func(r *http.Request) (*Admin, Model) {
+		var a *Admin
+		if r != nil {
+			a = AdminFromContext(r.Context())
+		}
+		if a != nil {
+			if a == boundAdmin && boundModel != nil {
+				return a, boundModel
+			}
+			return a, a.FindDefinition(c.GetModel())
+		}
+		if boundAdmin != nil {
+			return boundAdmin, boundModel
+		}
+		return nil, nil
+	}
+
+	c.SetListPermissionsFn(func(r *http.Request) []string {
+		a, _ := resolve(r)
+		if a == nil {
+			return nil
+		}
+		return []string{fmt.Sprintf("%s:view_list", a.Name())}
+	})
+	c.SetCreatePermissionsFn(func(r *http.Request) []string {
+		a, mdl := resolve(r)
+		if a == nil {
+			return nil
+		}
+		return modelCreatePermissions(a, mdl)
+	})
+	c.SetCanCreateFn(func(r *http.Request) bool {
+		a, mdl := resolve(r)
+		if a == nil || mdl == nil {
+			return true
+		}
+		return modelAllowsCreate(a, mdl)
+	})
+}
+
+// modelCreatePermissions returns custom CreateView permissions when configured, falling back to the admin site's add permission.
+func modelCreatePermissions(a *Admin, mdl Model) []string {
+	if a == nil {
+		return nil
+	}
+	if mdl != nil {
+		if creatable, ok := mdl.(CreateableModel); ok {
+			if cv := creatable.CreateView(a, mdl); cv != nil {
+				if pg, ok := cv.(interface{ ViewPermissions() []string }); ok {
+					if perms := pg.ViewPermissions(); len(perms) > 0 {
+						return perms
+					}
+				}
+			}
+		}
+	}
+	return []string{fmt.Sprintf("%s:add", a.Name())}
+}
+
+// modelAllowsCreate verifies the model permits URL_ADD and provides a CreateView so choosers cannot bypass DisallowCreate.
+func modelAllowsCreate(a *Admin, mdl Model) bool {
+	if a == nil || mdl == nil {
+		return false
+	}
+	if !a.CanModelURL(mdl.GetObject(), URL_ADD) {
+		return false
+	}
+	creatable, ok := mdl.(CreateableModel)
+	if !ok {
+		return false
+	}
+	return creatable.CreateView(a, mdl) != nil
+}
 
 func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]] {
 	adminSite := AdminFromContext(r.Context())
@@ -25,15 +138,37 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 		return nil
 	}
 
+	// Enforce model create eligibility and create permissions so chooser creation cannot bypass DisallowCreate or custom CreateView permissions.
+	if !adminSite.CanModelURL(adminModel.GetObject(), URL_ADD) {
+		return nil
+	}
+
+	creatable, ok := adminModel.(CreateableModel)
+	if !ok {
+		return nil
+	}
+
+	createView := creatable.CreateView(adminSite, adminModel)
+	if createView == nil {
+		return nil
+	}
+
+	perms := modelCreatePermissions(adminSite, adminModel)
+	if !permissions.HasObjectPermission(r, adminModel.GetObject(), perms...) {
+		except.Fail(
+			http.StatusForbidden,
+			"User does not have permission to add this object",
+		)
+		return nil
+	}
+
 	var instance = attrs.NewObject[T](r.Context(), d.Model)
 	var definer = attrs.Define(r.Context(), instance)
 	var primary = definer.Primary()
 
 	var formView ModelFormView[T]
-	if creatable, ok := adminModel.(CreateableModel); ok {
-		if fv, ok := creatable.CreateView(adminSite, adminModel).(ModelFormView[T]); ok {
-			formView = fv
-		}
+	if fv, ok := createView.(ModelFormView[T]); ok {
+		formView = fv
 	}
 
 	return &views.FormView[modelforms.ModelForm[T]]{

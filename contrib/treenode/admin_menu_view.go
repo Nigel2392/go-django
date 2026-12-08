@@ -125,6 +125,10 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 renderJSON:
 	response.Items = make([]treeMenuItem, 0, len(items))
 	for _, item := range items {
+		// Skip tree menu items the caller lacks object-level view_list permission to view.
+		if !permissions.HasObjectPermission(r, item, viewPerm) {
+			continue
+		}
 		response.Items = append(response.Items, menuItem(item))
 	}
 	w.Header().Set("Content-Type", "application/json")

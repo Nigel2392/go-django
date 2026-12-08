@@ -64,7 +64,8 @@ func pageRevisionData(fieldName string) func(*http.Request, attrs.Definitions, *
 
 func listRevisionHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
 
-	if !permissions.HasObjectPermission(r, p, "pages:list_revisions") {
+	// Check the registered pages:view_revisions permission so revision listing matches the defined page permission name.
+	if !permissions.HasObjectPermission(r, p, "pages:view_revisions") {
 		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
@@ -595,6 +596,14 @@ var PagePreviewHandler = &GenericPreviewHandler[Page]{
 	SessionKeyPrefix: "page_preview_",
 	URLKey:           PageIDVariableName,
 	Expiration:       10 * time.Minute,
+	// Require object-level pages:edit permission on the page reference before serving unpublished page previews.
+	CheckPermission: func(h *GenericPreviewHandler[Page], r *http.Request, obj Page) bool {
+		var target any = obj
+		if obj != nil {
+			target = obj.Reference()
+		}
+		return permissions.HasObjectPermission(r, target, "pages:edit")
+	},
 	GetFormFunc: func(h *GenericPreviewHandler[Page], r *http.Request, instance Page, oldData url.Values) (forms.Form, error) {
 		return PageEditForm(r, instance), nil
 	},
@@ -631,6 +640,15 @@ var PageRevisionPreviewHandler = &GenericPreviewHandler[Page]{
 	SessionKeyPrefix: "page_revision_preview_",
 	URLKey:           PageIDVariableName,
 	Expiration:       10 * time.Minute,
+	// Require pages:view_revisions or pages:edit permission on the page reference before previewing historical revisions.
+	CheckPermission: func(h *GenericPreviewHandler[Page], r *http.Request, obj Page) bool {
+		var target any = obj
+		if obj != nil {
+			target = obj.Reference()
+		}
+		return permissions.HasObjectPermission(r, target, "pages:view_revisions") ||
+			permissions.HasObjectPermission(r, target, "pages:edit")
+	},
 	BuildPreviewRequest: func(h *GenericPreviewHandler[Page], r *http.Request, instance Page) (*http.Request, error) {
 		var cloned = r.Clone(context.WithValue(
 			r.Context(), previewContextKey{}, struct{}{},
@@ -708,6 +726,19 @@ type GenericBoundPreview[T attrs.Definer] struct {
 }
 
 func (v *GenericBoundPreview[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
+
+// Setup enforces CheckPermission before handling bound preview requests and redirects unauthorized callers to admin login.
+func (v *GenericBoundPreview[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
+	if v.Handler != nil && v.Handler.CheckPermission != nil && !v.Handler.CheckPermission(v.Handler, req, v.Object) {
+		adminSite := admin.AdminFromContext(req.Context())
+		if adminSite == nil {
+			adminSite = admin.AdminSite
+		}
+		adminSite.Redirects.Login(w, req, req.URL.Path)
+		return nil, nil
+	}
+	return w, req
+}
 
 func (v *GenericBoundPreview[T]) GetObject(r *http.Request) (attrs.Definer, error) {
 	if !versatile.IsZero(v.Object) {
@@ -866,11 +897,26 @@ type GenericPreviewHandler[T attrs.Definer] struct {
 	URLKey              string
 	Expiration          time.Duration
 	SessionKeyPrefix    string
+	// CheckPermission authorizes preview requests against the target object before preview state is accessed or rendered.
+	CheckPermission     func(h *GenericPreviewHandler[T], r *http.Request, obj T) bool
 	GetObjectQuerySet   func(h *GenericPreviewHandler[T], r *http.Request) *queries.QuerySet[T]
 	GetObjectFunc       func(h *GenericPreviewHandler[T], r *http.Request, pk string) (T, error)
 	GetFormFunc         func(h *GenericPreviewHandler[T], r *http.Request, instance T, oldData url.Values) (forms.Form, error)
 	BuildPreviewRequest func(h *GenericPreviewHandler[T], r *http.Request, instance T) (*http.Request, error)
 	ServePreview        func(h *GenericPreviewHandler[T], w http.ResponseWriter, original *http.Request, previewReq *http.Request, instance T)
+}
+
+// Setup runs CheckPermission on unbound preview endpoints and redirects unauthorized callers to admin login.
+func (v *GenericPreviewHandler[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
+	if v.CheckPermission != nil && !v.CheckPermission(v, req, v.Model) {
+		adminSite := admin.AdminFromContext(req.Context())
+		if adminSite == nil {
+			adminSite = admin.AdminSite
+		}
+		adminSite.Redirects.Login(w, req, req.URL.Path)
+		return nil, nil
+	}
+	return w, req
 }
 
 func (v *GenericPreviewHandler[T]) SessionKey(obj attrs.Definer) string {

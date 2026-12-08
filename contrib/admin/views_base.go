@@ -27,6 +27,23 @@ type BaseAdminView[MODEL Model] struct {
 	Permissions []string
 }
 
+// ViewPermissions exposes configured view permissions so wrappers and handlers can inspect and enforce them.
+func (b BaseAdminView[MODEL]) ViewPermissions() []string {
+	return b.Permissions
+}
+
+// deniedRedirectView redirects unauthorized requests to the admin login page when permission checks fail during Bind.
+type deniedRedirectView struct {
+	admin *Admin
+}
+
+func (*deniedRedirectView) ServeXXX(http.ResponseWriter, *http.Request) {}
+
+func (v *deniedRedirectView) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
+	v.admin.Redirects.Login(w, req, req.URL.Path)
+	return nil, nil
+}
+
 func (BaseAdminView[MODEL]) HandleError(_ http.ResponseWriter, _ *http.Request, err error, code int) {
 	if serverErr := except.GetServerError(err); serverErr != nil {
 		except.Fail(serverErr.StatusCode(), serverErr.UserMessage())

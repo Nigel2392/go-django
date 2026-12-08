@@ -1361,7 +1361,7 @@ func TestPermLiveAuth_SelfEditPrivilegeEscalationAndPostTampering(t *testing.T) 
 			if u.ID != selfStaff.ID {
 				return false
 			}
-			if perm == "admin:access_admin" {
+			if perm == "admin:access_admin" || perm == "admin:view_app:auth" {
 				return true
 			}
 			if target, ok := obj.(*auth.User); ok && perm == "admin:edit" {

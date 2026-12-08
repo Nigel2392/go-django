@@ -94,7 +94,9 @@ func NewAppConfig() django.AppConfig {
 
 		reports.RegisterMenuItem(func(r *http.Request) []menu.MenuItem {
 			var auditLogItem = &menu.Item{
-				Label: trans.T(r.Context(), "Audit Logs"),
+				Label:  trans.T(r.Context(), "Audit Logs"),
+				// Hide the Audit Logs menu entry when the user lacks auditlogs:list permission.
+				Hidden: !permissions.HasPermission(r, "auditlogs:list"),
 				Link: func() string {
 					return admin.AdminSite.Reverse(Logs.AppName)
 				},
@@ -130,7 +132,7 @@ func NewAppConfig() django.AppConfig {
 			})
 		}
 
-		err := admin.AdminSite.Register(NewAdminApp(), EntryAdmin)
+		err := admin.AdminSite.Register(NewAdminApp())
 
 		if err != nil {
 			logger.Warnf("auditlogs: admin registration skipped: %v", err)
@@ -270,10 +272,6 @@ func (a *auditLogsAdminApp) BuildRouting(rt mux.Multiplexer) {
 	if a.Routing != nil {
 		a.Routing(appRoute, a)
 	}
-}
-
-func auditLogView(w http.ResponseWriter, r *http.Request) {
-	auditLogViewForAdmin(admin.AdminSite, w, r)
 }
 
 func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http.Request) {

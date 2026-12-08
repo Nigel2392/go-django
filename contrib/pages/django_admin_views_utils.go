@@ -142,7 +142,8 @@ func getPageActions(adminSite *admin.Admin, rq *http.Request, p *PageNode) []adm
 		})
 	}
 
-	if django.AppInstalled("revisions") && permissions.HasPermission(rq, "pages:list_revisions") {
+	// Gate the revisions action link on object-level pages:view_revisions permission to match the revision list view.
+	if django.AppInstalled("revisions") && permissions.HasObjectPermission(rq, p, "pages:view_revisions") {
 		actions = append(actions, admin.Action{
 			Icon:  "icon-history",
 			Title: trans.T(rq.Context(), "Revisions"),

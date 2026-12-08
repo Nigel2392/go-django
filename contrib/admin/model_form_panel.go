@@ -23,6 +23,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets/chooser"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/versatile"
 )
 
@@ -115,6 +116,21 @@ func (p *ModelFormPanel[TARGET, FORM]) resolveAdmin(ctx context.Context, r *http
 	return nil
 }
 
+// hasChildPerm checks object-level admin permissions on inline child models so unauthorized users cannot view or modify related records.
+func (p *ModelFormPanel[TARGET, FORM]) hasChildPerm(ctx context.Context, r *http.Request, obj any, action string) bool {
+	if r == nil {
+		return true
+	}
+	adminSite := p.resolveAdmin(ctx, r)
+	if adminSite == nil {
+		return true
+	}
+	if obj == nil {
+		obj = p.TargetType
+	}
+	return permissions.HasObjectPermission(r, obj, fmt.Sprintf("%s:%s", adminSite.name, action))
+}
+
 func (p *ModelFormPanel[TARGET, FORM]) findModelDefinition(adminSite *Admin, target TARGET) Model {
 	if adminSite == nil {
 		return nil
@@ -178,6 +194,8 @@ func (m *ModelFormPanel[TARGET, FORM]) resolvePanels(ctx context.Context, r *htt
 type modelFormPanelForm[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]] struct {
 	modelforms.ModelForm[TARGET]
 	panel       *ModelFormPanel[TARGET, FORM]
+	// Store the current request on the form wrapper so Save can enforce per-child add and edit permissions.
+	req         *http.Request
 	formset     *formsets.BaseFormSet[modelforms.ModelForm[TARGET]]
 	seenTargets *map[any]struct{}
 	source      attrs.Definer
@@ -423,6 +441,16 @@ func (f *modelFormPanelForm[TARGET, FORM]) Save() (map[string]any, error) {
 	}
 
 	var wasNew = f.isNew || attrs.IsZero(attrs.PrimaryKey(ctx, f.ModelForm.Instance()))
+	// Enforce child add and edit permissions on save so unauthorized inline additions fail and read-only edits are skipped.
+	if f.panel != nil {
+		if wasNew {
+			if !f.panel.hasChildPerm(ctx, f.req, f.ModelForm.Instance(), "add") {
+				return nil, fmt.Errorf("permission denied to add %T", f.ModelForm.Instance())
+			}
+		} else if !f.panel.hasChildPerm(ctx, f.req, f.ModelForm.Instance(), "edit") {
+			return f.ModelForm.CleanedData(), nil
+		}
+	}
 
 	if relType == attrs.RelOneToMany || (relType == attrs.RelOneToOne && f.relation.Through() == nil && f.relation.Field() != nil && !f.relation.Field().IsPrimary()) {
 		if revField := f.relation.Field(); revField != nil {
@@ -591,6 +619,13 @@ func (p *ModelFormPanel[TARGET, FORM]) GetForms(ctx context.Context, r *http.Req
 		form.SetInstance(target)
 		form.Load()
 
+		// Mark existing child form fields read-only when the user lacks edit permission so values cannot be altered.
+		if !isNew && !p.hasChildPerm(ctx, r, target, "edit") {
+			for _, fld := range form.Fields() {
+				fld.SetReadOnly(true)
+			}
+		}
+
 		var init = maps.Clone(form.InitialData())
 		maps.Copy(init, initialData)
 		form.SetInitial(init)
@@ -598,6 +633,7 @@ func (p *ModelFormPanel[TARGET, FORM]) GetForms(ctx context.Context, r *http.Req
 		formList = append(formList, &modelFormPanelForm[TARGET, FORM]{
 			ModelForm:   form,
 			panel:       p,
+			req:         r,
 			source:      source,
 			sourceField: field,
 			relation:    rel,
@@ -693,6 +729,10 @@ func matchesDeletedPK[TARGET attrs.Definer](ctx context.Context, candidate attrs
 }
 
 func (m *ModelFormPanel[TARGET, FORM]) Forms(r *http.Request, ctx context.Context, instance attrs.Definer) (panels.FormSetObject, []formsets.BaseFormSetForm, error) {
+	// Omit the inline formset when the user can neither view nor add child records so unauthorized forms are not processed.
+	if !m.hasChildPerm(ctx, r, m.TargetType, "view_list") && !m.hasChildPerm(ctx, r, m.TargetType, "add") {
+		return nil, nil, nil
+	}
 	var f formsets.BaseFormSetForm = m.FormSet(r, ctx, instance)
 
 	var prim, field = m.getField(instance)
@@ -763,15 +803,26 @@ func (m *ModelFormPanel[TARGET, FORM]) FormSet(r *http.Request, ctx context.Cont
 		targetFields = append(targetFields, relFld.Name())
 	}
 
+	// Derive inline view, add, and delete flags from child model permissions and suppress extra rows when additions are forbidden.
+	var canView = m.hasChildPerm(ctx, r, m.TargetType, "view_list")
+	var canAdd = !m.DisallowAdd && m.hasChildPerm(ctx, r, m.TargetType, "add")
+	var canDelete = !m.DisallowRemove && m.hasChildPerm(ctx, r, m.TargetType, "delete")
+	var minNum = m.MinNum
+	var extra = m.Extra
+	if !canAdd {
+		minNum = 0
+		extra = 0
+	}
+
 	var seenTargets = make(map[any]struct{})
 	var f *formsets.BaseFormSet[modelforms.ModelForm[TARGET]]
 	f = formsets.NewBaseFormSet(
 		ctx, formsets.FormsetOptions[modelforms.ModelForm[TARGET]]{
-			MinNum:     m.MinNum,
+			MinNum:     minNum,
 			MaxNum:     m.MaxNum,
-			Extra:      m.Extra,
-			CanDelete:  !m.DisallowRemove,
-			CanAdd:     !m.DisallowAdd,
+			Extra:      extra,
+			CanDelete:  canDelete,
+			CanAdd:     canAdd,
 			CanOrder:   true,
 			HideDelete: true,
 			BeforeCheckValid: func(ctx context.Context, formObj any) error {
@@ -787,9 +838,21 @@ func (m *ModelFormPanel[TARGET, FORM]) FormSet(r *http.Request, ctx context.Cont
 				return forms[0]
 			},
 			DefaultForms: func(ctx context.Context, max, min int) ([]modelforms.ModelForm[TARGET], error) {
-				var _, targetList, err = getRelatedList[TARGET](ctx, instance, m.FieldName)
-				if err != nil {
-					return nil, err
+				var targetList []TARGET
+				// Only load and include related child instances the user has view_list permission for so restricted records are not exposed.
+				if canView {
+					var err error
+					_, targetList, err = getRelatedList[TARGET](ctx, instance, m.FieldName)
+					if err != nil {
+						return nil, err
+					}
+					var filtered = make([]TARGET, 0, len(targetList))
+					for _, item := range targetList {
+						if m.hasChildPerm(ctx, r, item, "view_list") {
+							filtered = append(filtered, item)
+						}
+					}
+					targetList = filtered
 				}
 				if (fld.Rel().Type() == attrs.RelManyToOne || fld.Rel().Type() == attrs.RelOneToOne) && len(targetList) > 1 {
 					targetList = targetList[:1]
@@ -805,6 +868,20 @@ func (m *ModelFormPanel[TARGET, FORM]) FormSet(r *http.Request, ctx context.Cont
 				return forms, nil
 			},
 			DeleteForms: func(ctx context.Context, forms []modelforms.ModelForm[TARGET]) error {
+				// Restrict inline deletions to child instances the user has delete permission for so unauthorized removals are ignored.
+				if !canDelete {
+					return nil
+				}
+				var permittedForms = make([]modelforms.ModelForm[TARGET], 0, len(forms))
+				for _, form := range forms {
+					if m.hasChildPerm(ctx, r, form.Instance(), "delete") {
+						permittedForms = append(permittedForms, form)
+					}
+				}
+				forms = permittedForms
+				if len(forms) == 0 {
+					return nil
+				}
 				var rel = fld.Rel()
 				if rel.Type() == attrs.RelManyToMany && rel.Through() != nil && reflect.TypeOf(rel.Through().Model()) == reflect.TypeOf(m.TargetType) {
 					var targetFieldName = rel.Through().TargetField()
@@ -1170,6 +1247,23 @@ func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[stri
 		m.MaxNum = 100
 	}
 
+	// Evaluate child permissions during bind and return an empty bound panel when the user can neither view nor add child records.
+	var canView = m.hasChildPerm(ctx, r, m.TargetType, "view_list")
+	var canAdd = !m.DisallowAdd && m.hasChildPerm(ctx, r, m.TargetType, "add")
+	var canDelete = !m.DisallowRemove && m.hasChildPerm(ctx, r, m.TargetType, "delete")
+
+	if !canView && !canAdd {
+		var defs = attrs.Define(ctx, instance)
+		var fld, _ = defs.Field(m.FieldName)
+		return &BoundModelFormPanel[TARGET, FORM]{
+			Panel:       nil,
+			SourceModel: instance,
+			SourceField: fld,
+			Context:     ctx,
+			Request:     r,
+		}
+	}
+
 	var field, targetList, err = getRelatedList[TARGET](ctx, instance, m.FieldName)
 	if err != nil {
 		except.Fail(
@@ -1206,12 +1300,14 @@ func (m *ModelFormPanel[TARGET, FORM]) Bind(r *http.Request, panelCount map[stri
 			}
 		}
 
-		if _, ok := seen[formsets.DELETION_FIELD_NAME]; !ok && !m.DisallowRemove {
+		// Only include the inline deletion field when the user has permission to delete child records.
+		if _, ok := seen[formsets.DELETION_FIELD_NAME]; !ok && canDelete {
 			_panels = append(_panels, panels.FieldPanel(formsets.DELETION_FIELD_NAME))
 			seen[formsets.DELETION_FIELD_NAME] = struct{}{}
 		}
 
-		if _, ok := seen[formsets.ORDERING_FIELD_NAME]; !ok && !m.DisallowAdd {
+		// Only include the inline ordering field when the user has permission to add child records.
+		if _, ok := seen[formsets.ORDERING_FIELD_NAME]; !ok && canAdd {
 			_panels = append(_panels, panels.FieldPanel(formsets.ORDERING_FIELD_NAME))
 			seen[formsets.ORDERING_FIELD_NAME] = struct{}{}
 		}

@@ -359,7 +359,7 @@ func TestPermBulk_DeleteViewRoleMatrix(t *testing.T) {
 
 		p := newMockPermissionTester(false)
 		p.AllowAdmin = false
-		p.Grant(permBulkAdminName+":access_admin", permBulkAdminName+":delete")
+		p.Grant(permBulkAdminName+":access_admin", permBulkAdminName+":delete", permBulkAdminName+":bulk_actions")
 		env.SetPermissions(p)
 		env.SetUser(&TestUser{ID: 11, Username: "deleter", LoggedIn: true, IsAdministrator: false})
 
@@ -631,7 +631,7 @@ func TestPermBulk_DeleteObjectLevelPermissions(t *testing.T) {
 	perms.CheckFunc = func(r *http.Request, obj any, p ...string) bool {
 		for _, perm := range p {
 			switch perm {
-			case permBulkAdminName + ":access_admin", permBulkAdminName + ":view_list":
+			case permBulkAdminName + ":access_admin", permBulkAdminName + ":view_list", permBulkAdminName + ":bulk_actions":
 				continue
 			case permBulkAdminName + ":delete":
 				it, ok := obj.(*TestItem)
@@ -769,7 +769,7 @@ func TestPermBulk_DeleteModelScopedObjectPermissions(t *testing.T) {
 				if perm == permBulkAdminName+":access_admin" {
 					continue
 				}
-				if perm == permBulkAdminName+":delete" {
+				if perm == permBulkAdminName+":delete" || perm == permBulkAdminName+":bulk_actions" {
 					if _, isItem := obj.(*TestItem); isItem {
 						continue
 					}
@@ -1650,7 +1650,11 @@ func TestPermBulk_EdgeCasesForgedUnknownAndEmptyAction(t *testing.T) {
 }
 
 // TestPermBulk_EdgeCasesEmptyPKList tests empty PK lists on both direct bulk delete and
-// list-view bulk actions (ensuring empty selection cannot accidentally target every row in the DB!).
+// list-view bulk actions:
+// - Direct bulk delete endpoint requires non-empty pk_list (400 Bad Request).
+// - List-view bulk actions with empty list__row_select intentionally target all rows in the
+//   filtered queryset when permitted, while still denying unauthorized users and respecting
+//   object-level permissions.
 func TestPermBulk_EdgeCasesEmptyPKList(t *testing.T) {
 	deactivateAct := &permBulkRecordingAction{
 		id:       "deactivate",
@@ -1658,6 +1662,14 @@ func TestPermBulk_EdgeCasesEmptyPKList(t *testing.T) {
 		order:    1,
 		perms:    []string{"catalog:deactivate"},
 		mutateDB: true,
+	}
+	deactivateObjAct := &permBulkRecordingAction{
+		id:         "deactivate_obj",
+		label:      "Deactivate Filtered",
+		order:      2,
+		perms:      []string{"catalog:deactivate"},
+		objectPerm: "catalog:deactivate",
+		mutateDB:   true,
 	}
 
 	perms := newMockPermissionTester(true)
@@ -1667,6 +1679,7 @@ func TestPermBulk_EdgeCasesEmptyPKList(t *testing.T) {
 		[]BulkAction[*TestItem]{
 			BulkActionDelete[*TestItem](),
 			deactivateAct.toBulkAction(),
+			deactivateObjAct.toBulkAction(),
 		},
 		AdminBulkDeleteView[*TestItem]{},
 	)
@@ -1677,8 +1690,8 @@ func TestPermBulk_EdgeCasesEmptyPKList(t *testing.T) {
 		hookCalls++
 	})
 
-	item1 := &TestItem{Name: "RowOne", Active: true}
-	item2 := &TestItem{Name: "RowTwo", Active: true}
+	item1 := &TestItem{Name: "RowOne", Category: "open", Active: true}
+	item2 := &TestItem{Name: "RowTwo", Category: "locked", Active: true}
 	seedObjects(t, item1, item2)
 
 	indexURL := permBulkBaseURL + "/apps/catalog/item/"
@@ -1707,31 +1720,146 @@ func TestPermBulk_EdgeCasesEmptyPKList(t *testing.T) {
 		}
 	})
 
-	// 2. List view POST list_action=delete with NO list__row_select MUST NOT select all rows in the table!
-	t.Run("list_view_bulk_delete_empty_selection_must_not_select_all_rows", func(t *testing.T) {
+	// 2. Unauthorized user posting bulk action with empty list__row_select is still denied
+	t.Run("list_view_empty_selection_denied_for_unauthorized_user", func(t *testing.T) {
+		deactivateAct.reset()
+		pNoBulk := newMockPermissionTester(false)
+		pNoBulk.AllowAdmin = false
+		pNoBulk.Grant(permBulkAdminName+":access_admin", permBulkAdminName+":view_list")
+		env.SetPermissions(pNoBulk)
+		env.SetUser(&TestUser{ID: 10, Username: "viewer", LoggedIn: true, IsAdministrator: false})
+
+		recDel := env.PostForm(indexURL, url.Values{
+			"list_action": {"delete"},
+		})
+		permBulkAssertDeniedStatus(t, recDel, "unauthorized empty selection delete")
+		if strings.HasPrefix(recDel.Header().Get("Location"), bulkBaseURL) {
+			t.Errorf("unauthorized user was redirected to bulk delete: %q", recDel.Header().Get("Location"))
+		}
+
+		recAct := env.PostForm(indexURL, url.Values{
+			"list_action": {"deactivate"},
+		})
+		permBulkAssertDeniedStatus(t, recAct, "unauthorized empty selection deactivate")
+		if deactivateAct.calls != 0 {
+			t.Fatalf("unauthorized empty selection executed bulk action (%d calls)", deactivateAct.calls)
+		}
+		assertItemActive(t, item1.ID, true)
+		assertItemActive(t, item2.ID, true)
+		if permBulkItemCountInDB(t) != 2 {
+			t.Fatalf("expected all 2 items intact, got %d", permBulkItemCountInDB(t))
+		}
+	})
+
+	// 3. Authorized user with object-level restrictions: empty list__row_select applies to
+	// all rows in the queryset while respecting per-object permissions.
+	t.Run("list_view_empty_selection_respects_object_permissions", func(t *testing.T) {
+		deactivateObjAct.reset()
+		pObj := newMockPermissionTester(false)
+		pObj.AllowAdmin = false
+		pObj.CheckFunc = func(r *http.Request, obj any, p ...string) bool {
+			for _, perm := range p {
+				switch perm {
+				case permBulkAdminName + ":access_admin",
+					permBulkAdminName + ":view_list",
+					permBulkAdminName + ":bulk_actions":
+					continue
+				case "catalog:deactivate", permBulkAdminName + ":delete":
+					if obj == nil {
+						return true
+					}
+					if it, ok := obj.(*TestItem); ok {
+						return it.Category != "locked"
+					}
+					return false
+				default:
+					return false
+				}
+			}
+			return true
+		}
+		env.SetPermissions(pObj)
+		env.SetUser(&TestUser{ID: 11, Username: "scoped_staff", LoggedIn: true, IsAdministrator: false})
+
+		rec := env.PostForm(indexURL, url.Values{
+			"list_action": {"deactivate_obj"},
+		})
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("POST deactivate_obj with empty selection = %d, want 303", rec.Code)
+		}
+		if len(deactivateObjAct.executedIDs) != 1 || deactivateObjAct.executedIDs[0] != item1.ID {
+			t.Errorf("executedIDs = %v, want [%d]", deactivateObjAct.executedIDs, item1.ID)
+		}
+		if len(deactivateObjAct.deniedIDs) != 1 || deactivateObjAct.deniedIDs[0] != item2.ID {
+			t.Errorf("deniedIDs = %v, want [%d]", deactivateObjAct.deniedIDs, item2.ID)
+		}
+		assertItemActive(t, item1.ID, false)
+		assertItemActive(t, item2.ID, true)
+
+		// Bulk delete with empty selection redirects with all rows, and confirmation view enforces object-level delete perms
+		recDel := env.PostForm(indexURL, url.Values{
+			"list_action": {"delete"},
+		})
+		if recDel.Code != http.StatusSeeOther {
+			t.Fatalf("POST delete with empty selection = %d, want 303", recDel.Code)
+		}
+		confirmURL := recDel.Header().Get("Location")
+		if !strings.HasPrefix(confirmURL, bulkBaseURL+"?") ||
+			!strings.Contains(confirmURL, fmt.Sprintf("pk_list=%d", item1.ID)) ||
+			!strings.Contains(confirmURL, fmt.Sprintf("pk_list=%d", item2.ID)) {
+			t.Fatalf("expected bulk delete redirect with all queryset rows, got %q", confirmURL)
+		}
+		permBulkAssertReloginRedirect(t, env.PostForm(confirmURL, url.Values{}), "bulk delete confirm with locked object")
+		if permBulkItemCountInDB(t) != 2 {
+			t.Fatalf("expected both items preserved when batch contains locked object, got %d", permBulkItemCountInDB(t))
+		}
+	})
+
+	// 4. List view POST list_action=delete with empty list__row_select intentionally targets all rows in queryset
+	t.Run("list_view_bulk_delete_empty_selection_targets_all_rows", func(t *testing.T) {
+		env.SetPermissions(newMockPermissionTester(true))
+		env.SetUser(&TestUser{ID: 1, Username: "superuser", LoggedIn: true, IsAdministrator: true})
+
 		rec := env.PostForm(indexURL, url.Values{
 			"list_action": {"delete"},
 		})
 		loc := rec.Header().Get("Location")
-		if strings.Contains(loc, fmt.Sprintf("pk_list=%d", item1.ID)) || strings.Contains(loc, fmt.Sprintf("pk_list=%d", item2.ID)) {
-			t.Errorf("SECURITY/SAFETY BUG: POST list_action=delete with empty list__row_select selected ALL rows in DB and redirected to %q", loc)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("POST list_action=delete with empty selection = %d, want 303 (Location=%q)", rec.Code, loc)
 		}
-		if rec.Code != http.StatusBadRequest && !(rec.Code == http.StatusSeeOther && !strings.Contains(loc, "pk_list=")) {
-			t.Errorf("expected 400 Bad Request (or no-op) for empty selection bulk delete, got status=%d Location=%q", rec.Code, loc)
+		if !strings.HasPrefix(loc, bulkBaseURL+"?") ||
+			!strings.Contains(loc, fmt.Sprintf("pk_list=%d", item1.ID)) ||
+			!strings.Contains(loc, fmt.Sprintf("pk_list=%d", item2.ID)) {
+			t.Errorf("expected POST list_action=delete with empty list__row_select to target all queryset rows, got Location=%q", loc)
+		}
+		if permBulkItemCountInDB(t) != 2 {
+			t.Fatalf("step 1 redirect must not delete rows before confirmation, got count=%d", permBulkItemCountInDB(t))
 		}
 	})
 
-	// 3. List view POST custom bulk action with NO list__row_select MUST NOT mutate every row in the table!
-	t.Run("list_view_custom_action_empty_selection_must_not_mutate_all_rows", func(t *testing.T) {
+	// 5. List view POST custom bulk action with empty list__row_select intentionally applies to all rows in queryset
+	t.Run("list_view_custom_action_empty_selection_applies_to_all_rows", func(t *testing.T) {
+		if _, err := queries.GetQuerySet(&TestItem{}).Filter("ID__in", []int{item1.ID, item2.ID}).Select("Active").Update(&TestItem{Active: true}); err != nil {
+			t.Fatalf("reset Active=true failed: %v", err)
+		}
 		deactivateAct.reset()
+		env.SetPermissions(newMockPermissionTester(true))
+		env.SetUser(&TestUser{ID: 1, Username: "superuser", LoggedIn: true, IsAdministrator: true})
+
 		rec := env.PostForm(indexURL, url.Values{
 			"list_action": {"deactivate"},
 		})
-		if len(deactivateAct.executedIDs) > 0 {
-			t.Errorf("SECURITY/SAFETY BUG: POST custom bulk action with empty list__row_select executed on ALL rows %v (status=%d)", deactivateAct.executedIDs, rec.Code)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("POST custom bulk action with empty selection = %d, want 303", rec.Code)
 		}
-		assertItemActive(t, item1.ID, true)
-		assertItemActive(t, item2.ID, true)
+		if deactivateAct.calls != 1 {
+			t.Fatalf("deactivateAct.calls = %d, want 1", deactivateAct.calls)
+		}
+		if len(deactivateAct.executedIDs) != 2 || deactivateAct.executedIDs[0] != item1.ID || deactivateAct.executedIDs[1] != item2.ID {
+			t.Errorf("executedIDs = %v, want [%d %d]", deactivateAct.executedIDs, item1.ID, item2.ID)
+		}
+		assertItemActive(t, item1.ID, false)
+		assertItemActive(t, item2.ID, false)
 	})
 }
 
@@ -1848,7 +1976,7 @@ func TestPermBulk_EdgeCasesTamperedPKsAndExistenceOracle(t *testing.T) {
 				if perm == permBulkAdminName+":access_admin" {
 					continue
 				}
-				if perm == permBulkAdminName+":delete" {
+				if perm == permBulkAdminName+":delete" || perm == permBulkAdminName+":bulk_actions" {
 					if it, ok := obj.(*TestItem); ok {
 						return it.Category != "locked"
 					}

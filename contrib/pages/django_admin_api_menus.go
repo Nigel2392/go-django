@@ -92,6 +92,12 @@ func pageMenuHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		// Enforce object-level pages:list permission on the resolved parent page before returning menu data.
+		if !permissions.HasObjectPermission(r, mainItem, "pages:list") {
+			except.Fail(http.StatusForbidden, nil)
+			return
+		}
+
 	} else if prntBool && mainItem.IsRoot() {
 		// Main item is a root node; we can't fetch the parent node.
 		// Instead, override items and render the menu JSON.
@@ -103,6 +109,12 @@ func pageMenuHandler(w http.ResponseWriter, r *http.Request) {
 		goto renderJSON
 	}
 
+	// Enforce object-level pages:list permission on the target page before listing its child nodes.
+	if !permissions.HasObjectPermission(r, mainItem, "pages:list") {
+		except.Fail(http.StatusForbidden, nil)
+		return
+	}
+
 	// Fetch child nodes of the main item.
 	items, err = qs.GetChildNodes(mainItem, StatusFlagNone, 0, 1000)
 	if err != nil {
@@ -112,7 +124,15 @@ func pageMenuHandler(w http.ResponseWriter, r *http.Request) {
 	response.ParentItem = mainItem
 
 renderJSON:
-	response.Items = items
+	// Filter menu items by object-level pages:list permission so unauthorized pages are not leaked in menu JSON.
+	filtered := make([]*PageNode, 0, len(items))
+	for _, item := range items {
+		if !permissions.HasObjectPermission(r, item, "pages:list") {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	response.Items = filtered
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)
 }

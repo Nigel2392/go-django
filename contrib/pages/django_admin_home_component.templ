@@ -9,6 +9,7 @@ import "github.com/Nigel2392/go-django/src/core/attrs"
 import "github.com/Nigel2392/go-django/src/core/trans"
 import "github.com/Nigel2392/go-django/src/forms/media"
 import "github.com/Nigel2392/go-django/contrib/admin/components/columns"
+import "github.com/Nigel2392/go-django/src/permissions"
 
 var (
     _ADMIN_HOMEPAGE_PAGE_COUNT int32 = 5
@@ -39,6 +40,10 @@ func (p *PagesAdminHomeComponent) Media() media.Media {
 }
 
 func (p *PagesAdminHomeComponent) HTML() template.HTML {
+	// Return empty HTML if the caller lacks pages:list permission to avoid leaking page data on the home view.
+	if !permissions.HasPermission(p.Request, "pages:list") {
+		return template.HTML("")
+	}
 	var qs = NewPageQuerySet().WithContext(
         p.Request.Context(),
 	)
@@ -89,9 +94,13 @@ func (p *PagesAdminHomeComponent) HTML() template.HTML {
 		Actions: getListActions(adminSite, adminSite.Reverse("home")),
 	}
 
-	var pagesList = make([]attrs.Definer, len(pages))
-	for i, page := range pages {
-		pagesList[i] = page
+	// Filter fetched pages with object-level pages:list checks so unauthorized pages are excluded from the dashboard list.
+	var pagesList = make([]attrs.Definer, 0, len(pages))
+	for _, page := range pages {
+		if !permissions.HasObjectPermission(p.Request, page, "pages:list") {
+			continue
+		}
+		pagesList = append(pagesList, page)
 	}
 
     var listComponent = list.NewList[attrs.Definer](

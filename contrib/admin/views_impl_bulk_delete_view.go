@@ -12,6 +12,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 )
 
@@ -54,6 +55,21 @@ func (v AdminBulkDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (vi
 		return nil, except.RaiseInternalServerError("Bulk delete view is missing Admin or Model")
 	}
 
+	// Default to bulk_actions and delete permissions and wrap Bind errors with denyOrErr so unauthorized callers are redirected instead of probing records.
+	perms := v.Permissions
+	if len(perms) == 0 {
+		perms = []string{
+			fmt.Sprintf("%s:bulk_actions", adminSite.name),
+			fmt.Sprintf("%s:delete", adminSite.name),
+		}
+	}
+	denyOrErr := func(err error) (views.View, error) {
+		if !permissions.HasObjectPermission(r, v.Model.GetObject(), perms...) {
+			return &deniedRedirectView{admin: adminSite}, nil
+		}
+		return nil, err
+	}
+
 	rawPKs := r.URL.Query()["pk_list"]
 	pkList := make([]string, 0, len(rawPKs))
 	for _, pk := range rawPKs {
@@ -62,9 +78,9 @@ func (v AdminBulkDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (vi
 		}
 	}
 	if len(pkList) == 0 {
-		return nil, except.RaiseBadRequest(
+		return denyOrErr(except.RaiseBadRequest(
 			trans.T(r.Context(), "No primary keys provided for bulk delete"),
-		)
+		))
 	}
 
 	primary := attrs.GetModelMeta(v.Model.GetObject()).Definitions().Primary()
@@ -80,28 +96,28 @@ func (v AdminBulkDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (vi
 		All()
 	if err != nil {
 		if except.GetServerError(err) != nil {
-			return nil, err
+			return denyOrErr(err)
 		}
 		if errors.Is(err, errors.ValueError) || errors.Is(err, errors.FieldNull) {
-			return nil, except.RaiseBadRequest(
+			return denyOrErr(except.RaiseBadRequest(
 				trans.T(r.Context(), "Invalid primary key in bulk delete"),
-			)
+			))
 		}
-		return nil, fmt.Errorf("failed to retrieve instances for bulk delete: %w", err)
+		return denyOrErr(fmt.Errorf("failed to retrieve instances for bulk delete: %w", err))
 	}
 
 	instances := slices.Collect(rows.Objects())
 	if len(instances) == 0 {
-		return nil, except.RaiseNotFound(
+		return denyOrErr(except.RaiseNotFound(
 			trans.T(r.Context(), "No %s found for bulk delete", v.Model.GetPluralLabel(r.Context())),
-		)
+		))
 	}
 
 	bound := newBoundDeleteView(
 		adminSite,
 		v.Model,
 		v.TemplateName,
-		v.Permissions,
+		perms,
 		instances,
 		v.DeleteInstances,
 	)

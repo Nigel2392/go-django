@@ -174,16 +174,23 @@ func (v categoryAddChildView) Setup(w http.ResponseWriter, r *http.Request) (htt
 		return nil, nil
 	}
 
+	// Check model-level add permissions before resolving the parent category to prevent unauthorized enumeration.
+	perms := v.Permissions
+	if len(perms) == 0 {
+		perms = []string{fmt.Sprintf("%s:add", adminSite.Name())}
+	}
+
+	if !permissions.HasObjectPermission(r, v.Model.GetObject(), perms...) {
+		adminSite.Redirects.Login(w, r, r.URL.Path)
+		return nil, nil
+	}
+
 	parent, err := v.resolveParent(r)
 	if err != nil {
 		v.HandleError(w, r, err, http.StatusInternalServerError)
 		return nil, nil
 	}
 
-	perms := v.Permissions
-	if len(perms) == 0 {
-		perms = []string{fmt.Sprintf("%s:add", adminSite.Name())}
-	}
 	if !permissions.HasObjectPermission(r, parent, perms...) {
 		adminSite.Redirects.Login(w, r, r.URL.Path)
 		return nil, nil

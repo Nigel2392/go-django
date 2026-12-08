@@ -20,6 +20,11 @@ type AdminAppIndexView struct {
 
 func (AdminAppIndexView) ServeXXX(http.ResponseWriter, *http.Request) {}
 
+// Methods restricts the app index view to GET requests so unsupported HTTP methods are rejected.
+func (AdminAppIndexView) Methods() []string {
+	return []string{http.MethodGet}
+}
+
 func (v AdminAppIndexView) Bind(http.ResponseWriter, *http.Request) (views.View, error) {
 	return &adminAppIndexView{
 		AllowedMethods:  []string{http.MethodGet},
@@ -41,8 +46,18 @@ type adminAppIndexView struct {
 }
 
 func (v *adminAppIndexView) Setup(w http.ResponseWriter, r *http.Request) (http.ResponseWriter, *http.Request) {
-	if !permissions.HasPermission(r, fmt.Sprintf("%s:view_app:%s", v.adminSite.name, v.app.GetName())) {
+	// Enforce configured or default view_app permissions before serving the app index to prevent unauthorized access.
+	var perms = v.permissions
+	if len(perms) == 0 {
+		perms = []string{fmt.Sprintf("%s:view_app:%s", v.adminSite.name, v.app.GetName())}
+	}
+	if !permissions.HasPermission(r, perms...) {
 		v.adminSite.Redirects.Login(w, r, r.URL.Path)
+		return nil, nil
+	}
+	// Reject non-GET requests directly in Setup so handlers invoked outside the router still enforce method restrictions.
+	if r.Method != http.MethodGet {
+		except.Fail(http.StatusMethodNotAllowed, "Method not allowed")
 		return nil, nil
 	}
 	if v.handle != nil {
@@ -62,11 +77,13 @@ func (v *adminAppIndexView) GetContext(r *http.Request) (ctx.Context, error) {
 		)
 	}
 
-	var modelNames = make([]string, node.modelsByType.Len())
-	var i = 0
+	// Only include models the user has view_list permission for so restricted model names are not leaked on the app index.
+	var modelNames = make([]string, 0, node.modelsByType.Len())
 	for front := node.modelsByType.Front(); front != nil; front = front.Next() {
-		modelNames[i] = front.Value.GetLabel(r.Context())
-		i++
+		if !permissions.HasObjectPermission(r, front.Value.GetObject(), fmt.Sprintf("%s:view_list", v.adminSite.name)) {
+			continue
+		}
+		modelNames = append(modelNames, front.Value.GetLabel(r.Context()))
 	}
 
 	var components = make([]AdminPageComponent, 0)

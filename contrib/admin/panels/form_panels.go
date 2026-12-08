@@ -784,6 +784,13 @@ func (f JSONDetailPanel) Comparison(ctx context.Context, oldInstance attrs.Defin
 	return nil, nil
 }
 
+// FormSetup marks the JSON detail field read-only on the form so POST payloads cannot overwrite read-only JSON fields.
+func (j JSONDetailPanel) FormSetup(_ *http.Request, form forms.Form) {
+	if f, ok := form.Field(j.FieldName); ok && f != nil {
+		f.SetReadOnly(true)
+	}
+}
+
 func (j JSONDetailPanel) Bind(r *http.Request, _ map[string]int, form forms.Form, _ context.Context, _ attrs.Definer, boundFieldsMap map[string]forms.BoundField, _ FormSetObject) BoundPanel {
 	var dataField, ok = boundFieldsMap[j.FieldName]
 	if !ok {

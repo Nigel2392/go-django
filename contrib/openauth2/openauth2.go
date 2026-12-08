@@ -31,6 +31,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms"
+	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views/list"
@@ -94,7 +95,8 @@ var ChooseUser = func() *chooser.ChooserDefinition[users.User] {
 			Fields: []string{
 				"ID",
 				"UniqueIdentifier",
-				"Provider",
+				// Use the actual ProviderName model field so the user chooser resolves provider values without errors.
+				"ProviderName",
 				"IsAdministrator",
 				"IsActive",
 				"CreatedAt",
@@ -215,6 +217,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 				[]string{"openauth2"}, 0, newProviderComponent(App),
 			)
 
+			// Cache the admin site name to scope openauth2 admin view permissions consistently.
+			adminName := admin.AdminSite.Name()
 			admin.AdminSite.Register(
 				&admin.AppOptions{
 					Name:                "openauth2",
@@ -249,6 +253,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 						ViewOptions: admin.ViewOptions{},
 					},
 					EditView: admin.FormViewOptions[attrs.Definer]{
+						// Lock privilege fields and protect administrator accounts during OAuth2 user edits.
+						FormInit: initOpenAuth2UserEditForm,
 						Panels: []panels.Panel{
 							panels.TabbedPanel(
 								panels.PanelTab(
@@ -305,7 +311,10 @@ func NewAppConfig(cnf Config) django.AppConfig {
 								),
 							),
 						},
-						ViewOptions: admin.ViewOptions{},
+						ViewOptions: admin.ViewOptions{
+							// Require openauth2 app access and edit permission before editing OAuth2 users.
+							Permissions: []string{adminName + ":view_app:openauth2", adminName + ":edit"},
+						},
 					},
 					ListView: admin.ListViewOptions[attrs.Definer]{
 						PerPage: 20,
@@ -341,6 +350,8 @@ func NewAppConfig(cnf Config) django.AppConfig {
 							},
 						},
 						ViewOptions: admin.ViewOptions{
+							// Require openauth2 app access and list permission before viewing the OAuth2 user list.
+							Permissions: []string{adminName + ":view_app:openauth2", adminName + ":view_list"},
 							Labels: map[string]func(context.Context) string{
 								"ProviderName": trans.S("Provider"),
 							},
@@ -391,7 +402,15 @@ func NewAppConfig(cnf Config) django.AppConfig {
 								list.EditableColumnConfig{
 									FieldName: "IsActive",
 									HasPermission: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
-										return permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name()))
+										// Prevent non-administrators from toggling admin active status and require openauth2 edit permissions.
+										if target, ok := row.(*User); ok && target.IsAdministrator && !isAdminActor(r.Context()) {
+											return false
+										}
+										return permissions.HasObjectPermission(
+											r, row,
+											fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
+											fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+										)
 									},
 								},
 							),
@@ -400,7 +419,15 @@ func NewAppConfig(cnf Config) django.AppConfig {
 								list.EditableColumnConfig{
 									FieldName: "IsAdministrator",
 									HasPermission: func(r *http.Request, defs attrs.Definitions, row attrs.Definer) bool {
-										return permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name()))
+										// Restrict inline administrator flag changes to authenticated administrators with openauth2 edit permissions.
+										if !isAdminActor(r.Context()) {
+											return false
+										}
+										return permissions.HasObjectPermission(
+											r, row,
+											fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
+											fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+										)
 									},
 								},
 							),
@@ -418,6 +445,14 @@ func NewAppConfig(cnf Config) django.AppConfig {
 									"UniqueIdentifier",
 								),
 								func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
+									// Omit the OAuth2 user edit link when the caller lacks openauth2 app and object-level edit permissions.
+									if !permissions.HasObjectPermission(
+										r, row,
+										fmt.Sprintf("%s:view_app:openauth2", admin.AdminSite.Name()),
+										fmt.Sprintf("%s:edit", admin.AdminSite.Name()),
+									) {
+										return ""
+									}
 									return admin.AdminSite.Reverse(
 										"openauth2:users:edit",
 										row.(*User).ID,
@@ -648,4 +683,39 @@ func (a *OpenAuth2AppConfig) handler(h func(http.ResponseWriter, *http.Request, 
 	}
 
 	return http.HandlerFunc(fn)
+}
+
+// isAdminActor verifies the caller is an authenticated administrator before allowing privileged user changes.
+func isAdminActor(c context.Context) bool {
+	actor := authentication.UserFromContext(c)
+	return actor != nil && actor.IsAuthenticated() && actor.IsAdmin()
+}
+
+// initOpenAuth2UserEditForm locks and strips privilege fields and blocks non-admin edits to administrator accounts.
+func initOpenAuth2UserEditForm(instance attrs.Definer, form modelforms.ModelForm[attrs.Definer]) {
+	if isAdminActor(form.Context()) {
+		return
+	}
+
+	target, _ := instance.(*User)
+	for _, name := range []string{"IsAdministrator", "Permissions", "Groups"} {
+		if f, ok := form.Field(name); ok {
+			f.SetReadOnly(true)
+		}
+	}
+	if target != nil && target.IsAdministrator {
+		if f, ok := form.Field("IsActive"); ok {
+			f.SetReadOnly(true)
+		}
+	}
+
+	form.SetValidators(func(f forms.Form, cleaned map[string]interface{}) []error {
+		delete(cleaned, "IsAdministrator")
+		delete(cleaned, "Permissions")
+		delete(cleaned, "Groups")
+		if target != nil && target.IsAdministrator {
+			return []error{errs.Error("Only administrators can modify an administrator account")}
+		}
+		return nil
+	})
 }

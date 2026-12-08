@@ -747,10 +747,8 @@ func (e *permLiveOA2Env) createUser(t *testing.T, sub, display string, isAdmin, 
 		RefreshToken:     drivers.Text("tok-refresh-" + sub),
 		TokenType:        "Bearer",
 		ExpiresAt:        drivers.Timestamp(time.Now().Add(time.Hour)),
-		Base: users.Base{
-			IsAdministrator: isAdmin,
-			IsActive:        isActive,
-		},
+		IsAdministrator:  isAdmin,
+		IsActive:         isActive,
 	}
 	created, err := openauth2.CreateUser(context.Background(), u)
 	if err != nil {
@@ -1051,7 +1049,7 @@ func TestPermLiveOpenAuth2_UnauthenticatedRedirects(t *testing.T) {
 		permLiveOA2AssertRedirectToLogin(t, env, resp, "unauth GET "+tc.name)
 	}
 
-	// Disallowed openauth2.User add/delete routes are not registered and must return 404 (never 200).
+	// Disallowed openauth2.User add/delete routes are not registered, so mux returns 404.
 	for _, disallowedPath := range []string{
 		env.Admin.Reverse("openauth2:users") + "add/",
 		fmt.Sprintf("%s%d/delete/", env.Admin.Reverse("openauth2:users"), targetUser.ID),
@@ -1751,7 +1749,7 @@ func TestPermLiveOpenAuth2_AdminAndDelegatedPermissionMatrix(t *testing.T) {
 
 		// 2. view_list only (NO add, NO edit, NO delete, NO export)
 		uList := env.createUser(t, "sel-viewlist", "ViewList User", false, true)
-		env.grantPerms(t, uList, "admin:access_admin", "admin:view_list")
+		env.grantPerms(t, uList, "admin:access_admin", "admin:view_app:openauth2", "admin:view_list")
 		cList := env.loginUserViaOAuth2(t, uList)
 		if r := cList.get(env.Admin.Reverse("openauth2:users")); r.StatusCode != http.StatusOK {
 			t.Errorf("view_list GET users list: want 200, got %d", r.StatusCode)
@@ -1822,7 +1820,7 @@ func TestPermLiveOpenAuth2_AdminAndDelegatedPermissionMatrix(t *testing.T) {
 
 		// 6. export perm allows attachment download.
 		uExp := env.createUser(t, "sel-export", "Export User", false, true)
-		env.grantPerms(t, uExp, "admin:access_admin", "admin:view_list", "admin:export")
+		env.grantPerms(t, uExp, "admin:access_admin", "admin:view_app:openauth2", "admin:view_list", "admin:export")
 		cExp := env.loginUserViaOAuth2(t, uExp)
 		rExp := cExp.get(env.Admin.Reverse("openauth2:users") + "?_export=1")
 		if rExp.StatusCode != http.StatusOK || !strings.Contains(rExp.Header.Get("Content-Disposition"), "attachment") {
@@ -1840,6 +1838,7 @@ func TestPermLiveOpenAuth2_AdminAndDelegatedPermissionMatrix(t *testing.T) {
 			"admin:add",
 			"admin:edit",
 			"admin:delete",
+			"admin:bulk_actions",
 			"admin:export",
 		)
 		env.addUserToGroup(t, u, fullGrp)
@@ -2163,9 +2162,9 @@ func TestPermLiveOpenAuth2_UserModelTamperingAndPrivilegeEscalation(t *testing.T
 	})
 
 	t.Run("DelegatedNonSuperuserEditorCannotSelfEscalateToIsAdministrator", func(t *testing.T) {
-		// Delegated non-superuser with admin:access_admin + admin:view_list + admin:edit (IsAdministrator=false).
+		// Delegated non-superuser with admin:access_admin + admin:view_app:openauth2 + admin:view_list + admin:edit (IsAdministrator=false).
 		editor := env.createUser(t, "self-esc-editor", "Delegated Editor", false, true)
-		env.grantPerms(t, editor, "admin:access_admin", "admin:view_list", "admin:edit")
+		env.grantPerms(t, editor, "admin:access_admin", "admin:view_app:openauth2", "admin:view_list", "admin:edit")
 		cEditor := env.loginUserViaOAuth2(t, editor)
 
 		// Attempt 1: Self-edit form POST trying to promote self to IsAdministrator=true.
@@ -2187,7 +2186,7 @@ func TestPermLiveOpenAuth2_UserModelTamperingAndPrivilegeEscalation(t *testing.T
 		suVictim := env.createUser(t, "su-victim", "Superuser Victim", true, true)
 		peer := env.createUser(t, "peer-user", "Peer User", false, true)
 		editor := env.createUser(t, "peer-esc-editor", "Delegated Editor 2", false, true)
-		env.grantPerms(t, editor, "admin:access_admin", "admin:view_list", "admin:edit")
+		env.grantPerms(t, editor, "admin:access_admin", "admin:view_app:openauth2", "admin:view_list", "admin:edit")
 		cEditor := env.loginUserViaOAuth2(t, editor)
 
 		// Attempt to promote peer to IsAdministrator=true via edit POST.
@@ -2212,11 +2211,11 @@ func TestPermLiveOpenAuth2_UserModelTamperingAndPrivilegeEscalation(t *testing.T
 	})
 
 	t.Run("DelegatedNonSuperuserEditorCannotGrantSelfUnheldPermissionsOrGroups", func(t *testing.T) {
-		// Delegated non-superuser with ONLY admin:access_admin + admin:edit (NO admin:delete).
+		// Delegated non-superuser with ONLY admin:access_admin + admin:view_app:openauth2 + admin:edit (NO admin:delete).
 		editor := env.createUser(t, "perm-grant-editor", "Perm Grant Editor", false, true)
 		accessPerm := env.ensurePermission(t, "admin:access_admin")
 		editPerm := env.ensurePermission(t, "admin:edit")
-		env.grantPerms(t, editor, "admin:access_admin", "admin:edit")
+		env.grantPerms(t, editor, "admin:access_admin", "admin:view_app:openauth2", "admin:edit")
 		delPerm := env.ensurePermission(t, "admin:delete")
 		delGrp := env.createGroupWithPerms(t, "DeletePrivilegeGroup", "admin:delete")
 		art := env.createArticle(t, "Protected From Self-Grant", "Keep me")
@@ -2445,9 +2444,9 @@ func TestPermLiveOpenAuth2_CrossAppModelPermissionsPropagation(t *testing.T) {
 		t.Errorf("denied delete/bulk-delete removed articles, remaining=%d", cnt)
 	}
 
-	// User B: direct perms grant edit + delete -> edit, delete, and bulk-delete succeed!
+	// User B: direct perms grant edit + delete + bulk_actions -> edit, delete, and bulk-delete succeed!
 	modUser := env.createUser(t, "oa2-moderator", "OA2 Moderator", false, true)
-	env.grantPerms(t, modUser, "admin:access_admin", "admin:edit", "admin:delete")
+	env.grantPerms(t, modUser, "admin:access_admin", "admin:edit", "admin:delete", "admin:bulk_actions")
 	cMod := env.loginUserViaOAuth2(t, modUser)
 
 	if r := cMod.post(editURL, url.Values{"Title": {"Article One Edited"}, "Body": {"Updated"}}); r.StatusCode != http.StatusSeeOther {

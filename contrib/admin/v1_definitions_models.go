@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
@@ -62,6 +63,9 @@ type ViewOptions struct {
 	//
 	// Allowing for custom labels for fields in the view.
 	Labels map[string]func(ctx context.Context) string
+
+	// Permissions overrides the default permission(s) checked by this view.
+	Permissions []string
 }
 
 // Options for a model-specific form view.
@@ -170,6 +174,12 @@ type ListViewOptions[T attrs.Definer] struct {
 }
 
 type DeleteViewOptions[T attrs.Definer] struct {
+	// Permissions overrides the default permission(s) checked by the delete view.
+	Permissions []string
+
+	// BulkPermissions overrides the default permission(s) checked by the bulk delete view.
+	BulkPermissions []string
+
 	// TemplateName overrides the default delete confirmation template.
 	TemplateName string
 
@@ -583,7 +593,8 @@ func (m *ModelDefinition[T]) BuildRouting(rt mux.Multiplexer) {
 	}
 
 	if m.URLBuilders != nil {
-		if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, m.URLBuilders, m); err != nil {
+		// Use buildModelURLBuilders so mounted choosers inherit this admin site's and model's permission rules.
+		if err := buildModelURLBuilders(m.admin, crud, modelRoute, m.URLBuilders, m); err != nil {
 			panic(fmt.Errorf("failed to build routes for chooser of %T: %w", m.Model, err))
 		}
 	}
@@ -818,8 +829,9 @@ func (m *ModelDefinition[T]) CreateView(adminSite *Admin, mdl Model) CreateView 
 
 	return AdminCreateView[T]{
 		BaseAdminView: BaseAdminView[CreateableModel]{
-			Admin: adminSite,
-			Model: m,
+			Admin:       adminSite,
+			Model:       m,
+			Permissions: m.AddView.Permissions,
 		},
 		FieldsView: FieldsView{
 			Fields:  m.AddView.Fields,
@@ -853,10 +865,17 @@ func (m *ModelDefinition[T]) BulkDeleteView(adminSite *Admin, mdl Model) BulkDel
 		}
 	}
 
+	// Derive bulk delete permissions from custom delete permissions when BulkPermissions is not explicitly overridden.
+	bulkPerms := m.DeleteView.BulkPermissions
+	if len(bulkPerms) == 0 && len(m.DeleteView.Permissions) > 0 {
+		bulkPerms = append(slices.Clone(m.DeleteView.Permissions), fmt.Sprintf("%s:bulk_actions", adminSite.name))
+	}
+
 	return AdminBulkDeleteView[T]{
 		BaseAdminView: BaseAdminView[BulkDeleteableModel]{
-			Admin: adminSite,
-			Model: m,
+			Admin:       adminSite,
+			Model:       m,
+			Permissions: bulkPerms,
 		},
 		GetQuerySet:     getQS,
 		TemplateName:    m.DeleteView.TemplateName,
@@ -944,6 +963,20 @@ func (m *ModelDefinition[T]) SearchOptions(_ *http.Request) *searches.SearchOpti
 			return list.Column[attrs.Definer](m.FieldLabel(m.ListView.ViewOptions, field, field), field)
 		}
 	}
+	// Gate model search visibility by custom ListView permissions when configured.
+	if len(m.ListView.Permissions) > 0 {
+		origSearchable := clone.Searchable
+		listPerms := m.ListView.Permissions
+		clone.Searchable = func(req *http.Request) bool {
+			if !permissions.HasObjectPermission(req, m.GetObject(), listPerms...) {
+				return false
+			}
+			if origSearchable != nil {
+				return origSearchable(req)
+			}
+			return true
+		}
+	}
 	return &clone
 }
 
@@ -989,8 +1022,11 @@ func (m *modelDefinitionCRUD[T]) ListView(adminSite *Admin, _ Model) ListView {
 	}
 
 	return &AdminListView[T]{
-		Admin:       adminSite,
-		Model:       m,
+		BaseAdminView: BaseAdminView[ListableModel[T]]{
+			Admin:       adminSite,
+			Model:       m,
+			Permissions: def.ListView.Permissions,
+		},
 		FieldsView:  def.listFields(),
 		PerPage:     def.ListView.PerPage,
 		BulkActions: def.ListView.BulkActions,
@@ -1025,11 +1061,16 @@ func (m *modelDefinitionCRUD[T]) EditView(adminSite *Admin, _ Model) EditView {
 	}
 
 	return AdminEditView[T]{
-		Admin:        adminSite,
-		Model:        m,
-		Fields:       def.EditView.Fields,
-		Exclude:      def.EditView.Exclude,
-		Labels:       def.mergeLabels(def.EditView.Labels),
+		BaseAdminView: BaseAdminView[EditableModel[T]]{
+			Admin:       adminSite,
+			Model:       m,
+			Permissions: def.EditView.Permissions,
+		},
+		FieldsView: FieldsView{
+			Fields:  def.EditView.Fields,
+			Exclude: def.EditView.Exclude,
+			Labels:  def.mergeLabels(def.EditView.Labels),
+		},
 		Widgets:      def.EditView.Widgets,
 		Panels:       def.EditView.Panels,
 		GetForm:      def.EditView.GetForm,
@@ -1052,8 +1093,9 @@ func (m *modelDefinitionCRUD[T]) DeleteView(adminSite *Admin, _ Model) DeleteVie
 
 	return AdminDeleteView[T]{
 		BaseAdminView: BaseAdminView[DeleteableModel[T]]{
-			Admin: adminSite,
-			Model: m,
+			Admin:       adminSite,
+			Model:       m,
+			Permissions: def.DeleteView.Permissions,
 		},
 		TemplateName:    def.DeleteView.TemplateName,
 		GetHandler:      getHandler,

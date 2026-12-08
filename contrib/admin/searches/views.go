@@ -133,7 +133,29 @@ func (b *BoundSearchView) Setup(w http.ResponseWriter, req *http.Request) (http.
 	var cTypeName = req.URL.Query().Get("content_type")
 	if cTypeName != "" {
 		b.Search = b.SearchView.GetSearchOption(req, cTypeName)
-		b.SearchView.setupOptions(req, b.Search)
+
+		// Redirect with an error when the requested content type is disallowed or unknown instead of falling through to another model.
+		if b.Search == nil {
+			messages.Error(
+				req, trans.T(req.Context(), "Search is not allowed for this model"),
+			)
+			http.Redirect(
+				w,
+				req,
+				b.SearchView.FailURL(req),
+				http.StatusFound,
+			)
+			return nil, nil
+		}
+
+		// Propagate option setup failures as HTTP 500 errors so misconfigured search options do not silently continue.
+		if err := b.SearchView.setupOptions(req, b.Search); err != nil {
+			except.Fail(
+				http.StatusInternalServerError,
+				"error during options setup: %v", err,
+			)
+			return nil, nil
+		}
 	}
 
 	slices.SortStableFunc(b.Searches, func(a, b *SearchOptions) int {
@@ -285,7 +307,8 @@ func (b *BoundSearchView) GetContext(req *http.Request) (ctx.Context, error) {
 		results = pageObject.Results()
 	}
 
-	if ((b.Search.AllowEdit != nil && b.Search.AllowEdit(req)) || b.Search.GetEditLink != nil) && len(results) > 0 && (b.SearchView.HasEditPermission == nil || b.SearchView.HasEditPermission(req, b, b.Search)) {
+	// Require GetEditLink and respect AllowEdit when set so edit links are never rendered when editing is disallowed.
+	if b.Search.GetEditLink != nil && (b.Search.AllowEdit == nil || b.Search.AllowEdit(req)) && len(results) > 0 && (b.SearchView.HasEditPermission == nil || b.SearchView.HasEditPermission(req, b, b.Search)) {
 		columns[0] = list.TitleFieldColumn(
 			columns[0], func(r *http.Request, defs attrs.Definitions, row attrs.Definer) string {
 				return b.GetEditLink(attrs.PrimaryKey(req.Context(), row))

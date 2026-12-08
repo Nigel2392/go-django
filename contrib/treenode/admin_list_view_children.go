@@ -55,6 +55,12 @@ func (v TreeNodeChildrenListView[T]) ServeXXX(w http.ResponseWriter, req *http.R
 func (v TreeNodeChildrenListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
 	viewPerm := fmt.Sprintf("%s:view_list", v.Admin.Name())
 
+	// Enforce model-level view_list permission before resolving the parent node to prevent unauthorized enumeration.
+	if !permissions.HasObjectPermission(req, v.Model.GetObject(), viewPerm) {
+		v.Admin.Redirects.Login(w, req, req.URL.Path)
+		return nil, nil
+	}
+
 	parent, ok := v.resolveParent(w, req)
 	if !ok {
 		return nil, nil

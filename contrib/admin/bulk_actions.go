@@ -43,7 +43,15 @@ func (b *BulkActionsMixin[T]) Bind(w http.ResponseWriter, req *http.Request, vie
 	}
 
 	var actions = make(map[string]BulkAction[T])
-	var hasBulkActionsPerm = adminSite != nil && permissions.HasPermission(req, fmt.Sprintf("%s:bulk_actions", adminSite.name))
+	// Check object-level bulk_actions permission against the model when available so per-model permission restrictions are enforced.
+	var hasBulkActionsPerm bool
+	if adminSite != nil {
+		if b.Model != nil {
+			hasBulkActionsPerm = permissions.HasObjectPermission(req, b.Model.GetObject(), fmt.Sprintf("%s:bulk_actions", adminSite.name))
+		} else {
+			hasBulkActionsPerm = permissions.HasPermission(req, fmt.Sprintf("%s:bulk_actions", adminSite.name))
+		}
+	}
 	if hasBulkActionsPerm {
 		for _, action := range b.BulkActions {
 			if !action.HasPermission(req, b.Model) {
@@ -77,18 +85,39 @@ type BoundBulkActionsMixin[T attrs.Definer] struct {
 
 func (m BoundBulkActionsMixin[T]) ServeXXX(w http.ResponseWriter, r *http.Request) {}
 func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view views.View, qs *queries.QuerySet[T], viewCtx ctx.Context) (http.ResponseWriter, *http.Request, error) {
-	if len(m.Actions) == 0 {
-		return w, r, nil
+	// Only enable row selection checkboxes when the user has at least one permitted bulk action.
+	if len(m.Actions) > 0 {
+		r = r.WithContext(list.SetAllowListRowSelect(r.Context(), true))
 	}
-
-	r = r.WithContext(list.SetAllowListRowSelect(r.Context(), true))
 
 	if r.Method == http.MethodPost {
 		r.ParseForm()
 
-		var listSelected = r.PostForm["list__row_select"]
 		var actionName = r.PostFormValue("list_action")
 
+		// if there is no action passed; we assume update view
+		if actionName == "" {
+			goto continueView
+		}
+
+		// Return 403 Forbidden when a POST submits a bulk action without any permitted actions rather than silently bypassing it.
+		if len(m.Actions) == 0 {
+			return nil, nil, except.Fail(
+				http.StatusForbidden,
+				trans.T(r.Context(), "Permission denied"),
+			)
+		}
+
+		var action, ok = m.Actions[actionName]
+		if !ok {
+			return nil, nil, except.Fail(
+				http.StatusBadRequest,
+				trans.T(r.Context(), "Invalid list action"),
+			)
+		}
+
+		// Filter the queryset by selected primary keys only after validating bulk action permissions so unauthorized requests cannot alter the view queryset.
+		var listSelected = r.PostForm["list__row_select"]
 		if len(listSelected) > 0 {
 			var meta = attrs.GetModelMeta(m.BulkActions.Model.GetObject())
 			var defs = meta.Definitions()
@@ -97,19 +126,6 @@ func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request,
 			qs = qs.Filter(
 				fmt.Sprintf("%s__in", primaryField.Name()),
 				listSelected,
-			)
-		}
-
-		// if there is no action passed; we assume update view
-		if actionName == "" {
-			goto continueView
-		}
-
-		var action, ok = m.Actions[actionName]
-		if !ok {
-			return nil, nil, except.Fail(
-				http.StatusBadRequest,
-				trans.T(r.Context(), "Invalid list action"),
 			)
 		}
 
@@ -184,6 +200,10 @@ func (b *BaseBulkAction[T]) HasPermission(r *http.Request, model Model) bool {
 	if len(b.Permissions) == 0 {
 		return true
 	}
+	// Check object-level permissions against the target model when present so model-scoped bulk action rules are respected.
+	if model != nil {
+		return permissions.HasObjectPermission(r, model.GetObject(), b.Permissions...)
+	}
 	return permissions.HasPermission(r, b.Permissions...)
 }
 
@@ -201,7 +221,8 @@ func BulkActionDelete[T attrs.Definer]() BulkAction[T] {
 				return false
 			}
 			adminSite := AdminFromContext(r.Context())
-			return adminSite != nil && permissions.HasPermission(r, fmt.Sprintf("%s:delete", adminSite.Name()))
+			// Require object-level delete permission on the model so users cannot invoke bulk delete on models they cannot delete.
+			return adminSite != nil && permissions.HasObjectPermission(r, model.GetObject(), fmt.Sprintf("%s:delete", adminSite.Name()))
 		},
 		Func: func(w http.ResponseWriter, r *http.Request, model Model, qs *queries.QuerySet[T]) (int, error) {
 			adminSite := AdminFromContext(r.Context())

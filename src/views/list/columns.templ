@@ -836,6 +836,10 @@ func (c *listEditableColumn[T]) FieldName() string {
 }
 
 func (c *listEditableColumn[T]) FormField(r *http.Request, row T) fields.Field {
+	// Return nil when list editing or column permission is denied so unauthorized editable form fields are neither rendered nor processed.
+	if !AllowListEdit(r.Context()) || !c.permitted(r, attrs.Define(r.Context(), row), row) {
+		return nil
+	}
 	var meta = attrs.GetModelMeta(row)
 	var defs = meta.Definitions()
 	var attrField, ok = defs.Field(c.config.FieldName)

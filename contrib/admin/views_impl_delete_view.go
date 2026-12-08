@@ -60,11 +60,23 @@ func (v AdminDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (views.
 		return nil, except.RaiseInternalServerError("Delete view is missing Admin or Model")
 	}
 
+	// Default to delete permission and wrap Bind errors with denyOrErr so unauthorized callers are redirected instead of probing object existence.
+	perms := v.Permissions
+	if len(perms) == 0 {
+		perms = []string{fmt.Sprintf("%s:delete", adminSite.name)}
+	}
+	denyOrErr := func(err error) (views.View, error) {
+		if !permissions.HasObjectPermission(r, v.Model.GetObject(), perms...) {
+			return &deniedRedirectView{admin: adminSite}, nil
+		}
+		return nil, err
+	}
+
 	id := mux.Vars(r).Get("model_id")
 	if id == "" {
-		return nil, except.RaiseBadRequest(
+		return denyOrErr(except.RaiseBadRequest(
 			trans.T(r.Context(), "Model ID is required"),
-		)
+		))
 	}
 
 	var (
@@ -77,32 +89,29 @@ func (v AdminDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (views.
 		instance, err = v.Model.GetInstance(r.Context(), id)
 	}
 	if err != nil {
-		if except.GetServerError(err) != nil {
-			return nil, err
-		}
 		if errors.Is(err, errors.NoRows) || errors.Is(err, sql.ErrNoRows) {
-			return nil, except.RaiseNotFound(
+			return denyOrErr(except.RaiseNotFound(
 				trans.T(r.Context(), "%s not found", v.Model.GetLabel(r.Context())),
-			)
+			))
 		}
 		if errors.Is(err, errors.ValueError) || errors.Is(err, errors.FieldNull) {
-			return nil, except.RaiseBadRequest(
+			return denyOrErr(except.RaiseBadRequest(
 				trans.T(r.Context(), "Invalid model ID"),
-			)
+			))
 		}
-		return nil, fmt.Errorf("failed to get instance: %w", err)
+		return denyOrErr(fmt.Errorf("failed to get instance: %w", err))
 	}
 	if isNilValue(instance) {
-		return nil, except.RaiseNotFound(
+		return denyOrErr(except.RaiseNotFound(
 			trans.T(r.Context(), "%s not found", v.Model.GetLabel(r.Context())),
-		)
+		))
 	}
 
 	bound := newBoundDeleteView(
 		adminSite,
 		v.Model,
 		v.TemplateName,
-		v.Permissions,
+		perms,
 		[]T{instance},
 		v.DeleteInstances,
 	)

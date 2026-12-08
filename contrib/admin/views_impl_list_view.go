@@ -79,6 +79,11 @@ type AdminListView[T attrs.Definer] struct {
 
 func (v AdminListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
 
+// Methods restricts the admin list view to GET and POST requests so unsupported HTTP methods are rejected.
+func (v AdminListView[T]) Methods() []string {
+	return []string{http.MethodGet, http.MethodPost}
+}
+
 func (v AdminListView[T]) ViewForServe() views.View {
 	v.MutationURLEmbedders = View_List_MutationURLEmbedders(v.Model.GetObject().(T))
 	v.BulkActionsEmbedders = View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
@@ -88,8 +93,19 @@ func (v AdminListView[T]) ViewForServe() views.View {
 }
 
 func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	if !permissions.HasObjectPermission(req, v.Model.GetObject(), fmt.Sprintf("%s:view_list", v.Admin.name)) {
+	// Enforce configured or default view_list object permissions before serving the list view to prevent unauthorized access.
+	var perms = v.Permissions
+	if len(perms) == 0 {
+		perms = []string{fmt.Sprintf("%s:view_list", v.Admin.name)}
+	}
+	if !permissions.HasObjectPermission(req, v.Model.GetObject(), perms...) {
 		v.Admin.Redirects.Login(w, req, req.URL.Path)
+		return nil, nil
+	}
+
+	// Reject unsupported HTTP methods directly in Setup so handlers invoked outside the router still enforce method restrictions.
+	if req.Method != http.MethodGet && req.Method != http.MethodPost {
+		except.Fail(http.StatusMethodNotAllowed, "Method not allowed")
 		return nil, nil
 	}
 

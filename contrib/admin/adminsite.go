@@ -26,6 +26,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
@@ -415,6 +416,11 @@ func (a *Admin) SearchableModels(r *http.Request) []*searches.SearchOptions {
 				continue
 			}
 
+			// Exclude models the current user lacks list permission for so search does not leak unauthorized models.
+			if !permissions.HasObjectPermission(r, head.Value.GetObject(), fmt.Sprintf("%s:view_list", a.name)) {
+				continue
+			}
+
 			opts := searchable.SearchOptions(r)
 			if opts == nil {
 				continue
@@ -449,6 +455,8 @@ func (a *Admin) checkNotReady() {
 
 func (a *Admin) contextMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Attach the Admin instance to request context so downstream routes and hooks resolve the active admin site.
+		r = r.WithContext(contextWith(r.Context(), contextKeyAdmin, a))
 		for hook := range HOOK_ADMIN_ROUTE_CONTEXT.Iter {
 			w, r, next = hook(a, w, r, next)
 			if w == nil || r == nil || next == nil {

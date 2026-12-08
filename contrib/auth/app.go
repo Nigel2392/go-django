@@ -31,6 +31,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
@@ -210,6 +211,8 @@ func NewAppConfig() django.AppConfig {
 		})
 
 		// Register the user model and the auth app with the admin app.
+		// Cache the admin site name to scope user management view permissions consistently.
+		var adminName = admin.AdminSite.Name()
 		var _ = admin.AdminSite.Register(
 			// Register the auth app with the admin app.
 			&admin.AppOptions{
@@ -254,8 +257,12 @@ func NewAppConfig() django.AppConfig {
 				// Customize the view / fields for the user models' create view.
 				AddView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
-						Exclude: []string{"ID", "CreatedAt", "UpdatedAt"},
+						Exclude:     []string{"ID", "CreatedAt", "UpdatedAt"},
+						// Require auth app access and add permission before allowing user creation.
+						Permissions: []string{adminName + ":view_app:auth", adminName + ":add"},
 					},
+					// Lock and strip privilege fields when non-administrators create users.
+					FormInit: initAuthAddForm,
 					Panels: []panels.Panel{
 						panels.TitlePanel(
 							panels.FieldPanel("Email"),
@@ -273,7 +280,9 @@ func NewAppConfig() django.AppConfig {
 				// Customize the view / fields for the user models' edit view.
 				EditView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
-						Exclude: []string{"ID"},
+						Exclude:     []string{"ID"},
+						// Require auth app access and edit permission before allowing user edits.
+						Permissions: []string{adminName + ":view_app:auth", adminName + ":edit"},
 					},
 					FormInit: initAuthEditForm,
 					Panels: []panels.Panel{
@@ -293,6 +302,11 @@ func NewAppConfig() django.AppConfig {
 						panels.FieldPanel("Permissions"),
 						panels.FieldPanel("Groups"),
 					},
+				},
+				// Require auth delete permissions and enforce guards against self or admin deletion.
+				DeleteView: admin.DeleteViewOptions[*User]{
+					Permissions:     []string{adminName + ":view_app:auth", adminName + ":delete"},
+					DeleteInstances: deleteAuthUsers,
 				},
 				// Customize the view / fields for the user models' list view.
 				ListView: admin.ListViewOptions[*User]{
@@ -329,6 +343,8 @@ func NewAppConfig() django.AppConfig {
 						},
 					},
 					ViewOptions: admin.ViewOptions{
+						// Require auth app access and list permission before listing user accounts.
+						Permissions: []string{adminName + ":view_app:auth", adminName + ":view_list"},
 						Fields: []string{
 							"ID",
 							"Email__Edit",
@@ -343,6 +359,10 @@ func NewAppConfig() django.AppConfig {
 						"Email__Edit": list.LinkColumn(
 							trans.S("Email"),
 							"Email", func(r *http.Request, defs attrs.Definitions, row *User) string {
+								// Omit the user edit link when the caller lacks object-level edit permission.
+								if !permissions.HasObjectPermission(r, row, fmt.Sprintf("%s:edit", admin.AdminSite.Name())) {
+									return ""
+								}
 								return admin.AdminSite.Reverse("auth:user:edit", defs.Get("ID"))
 							},
 						),
@@ -448,6 +468,56 @@ func (app *AuthApplication) Check(ctx context.Context, settings django.Settings)
 	return messages
 }
 
+// isAdminActor checks whether the request context belongs to an authenticated administrator to gate privileged user mutations.
+func isAdminActor(c context.Context) bool {
+	actor := authentication.UserFromContext(c)
+	return actor != nil && actor.IsAuthenticated() && actor.IsAdmin()
+}
+
+// setFormFieldsReadOnly marks sensitive user form fields read-only so non-administrators cannot edit them in the UI.
+func setFormFieldsReadOnly(form modelforms.ModelForm[*User], names ...string) {
+	for _, name := range names {
+		if field, ok := form.Field(name); ok {
+			field.SetReadOnly(true)
+		}
+	}
+}
+
+// initAuthAddForm locks and strips privilege fields during user creation to prevent privilege escalation by non-administrators.
+func initAuthAddForm(instance *User, form modelforms.ModelForm[*User]) {
+	if !isAdminActor(form.Context()) {
+		setFormFieldsReadOnly(form, "IsAdministrator", "Permissions", "Groups")
+		form.SetValidators(func(f forms.Form, cleaned map[string]interface{}) []error {
+			delete(cleaned, "IsAdministrator")
+			delete(cleaned, "Permissions")
+			delete(cleaned, "Groups")
+			return nil
+		})
+	}
+}
+
+// deleteAuthUsers blocks self-deletion and non-admin deletion of administrator accounts before executing the delete query.
+func deleteAuthUsers(c context.Context, instances []*User) error {
+	actor := authentication.UserFromContext(c)
+	actorUser, _ := actor.(*User)
+	actorIsAdmin := actor != nil && actor.IsAuthenticated() && actor.IsAdmin()
+
+	for _, target := range instances {
+		if target == nil {
+			continue
+		}
+		if actorUser != nil && target.ID == actorUser.ID {
+			return fmt.Errorf("cannot delete your own active account")
+		}
+		if target.IsAdministrator && !actorIsAdmin {
+			return fmt.Errorf("only administrators can delete administrator accounts")
+		}
+	}
+
+	_, err := queries.GetQuerySetWithContext(c, &User{}).Delete(instances...)
+	return err
+}
+
 func initAuthEditForm(instance *User, form modelforms.ModelForm[*User]) {
 	form.Ordering([]string{
 		"Email",
@@ -477,7 +547,28 @@ func initAuthEditForm(instance *User, form modelforms.ModelForm[*User]) {
 		fields.Required(false),
 	))
 
+	// Mark privilege fields and administrator credentials read-only when edited by a non-administrator.
+	actorIsAdmin := isAdminActor(form.Context())
+	if !actorIsAdmin {
+		setFormFieldsReadOnly(form, "IsAdministrator", "Permissions", "Groups")
+		if instance != nil && instance.IsAdministrator {
+			setFormFieldsReadOnly(form, "IsActive", "Password", "PasswordConfirm")
+		}
+	}
+
 	form.SetValidators(func(f forms.Form, cleaned map[string]interface{}) []error {
+		// Strip submitted privilege fields and reject non-admin modifications to administrator accounts server-side.
+		if !actorIsAdmin {
+			delete(cleaned, "IsAdministrator")
+			delete(cleaned, "Permissions")
+			delete(cleaned, "Groups")
+			if instance != nil && instance.IsAdministrator {
+				return []error{errors.Wrap(
+					autherrors.ErrGenericAuthFail,
+					"Only administrators can modify an administrator account",
+				)}
+			}
+		}
 
 		var (
 			password1Int = cleaned["Password"]

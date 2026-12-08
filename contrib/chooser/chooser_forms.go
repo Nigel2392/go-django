@@ -29,6 +29,8 @@ var (
 type ChooserFormPage[T attrs.Definer] struct {
 	Template       string
 	AllowedMethods []string
+	// Permissions specifies object permissions required to create items through this chooser form page.
+	Permissions    []string
 	CreateView     func(r *http.Request, d *ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]]
 	_Definition    *ChooserDefinition[T]
 }
@@ -49,6 +51,12 @@ func (v *ChooserFormPage[T]) GetTemplate(req *http.Request) string {
 }
 
 func (v *ChooserFormPage[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
+	// Reject creation cleanly when no CreateView callback is configured instead of panicking.
+	if v.CreateView == nil {
+		except.Fail(http.StatusForbidden, "Creating new instances is not allowed for this chooser")
+		return nil, nil
+	}
+
 	var modelObj = attrs.NewObject[T](
 		req.Context(), reflect.TypeOf(v._Definition.Model),
 	)
@@ -56,6 +64,11 @@ func (v *ChooserFormPage[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 	var view = v.CreateView(
 		req, v._Definition,
 	)
+	// Return 403 Forbidden if CreateView declines creation for the current request or model.
+	if view == nil {
+		except.Fail(http.StatusForbidden, "Creating new instances is not allowed for this chooser")
+		return nil, nil
+	}
 
 	var base = &BoundChooserFormPage[T]{
 		FormView:       view,
@@ -89,12 +102,17 @@ func (v *BoundChooserFormPage[T]) ServeXXX(w http.ResponseWriter, req *http.Requ
 }
 
 func (v *BoundChooserFormPage[T]) Setup(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request) {
-	if !permissions.HasObjectPermission(req, v.Model, "admin:add") {
-		except.Fail(
-			http.StatusForbidden,
-			"User does not have permission to add this object",
-		)
-		return nil, nil
+	// Enforce configured create permissions on the target model before rendering or processing the form.
+	if v.View != nil && v.View._Definition != nil {
+		if perms := v.View._Definition.createPermissions(req); len(perms) > 0 {
+			if !permissions.HasObjectPermission(req, v.Model, perms...) {
+				except.Fail(
+					http.StatusForbidden,
+					"User does not have permission to add this object",
+				)
+				return nil, nil
+			}
+		}
 	}
 
 	return w, req
@@ -113,7 +131,7 @@ func (v *BoundChooserFormPage[T]) Render(w http.ResponseWriter, req *http.Reques
 		v.isValid = true
 
 		var instance = form.Instance()
-		for _, hook := range goldcrest.Get[ChooserModelHookFunc[T]]("chooser:model:add") {
+		for _, hook := range goldcrest.Get[ChooserModelHookFunc[T]](HOOK_MODEL_ADD) {
 			hook(req, v.View._Definition, instance)
 		}
 

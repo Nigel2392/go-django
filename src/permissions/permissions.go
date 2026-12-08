@@ -18,7 +18,7 @@ var Tester PermissionTester
 func defaultLog(r *http.Request, perms ...string) bool {
 
 	var user = authentication.Retrieve(r)
-	if user != nil && user.IsAdmin() {
+	if user != nil && user.IsAuthenticated() && user.IsAdmin() {
 		return true
 	}
 

@@ -448,7 +448,7 @@ func TestSearchViewMultiModelSwitchingAndEditLinks(t *testing.T) {
 	// 3. Without <name>:edit permission, edit links are omitted cleanly
 	permsNoEdit := newMockPermissionTester(false)
 	permsNoEdit.AllowAdmin = false
-	permsNoEdit.Grant(adminName + ":access_admin")
+	permsNoEdit.Grant(adminName+":access_admin", adminName+":view_list")
 	env.SetUser(&TestUser{ID: 2, Username: "viewer", LoggedIn: true, IsAdministrator: false})
 	env.SetPermissions(permsNoEdit)
 

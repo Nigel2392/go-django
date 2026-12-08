@@ -23,7 +23,8 @@ func (s *SearchMenuItem) Order() int {
 }
 
 func (s *SearchMenuItem) IsShown() bool {
-	if s.Site == nil {
+	// Guard against a nil Request before querying searchable models to prevent nil-pointer dereferences.
+	if s.Site == nil || s.Request == nil {
 		return false
 	}
 	var searchableModels = s.Site.SearchableModels(s.Request)

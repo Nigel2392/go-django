@@ -39,6 +39,10 @@ func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig
 		Permissions: []string{
 			"orders:list",
 		},
+		// Require orders:edit permission before displaying order edit links in the order list view.
+		EditPermissions: []string{
+			"orders:edit",
+		},
 		GetEditLink: func(r *http.Request, v *orders.Order) string {
 			return admin.AdminSite.Reverse("shop:orders:edit", v.ID)
 		},

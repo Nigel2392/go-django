@@ -51,6 +51,10 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 		Permissions: []string{
 			"products:list",
 		},
+		// Require products:edit permission before displaying product edit links in the product list view.
+		EditPermissions: []string{
+			"products:edit",
+		},
 		GetEditLink: func(r *http.Request, v *products.Product) string {
 			return admin.AdminSite.Reverse("shop:products:edit", v.ID)
 		},
@@ -121,6 +125,11 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 			actions = append(actions, generic.AmountHeaderAction(
 				r, amount, admin.AdminSite.Name()+":shop:products", nil,
 			))
+
+			// Omit the Add product button when the caller lacks products:add permission.
+			if !permissions.HasObjectPermission(r, &products.Product{}, "products:add") {
+				return actions
+			}
 
 			actions = append(actions, components.LinkConfig{
 				Text: trans.S("Add"),

@@ -371,7 +371,7 @@ func TestPermCRUD_FullCRUDMatrix_GETAndPOST(t *testing.T) {
 				permCRUDAdminName + ":delete",
 			},
 			canDelete:     true,
-			canBulkDelete: true,
+			canBulkDelete: false,
 		},
 		{
 			name:       "view_and_add_only",
@@ -408,7 +408,7 @@ func TestPermCRUD_FullCRUDMatrix_GETAndPOST(t *testing.T) {
 			},
 			canList:       true,
 			canDelete:     true,
-			canBulkDelete: true,
+			canBulkDelete: false,
 		},
 		{
 			name:       "all_crud_and_export_perms",
@@ -420,6 +420,7 @@ func TestPermCRUD_FullCRUDMatrix_GETAndPOST(t *testing.T) {
 				permCRUDAdminName + ":add",
 				permCRUDAdminName + ":edit",
 				permCRUDAdminName + ":delete",
+				permCRUDAdminName + ":bulk_actions",
 				permCRUDAdminName + ":export",
 			},
 			canList:       true,
@@ -654,6 +655,7 @@ func TestPermCRUD_CustomPermissionsOnAllViews(t *testing.T) {
 			permCRUDAdminName+":add",
 			permCRUDAdminName+":edit",
 			permCRUDAdminName+":delete",
+			permCRUDAdminName+":bulk_actions",
 		)
 
 		var saveCalls, deleteCalls int
@@ -1880,6 +1882,7 @@ func TestPermCRUD_MultiModelIsolation(t *testing.T) {
 						permCRUDAdminName + ":add",
 						permCRUDAdminName + ":edit",
 						permCRUDAdminName + ":delete",
+						permCRUDAdminName + ":bulk_actions",
 						permCRUDAdminName + ":export":
 						continue
 					}
@@ -2093,6 +2096,7 @@ func TestPermCRUD_NonExistentAndInvalidObjectPKs(t *testing.T) {
 			permCRUDAdminName+":access_admin",
 			permCRUDAdminName+":edit",
 			permCRUDAdminName+":delete",
+			permCRUDAdminName+":bulk_actions",
 		)
 
 		env := newTestEnv(t, permCRUDAdminName, permCRUDBaseURL,
@@ -2319,6 +2323,7 @@ func TestPermCRUD_GetHandlerCannotBypassPermissions(t *testing.T) {
 		permCRUDAdminName+":add",
 		permCRUDAdminName+":edit",
 		permCRUDAdminName+":delete",
+		permCRUDAdminName+":bulk_actions",
 	)
 
 	for _, ep := range []struct {

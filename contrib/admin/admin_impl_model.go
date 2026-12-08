@@ -330,7 +330,8 @@ func (o *OptionsModel[T]) BuildRouting(rt mux.Multiplexer) {
 	}
 
 	if o.Options.URLBuilders != nil {
-		if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, o.Options.URLBuilders, o); err != nil {
+		// Use buildModelURLBuilders so mounted choosers inherit this admin site's and model's permission rules.
+		if err := buildModelURLBuilders(o.admin, this, modelRoute, o.Options.URLBuilders, o); err != nil {
 			panic(fmt.Errorf("failed to build routes for chooser of %T: %w", o.Options.Model, err))
 		}
 	}

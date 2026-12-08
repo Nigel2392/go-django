@@ -147,10 +147,12 @@ var firstInit = sync.OnceFunc(func() {
 			Items: make([]menu.MenuItem, 0),
 		}
 
-		if user != nil {
+		// Require an authenticated user before building account menu links so anonymous users do not receive account edit entries.
+		if user != nil && user.IsAuthenticated() {
 			if definer, ok := user.(attrs.Definer); ok {
 				var editUrl, impl, err = adminSite.ModelURL(definer, URL_EDIT, attrs.PrimaryKey(r.Context(), definer))
-				if impl && err == nil && (user.IsAdmin() || permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name))) {
+				// Delegate account edit link visibility to HasObjectPermission instead of bypassing checks with IsAdmin.
+				if impl && err == nil && permissions.HasObjectPermission(r, user, fmt.Sprintf("%s:edit", adminSite.name)) {
 					menuItem.Items = append(menuItem.Items, &menu.Item{
 						ItemName: "user_change",
 						Label:    trans.T(r.Context(), "Edit Account"),

@@ -34,7 +34,8 @@
                 <a class="button warning form-buttons__ending" href="{{ model_url $model "index" }}">{{ T "Back" }}</a>
             {{ end }}
 
-            {{ if (and (can_model_url $model "delete") (has_object_perm $model.GetObject (admin_perm "delete"))) }}
+            {{/* Check delete permission against the specific instance rather than the generic model so per-object restrictions hide the delete button. */}}
+            {{ if (and (can_model_url $model "delete") (has_object_perm (.Get "instance") (admin_perm "delete"))) }}
                 <a class="button danger" href="{{ model_url $model "delete" (.Get "primaryField").GetValue }}">{{ T "Delete" }}</a>
             {{ end }}
         </div>

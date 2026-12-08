@@ -24,6 +24,8 @@ type ListViewConfig[T attrs.Definer] struct {
 	Model              T
 	UsePanelFilters    bool
 	Permissions        []string
+	// EditPermissions specifies the permissions required to render row edit links in the generic admin list view.
+	EditPermissions    []string
 	ListTitle          func(context.Context) string
 	ListSubtitle       func(context.Context) string
 	Filters            []filters.FilterSpec[T]
@@ -113,6 +115,14 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 	if l.GetEditLink != nil {
 		cols[0] = list.TitleFieldColumn(
 			cols[0], func(r *http.Request, defs attrs.Definitions, row T) string {
+				// Omit row edit links when the caller lacks the configured or default object-level edit permissions.
+				editPerms := l.EditPermissions
+				if len(editPerms) == 0 && l.AdminView != nil && l.AdminView.Admin != nil {
+					editPerms = []string{l.AdminView.Admin.Name() + ":edit"}
+				}
+				if len(editPerms) > 0 && !permissions.HasObjectPermission(r, row, editPerms...) {
+					return ""
+				}
 				return l.GetEditLink(r, row)
 			},
 		)

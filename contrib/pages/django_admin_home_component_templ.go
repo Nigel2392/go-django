@@ -17,6 +17,7 @@ import "github.com/Nigel2392/go-django/src/core/attrs"
 import "github.com/Nigel2392/go-django/src/core/trans"
 import "github.com/Nigel2392/go-django/src/forms/media"
 import "github.com/Nigel2392/go-django/contrib/admin/components/columns"
+import "github.com/Nigel2392/go-django/src/permissions"
 
 var (
 	_ADMIN_HOMEPAGE_PAGE_COUNT int32 = 5
@@ -57,7 +58,7 @@ func (p *PagesAdminHomeComponent) html(upper *list.List[attrs.Definer]) templ.Co
 		var templ_7745c5c3_Var2 string
 		templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(trans.T(ctx, "Pages"))
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/pages/django_admin_home_component.templ`, Line: 27, Col: 39}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/pages/django_admin_home_component.templ`, Line: 28, Col: 39}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 		if templ_7745c5c3_Err != nil {
@@ -84,6 +85,10 @@ func (p *PagesAdminHomeComponent) Media() media.Media {
 }
 
 func (p *PagesAdminHomeComponent) HTML() template.HTML {
+	// Return empty HTML if the caller lacks pages:list permission to avoid leaking page data on the home view.
+	if !permissions.HasPermission(p.Request, "pages:list") {
+		return template.HTML("")
+	}
 	var qs = NewPageQuerySet().WithContext(
 		p.Request.Context(),
 	)
@@ -134,9 +139,13 @@ func (p *PagesAdminHomeComponent) HTML() template.HTML {
 		Actions: getListActions(adminSite, adminSite.Reverse("home")),
 	}
 
-	var pagesList = make([]attrs.Definer, len(pages))
-	for i, page := range pages {
-		pagesList[i] = page
+	// Filter fetched pages with object-level pages:list checks so unauthorized pages are excluded from the dashboard list.
+	var pagesList = make([]attrs.Definer, 0, len(pages))
+	for _, page := range pages {
+		if !permissions.HasObjectPermission(p.Request, page, "pages:list") {
+			continue
+		}
+		pagesList = append(pagesList, page)
 	}
 
 	var listComponent = list.NewList[attrs.Definer](

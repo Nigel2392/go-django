@@ -9,55 +9,9 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/logger"
-	"github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/go-django/src/views/list"
 )
 
 var registerAdminHooksOnce sync.Once
-
-var entryLabels = map[string]func(context.Context) string{
-	"ID":          trans.S("ID"),
-	"Type":        trans.S("Type"),
-	"Level":       trans.S("Level"),
-	"User":        trans.S("User"),
-	"ContentType": trans.S("Content Type"),
-	"ObjectID":    trans.S("Object ID"),
-	"Timestamp":   trans.S("Timestamp"),
-	"Data":        trans.S("Data"),
-}
-
-// EntryAdmin configures the read-only admin model definition for audit log entries.
-var EntryAdmin admin.ModelConfig = admin.ModelOptions[*Entry]{
-	Model:        &Entry{},
-	NameOverride: "entry",
-	Label:        trans.S("Audit Log"),
-	PluralLabel:  trans.S("Audit Logs"),
-	Menu: admin.ModelMenuOptions{
-		Exclude: true,
-	},
-	BindModel: func(_ *admin.Admin, _ admin.App, base *admin.OptionsModel[*Entry]) (admin.Model, error) {
-		return &entryModel{OptionsModel: base}, nil
-	},
-}
-
-type entryModel struct {
-	*admin.OptionsModel[*Entry]
-}
-
-func (m *entryModel) ListColumn(_ context.Context, field string) list.ListColumn[*Entry] {
-	labelFn := entryLabels[field]
-	if labelFn == nil {
-		if meta := attrs.GetModelMeta(m.GetObject()); meta != nil {
-			if def, ok := meta.Definitions().Field(field); ok {
-				labelFn = def.Label
-			}
-		}
-	}
-	if labelFn == nil {
-		labelFn = trans.S(field)
-	}
-	return list.FieldColumn[*Entry](labelFn, field)
-}
 
 func registerAdminHooks() {
 	registerAdminHooksOnce.Do(func() {

@@ -38,6 +38,9 @@ type ChooserListPage[T attrs.Definer] struct {
 	SearchQueryVar string
 	AllowedMethods []string
 
+	// Permissions are the object permissions required to list and view items in the chooser.
+	Permissions []string
+
 	// Fields to include for the model in the view
 	Fields []string
 
@@ -217,7 +220,21 @@ func (v *ChooserListPage[T]) GetList(req *http.Request, amount, page int) (any, 
 	//		}
 	//	})
 
-	return v.getList(req, pageObject.Results()), pageObject, nil
+	// Filter returned rows by object-level list permissions to prevent leaking restricted records.
+	results := pageObject.Results()
+	if v._Definition != nil {
+		if perms := v._Definition.listPermissions(req); len(perms) > 0 {
+			filtered := make([]T, 0, len(results))
+			for _, item := range results {
+				if permissions.HasObjectPermission(req, item, perms...) {
+					filtered = append(filtered, item)
+				}
+			}
+			results = filtered
+		}
+	}
+
+	return v.getList(req, results), pageObject, nil
 }
 
 func (v *ChooserListPage[T]) getList(req *http.Request, results []T) any {
@@ -290,12 +307,17 @@ func (v *BoundChooserListPage[T]) Setup(w http.ResponseWriter, req *http.Request
 	v.ResponseWriter = w
 	v.Request = req
 
-	if !permissions.HasObjectPermission(req, v.Model, "admin:view_list") {
-		except.Fail(
-			http.StatusForbidden,
-			"User does not have permission to view this object",
-		)
-		return nil, nil
+	// Enforce configured list permissions on the model before serving chooser list results.
+	if v.View != nil && v.View._Definition != nil {
+		if perms := v.View._Definition.listPermissions(req); len(perms) > 0 {
+			if !permissions.HasObjectPermission(req, v.Model, perms...) {
+				except.Fail(
+					http.StatusForbidden,
+					"User does not have permission to view this object",
+				)
+				return nil, nil
+			}
+		}
 	}
 
 	return w, req

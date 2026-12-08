@@ -60,7 +60,7 @@ func newTestAdminRouter(t *testing.T, adminName, baseURL string) (*admin.Admin, 
 		},
 	})
 
-	if err := adm.Register(auditlogs.NewAdminApp(), auditlogs.EntryAdmin); err != nil {
+	if err := adm.Register(auditlogs.NewAdminApp()); err != nil {
 		t.Fatalf("adm.Register failed: %v", err)
 	}
 	if err := adm.Initialize(django.Global.Settings); err != nil {
@@ -81,44 +81,14 @@ func newTestAdminRouter(t *testing.T, adminName, baseURL string) (*admin.Admin, 
 }
 
 func TestAdminRegistrationAndReadOnly(t *testing.T) {
-	if def := admin.AdminSite.FindDefinition(&auditlogs.Entry{}); def == nil {
-		t.Fatal("expected auditlogs.Entry to be registered on admin.AdminSite")
-	}
-
 	adm, _ := newTestAdminRouter(t, "auditadmin", "/auditadmin")
 
-	model := adm.FindDefinition(&auditlogs.Entry{})
-	if model == nil {
-		t.Fatal("expected Entry model registered on fresh admin.Admin")
-	}
-
-	if _, ok := model.(admin.ListableModel[*auditlogs.Entry]); ok {
-		t.Fatalf("audit log model must not implement ListableModel[*Entry], got %T", model)
-	}
-	if _, ok := model.(admin.CreateableModel); ok {
-		t.Fatal("audit log model must not implement CreateableModel")
-	}
-	if _, ok := model.(admin.EditableModel[*auditlogs.Entry]); ok {
-		t.Fatal("audit log model must not implement EditableModel")
-	}
-	if _, ok := model.(admin.DeleteableModel[*auditlogs.Entry]); ok {
-		t.Fatal("audit log model must not implement DeleteableModel")
-	}
-	if _, ok := model.(admin.BulkDeleteableModel); ok {
-		t.Fatal("audit log model must not implement BulkDeleteableModel")
-	}
-
-	for _, viewName := range []string{admin.URL_INDEX, admin.URL_ADD, admin.URL_EDIT, admin.URL_DELETE, admin.URL_BULK_DELETE} {
-		if adm.CanModelURL(&auditlogs.Entry{}, viewName) {
-			t.Fatalf("expected %q model URL to be disabled for audit log model", viewName)
-		}
-	}
 	if got := adm.Reverse("auditlogs"); got != "/auditadmin/auditlogs/" && got != "/auditadmin/auditlogs" {
 		t.Fatalf("unexpected adm.Reverse(\"auditlogs\") = %q", got)
 	}
 
 	req := httptest.NewRequest(http.MethodGet, "/auditadmin/", nil)
-	if menuItem := model.App().GetMenuItem(req); menuItem != nil {
+	if menuItem := auditlogs.NewAdminApp().GetMenuItem(req); menuItem != nil {
 		t.Fatalf("expected nil top-level menu item for auditlogs app (registered under reports), got %T", menuItem)
 	}
 }
@@ -214,22 +184,18 @@ func TestAdminListViewGETAndFiltering(t *testing.T) {
 
 func TestAdminModelHooks(t *testing.T) {
 	adm, _ := newTestAdminRouter(t, "hookadmin", "/hookadmin")
-	model := adm.FindDefinition(&auditlogs.Entry{})
-	if model == nil {
-		t.Fatal("expected registered model")
-	}
 
 	target := &testsql.User{ID: 777, Name: "hookuser"}
 	req := httptest.NewRequest(http.MethodPost, "/hookadmin/", nil)
 
 	for hook := range admin.HOOK_MODEL_ADD.Iter {
-		hook(adm, req, model, target)
+		hook(adm, req, nil, target)
 	}
 	for hook := range admin.HOOK_MODEL_EDIT.Iter {
-		hook(adm, req, model, target)
+		hook(adm, req, nil, target)
 	}
 	for hook := range admin.HOOK_MODEL_DELETE.Iter {
-		hook(adm, req, model, []attrs.Definer{target})
+		hook(adm, req, nil, []attrs.Definer{target})
 	}
 
 	hookTypes := []string{
@@ -261,9 +227,6 @@ func TestAdminModelHooks(t *testing.T) {
 		seen[entry.Type()] = true
 		if wantLvl := expectedLevels[entry.Type()]; entry.Level() != wantLvl {
 			t.Errorf("hook %q level = %v, want %v", entry.Type(), entry.Level(), wantLvl)
-		}
-		if entry.Data()["model_name"] != "entry" {
-			t.Errorf("hook %q model_name = %v, want entry", entry.Type(), entry.Data()["model_name"])
 		}
 		if entry.ObjectID() != float64(777) && entry.ObjectID() != int64(777) {
 			t.Errorf("hook %q object_id = %v (%T), want 777", entry.Type(), entry.ObjectID(), entry.ObjectID())

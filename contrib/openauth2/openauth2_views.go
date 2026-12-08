@@ -1,8 +1,13 @@
 package openauth2
 
 import (
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"net/url"
+	"strings"
 
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
@@ -16,7 +21,67 @@ import (
 	"golang.org/x/oauth2"
 )
 
-const redirectCookieName = "openauth2.redirectURL"
+const (
+	redirectCookieName = "openauth2.redirectURL"
+	// Store the OAuth2 CSRF state token in a dedicated cookie for callback verification.
+	stateCookieName = "openauth2.oauthState"
+)
+
+// isSafeRedirectURL validates that a redirect target is a relative path to prevent open redirect attacks.
+func isSafeRedirectURL(raw string) bool {
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if c == '\\' || c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	return u.Scheme == "" && u.Host == "" && u.Opaque == "" &&
+		strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "//")
+}
+
+// generateOAuthState creates a cryptographically random state token to protect OAuth2 logins against CSRF.
+func generateOAuthState() string {
+	var b [32]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		except.Fail(http.StatusInternalServerError, "Failed to generate OAuth2 state")
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+// setOAuthStateCookie persists or clears the OAuth2 state token in an HttpOnly SameSite=Lax cookie.
+func setOAuthStateCookie(w http.ResponseWriter, r *http.Request, state string, delete bool) {
+	var maxAge = 60 * 10 // 10 minutes
+	if delete {
+		state = ""
+		maxAge = -1
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     stateCookieName,
+		Value:    state,
+		Path:     "/auth2",
+		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   r.TLS != nil || r.URL.Scheme == "https",
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// getOAuthStateCookie retrieves the expected OAuth2 state token from the request cookie for callback validation.
+func getOAuthStateCookie(r *http.Request) string {
+	var cookie, err = r.Cookie(stateCookieName)
+	if err != nil || cookie == nil {
+		return ""
+	}
+	return cookie.Value
+}
 
 func setCallbackHandlerRedirect(w http.ResponseWriter, redirectURL string, delete bool) {
 	var maxAge = -1
@@ -51,6 +116,10 @@ func (oa *OpenAuth2AppConfig) AuthHandler(w http.ResponseWriter, r *http.Request
 	var redirectURL = r.URL.Query().Get(
 		"_next",
 	)
+	// Discard unsafe _next query redirects to prevent open redirects after OAuth2 authentication.
+	if !isSafeRedirectURL(redirectURL) {
+		redirectURL = ""
+	}
 	if user != nil && user.IsAuthenticated() {
 		if redirectURL == "" {
 			redirectURL = "/"
@@ -68,10 +137,12 @@ func (oa *OpenAuth2AppConfig) AuthHandler(w http.ResponseWriter, r *http.Request
 	}
 
 	// Handle the authentication logic here
-	var state = "state"
-	if a.State != "" {
-		state = a.State
+	// Generate a random per-request OAuth2 state when unconfigured and store it in a cookie to prevent login CSRF.
+	var state = a.State
+	if state == "" {
+		state = generateOAuthState()
 	}
+	setOAuthStateCookie(w, r, state, false)
 
 	var accessType = oauth2.AccessTypeOffline
 	if a.AccessType != nil {
@@ -97,6 +168,16 @@ func (oa *OpenAuth2AppConfig) AuthHandler(w http.ResponseWriter, r *http.Request
 }
 
 func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Request, a *AuthConfig) {
+	// Verify the callback state against the cookie in constant time and clear the cookie to block OAuth2 CSRF.
+	var state = r.URL.Query().Get("state")
+	var expectedState = getOAuthStateCookie(r)
+	setOAuthStateCookie(w, r, "", true)
+	except.Assert(
+		state != "" && expectedState != "" && subtle.ConstantTimeCompare([]byte(state), []byte(expectedState)) == 1,
+		http.StatusBadRequest,
+		"Invalid or missing OAuth2 state",
+	)
+
 	var code = r.URL.Query().Get("code")
 	except.Assert(
 		code != "", http.StatusBadRequest,
@@ -224,7 +305,15 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	var redirectURL = getCallbackHandlerRedirect(r)
+	// Clear the redirect cookie and only honor its value if it passes safe relative URL validation.
+	var cookieRedirect = getCallbackHandlerRedirect(r)
+	var redirectURL string
+	if cookieRedirect != "" {
+		setCallbackHandlerRedirect(w, "", true)
+		if isSafeRedirectURL(cookieRedirect) {
+			redirectURL = cookieRedirect
+		}
+	}
 	if redirectURL == "" {
 		if oa.Config.RedirectAfterLogin != nil {
 			redirectURL = oa.Config.RedirectAfterLogin(user, data, r)
@@ -232,8 +321,6 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 		if redirectURL == "" {
 			redirectURL = "/"
 		}
-	} else {
-		setCallbackHandlerRedirect(w, "", true)
 	}
 
 	logger.Debugf(
@@ -259,9 +346,17 @@ func (oa *OpenAuth2AppConfig) LoginHandler(w http.ResponseWriter, r *http.Reques
 
 func (oa *OpenAuth2AppConfig) LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	var redirectURL = r.URL.Query().Get("_next")
+	// Reject unsafe _next redirect targets on logout to prevent open redirects.
+	if !isSafeRedirectURL(redirectURL) {
+		redirectURL = ""
+	}
 	if redirectURL == "" {
 		if oa.Config.RedirectAfterLogout != nil {
 			redirectURL = oa.Config.RedirectAfterLogout(r)
+		}
+		// Fall back to the root path when no safe logout redirect URL is configured.
+		if redirectURL == "" {
+			redirectURL = "/"
 		}
 	}
 

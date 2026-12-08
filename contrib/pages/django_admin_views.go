@@ -1250,7 +1250,8 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp,
 }
 
 func unpublishPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m *admin.ModelDefinition[attrs.Definer], p *PageNode) {
-	if !permissions.HasObjectPermission(r, p, "pages:publish") {
+	// Check the dedicated pages:unpublish permission rather than pages:publish so unpublishing is authorized independently.
+	if !permissions.HasObjectPermission(r, p, "pages:unpublish") {
 		a.Admin.Redirects.Login(w, r, r.URL.Path)
 		return
 	}
@@ -1444,6 +1445,12 @@ func movePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m
 		if err != nil {
 			form.AddError("new-parent", err)
 			goto renderView
+		}
+
+		// Verify object-level pages:move permission on the destination parent node to prevent moving pages into unauthorized subtrees.
+		if !permissions.HasObjectPermission(r, parentRow.Object, "pages:move") {
+			a.Admin.Redirects.Login(w, r, r.URL.Path)
+			return
 		}
 
 		if err := qs.MoveNode(p, parentRow.Object); err != nil {

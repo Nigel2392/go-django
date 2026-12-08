@@ -15,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 )
@@ -163,6 +164,14 @@ func (v AdminEditView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 	}
 	instance, err := v.loadInstance(req, adminSite)
 	if err != nil {
+		// Redirect unauthorized callers to login when instance loading fails so unprivileged users cannot probe record existence.
+		perms := v.Permissions
+		if len(perms) == 0 {
+			perms = []string{fmt.Sprintf("%s:edit", adminSite.name)}
+		}
+		if !permissions.HasObjectPermission(req, v.Model.GetObject(), perms...) {
+			return &deniedRedirectView{admin: adminSite}, nil
+		}
 		return nil, err
 	}
 	return v.formSpec(adminSite).bind(instance), nil

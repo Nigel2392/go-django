@@ -21,7 +21,12 @@ func SearchView(a *Admin) *searches.SearchView {
 			TemplateName:    "admin/views/search.tmpl",
 		},
 		HasEditPermission: func(r *http.Request, v *searches.BoundSearchView, opts *searches.SearchOptions) bool {
-			return permissions.HasPermission(r, fmt.Sprintf("%s:edit", a.name))
+			// Verify the model supports edit URLs and the user has object-level edit permission before showing search edit links.
+			if opts == nil || opts.Model == nil {
+				return false
+			}
+			return a.CanModelURL(opts.Model, URL_EDIT) &&
+				permissions.HasObjectPermission(r, opts.Model, fmt.Sprintf("%s:edit", a.name))
 		},
 		SearchURL: func(r *http.Request) string {
 			return a.Reverse("search")
@@ -46,6 +51,11 @@ func SearchView(a *Admin) *searches.SearchView {
 
 			searchable, ok := model.(SearchableModel)
 			if !ok {
+				return nil
+			}
+
+			// Deny search options for models the user cannot list to prevent unauthorized search access.
+			if !permissions.HasObjectPermission(r, model.GetObject(), fmt.Sprintf("%s:view_list", a.name)) {
 				return nil
 			}
 

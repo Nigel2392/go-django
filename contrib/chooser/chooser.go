@@ -18,13 +18,36 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
+	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
+	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 )
 
+// HOOK_MODEL_ADD and HOOK_BUILD_ROUTING identify chooser lifecycle hooks so callers can extend routing and permission checks without coupling chooser to a specific site.
+const (
+	HOOK_MODEL_ADD     = "chooser:model:add"
+	HOOK_BUILD_ROUTING = "chooser:build_routing"
+)
+
 type ChooserModelHookFunc[T attrs.Definer] func(*http.Request, *ChooserDefinition[T], T)
+
+// BuildRoutingHookFunc runs during ChooserDefinition.BuildRouting to configure permissions or routes for the mounted chooser.
+type BuildRoutingHookFunc func(m mux.Multiplexer, c Chooser) error
+
+// Chooser exposes non-generic routing and permission hooks on *ChooserDefinition[T] for external mounting integrations.
+type Chooser interface {
+	GetModel() attrs.Definer
+	GetRoute() *mux.Route
+	CanCreate() bool
+	SetListPermissionsFn(fn func(req *http.Request) []string)
+	SetCreatePermissionsFn(fn func(req *http.Request) []string)
+	SetCanCreateFn(fn func(req *http.Request) bool)
+}
+
+var _ Chooser = (*ChooserDefinition[attrs.Definer])(nil)
 
 type ChooserDefinition[T attrs.Definer] struct {
 	Model         T
@@ -40,6 +63,10 @@ type ChooserDefinition[T attrs.Definer] struct {
 	URLArgsForRoute func(context.Context, *ChooserDefinition[T]) []any
 	Route           *mux.Route
 	once            once.Once
+
+	listPermissionsFn   func(req *http.Request) []string
+	createPermissionsFn func(req *http.Request) []string
+	canCreateFn         func(req *http.Request) bool
 }
 
 type WrappedModel[T attrs.Definer] struct {
@@ -140,6 +167,9 @@ func (c *ChooserDefinition[T]) setupListPage() error {
 	if c.ListPage == nil {
 		c.ListPage = &ChooserListPage[T]{}
 	}
+
+	// Ensure ListPage references its parent definition so permission hooks are available immediately after setup.
+	c.ListPage._Definition = c
 
 	if len(c.ListPage.AllowedMethods) == 0 {
 		c.ListPage.AllowedMethods = []string{"GET"}
@@ -312,6 +342,56 @@ func (c *ChooserDefinition[T]) GetModel() attrs.Definer {
 	return attrs.NewObject[attrs.Definer](context.Background(), c.Model)
 }
 
+func (c *ChooserDefinition[T]) GetRoute() *mux.Route {
+	return c.Route
+}
+
+func (c *ChooserDefinition[T]) SetListPermissionsFn(fn func(req *http.Request) []string) {
+	c.listPermissionsFn = fn
+}
+
+func (c *ChooserDefinition[T]) SetCreatePermissionsFn(fn func(req *http.Request) []string) {
+	c.createPermissionsFn = fn
+}
+
+func (c *ChooserDefinition[T]) SetCanCreateFn(fn func(req *http.Request) bool) {
+	c.canCreateFn = fn
+}
+
+// listPermissions, createPermissions, and canCreateForRequest evaluate explicit page permissions or routing-hook callbacks without hardcoding site-specific names.
+func (c *ChooserDefinition[T]) listPermissions(req *http.Request) []string {
+	if c.ListPage != nil && len(c.ListPage.Permissions) > 0 {
+		return c.ListPage.Permissions
+	}
+	if c.listPermissionsFn != nil {
+		return c.listPermissionsFn(req)
+	}
+	return nil
+}
+
+func (c *ChooserDefinition[T]) createPermissions(req *http.Request) []string {
+	if c.CreatePage != nil && len(c.CreatePage.Permissions) > 0 {
+		return c.CreatePage.Permissions
+	}
+	if c.createPermissionsFn != nil {
+		return c.createPermissionsFn(req)
+	}
+	return nil
+}
+
+func (c *ChooserDefinition[T]) canCreateForRequest(req *http.Request) bool {
+	if !c.CanCreate() {
+		return false
+	}
+	if c.canCreateFn != nil && !c.canCreateFn(req) {
+		return false
+	}
+	if perms := c.createPermissions(req); len(perms) > 0 {
+		return permissions.HasObjectPermission(req, c.Model, perms...)
+	}
+	return true
+}
+
 func (c *ChooserDefinition[T]) CanCreate() bool {
 	return c.CreatePage != nil
 }
@@ -363,7 +443,8 @@ func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.V
 		"choose": listUrl,
 	}
 
-	if c.CanCreate() {
+	// Only expose the create URL in modal context when creation is permitted for the current request.
+	if c.canCreateForRequest(req) {
 		createUrl, err := c.findUrl(args, "create")
 		if err != nil {
 			logger.Errorf("error during choosers' create route path reversal: %v", err)
@@ -415,6 +496,14 @@ func (c *ChooserDefinition[T]) BuildRouting(m mux.Multiplexer) error {
 	chooserRoot.Handle(mux.ANY, "list/", http.HandlerFunc(c.listChooser), "list")
 	chooserRoot.Handle(mux.ANY, "create/", http.HandlerFunc(c.createChooser), "create")
 	c.Route = chooserRoot
+
+	// Invoke BuildRouting hooks so mounting sites can attach site-scoped permission and create-eligibility checks.
+	for _, hook := range goldcrest.Get[BuildRoutingHookFunc](HOOK_BUILD_ROUTING) {
+		if err := hook(m, c); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 
@@ -435,7 +524,8 @@ func (c *ChooserDefinition[T]) listChooser(w http.ResponseWriter, r *http.Reques
 
 func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Request) {
 	c.ensureWasSetup()
-	if !c.CanCreate() {
+	// Reject create requests when creation is disabled statically or by a mounting-site eligibility check.
+	if !c.CanCreate() || (c.canCreateFn != nil && !c.canCreateFn(r)) {
 		logger.Errorf(
 			"Chooser for model type %T does not support creation, %q has tried anyways",
 			c.Model, authentication.Retrieve(r),

@@ -320,6 +320,23 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 	baseURL := "https://test.local"
 
+	startAuthState := func(t *testing.T, client *http.Client, base, provider string) string {
+		t.Helper()
+		resp, err := client.Get(base + "/auth2/" + provider)
+		if err != nil {
+			t.Fatalf("GET /auth2/%s: %v", provider, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusFound {
+			t.Fatalf("GET /auth2/%s status = %d, want 302", provider, resp.StatusCode)
+		}
+		loc, err := url.Parse(resp.Header.Get("Location"))
+		if err != nil {
+			t.Fatalf("parse /auth2/%s Location: %v", provider, err)
+		}
+		return loc.Query().Get("state")
+	}
+
 	t.Run("UnknownProviderAndLoginTemplate", func(t *testing.T) {
 		c := newClient()
 
@@ -347,7 +364,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		c := newClient()
 
 		// 1. Missing code
-		respNoCode, err := c.Get(baseURL + "/auth2/mock/callback")
+		st := startAuthState(t, c, baseURL, "mock")
+		respNoCode, err := c.Get(baseURL + "/auth2/mock/callback?state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback no code: %v", err)
 		}
@@ -358,7 +376,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		// 2. Token exchange failure
 		state.failToken = true
-		respTokErr, err := c.Get(baseURL + "/auth2/mock/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock")
+		respTokErr, err := c.Get(baseURL + "/auth2/mock/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback token err: %v", err)
 		}
@@ -369,7 +388,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		state.failToken = false
 
 		// 3. Empty DetailsURL
-		respNoDetails, err := c.Get(baseURL + "/auth2/mock_nodetails/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock_nodetails")
+		respNoDetails, err := c.Get(baseURL + "/auth2/mock_nodetails/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback no detailsURL: %v", err)
 		}
@@ -380,7 +400,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		// 4. UserInfo non-200
 		state.failUserInfo = true
-		respUIErr, err := c.Get(baseURL + "/auth2/mock/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock")
+		respUIErr, err := c.Get(baseURL + "/auth2/mock/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback userinfo fail: %v", err)
 		}
@@ -392,7 +413,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		// 5a. Malformed JSON from userinfo
 		state.malformedJSON = true
-		respMalformed, err := c.Get(baseURL + "/auth2/mock/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock")
+		respMalformed, err := c.Get(baseURL + "/auth2/mock/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback malformed JSON: %v", err)
 		}
@@ -403,7 +425,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		state.malformedJSON = false
 
 		// 5b. DataConfig.Object == nil
-		respNilObj, err := c.Get(baseURL + "/auth2/mock_nilobj/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock_nilobj")
+		respNilObj, err := c.Get(baseURL + "/auth2/mock_nilobj/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback nil object: %v", err)
 		}
@@ -413,7 +436,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// 6. GetUniqueIdentifier returns error
-		respIDErr, err := c.Get(baseURL + "/auth2/mock_iderr/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock_iderr")
+		respIDErr, err := c.Get(baseURL + "/auth2/mock_iderr/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback id error: %v", err)
 		}
@@ -423,7 +447,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// 7. GetUniqueIdentifier returns empty string
-		respEmptyID, err := c.Get(baseURL + "/auth2/mock_emptyid/callback?code=c1")
+		st = startAuthState(t, c, baseURL, "mock_emptyid")
+		respEmptyID, err := c.Get(baseURL + "/auth2/mock_emptyid/callback?code=c1&state=" + url.QueryEscape(st))
 		if err != nil {
 			t.Fatalf("callback empty id: %v", err)
 		}
@@ -489,7 +514,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// 2. Callback creates user, logs in, clears redirect cookie, redirects to /welcome/dashboard
-		respCB, err := c.Get(baseURL + "/auth2/mock/callback?code=auth-code-123")
+		respCB, err := c.Get(baseURL + "/auth2/mock/callback?code=auth-code-123&state=custom-state-xyz")
 		if err != nil {
 			t.Fatalf("GET /auth2/mock/callback: %v", err)
 		}
@@ -560,7 +585,13 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		openauth2.App.Config.RedirectAfterLogin = func(u *openauth2.User, ds any, r *http.Request) string {
 			return "/custom-after-login/" + u.UniqueIdentifier
 		}
-		respCBStale, err := c.Get(baseURL + "/auth2/mock/callback?code=auth-code-stale")
+		auth2Base, _ := url.Parse(baseURL + "/auth2")
+		c.Jar.SetCookies(auth2Base, []*http.Cookie{{
+			Name:  "openauth2.oauthState",
+			Value: "custom-state-xyz",
+			Path:  "/auth2",
+		}})
+		respCBStale, err := c.Get(baseURL + "/auth2/mock/callback?code=auth-code-stale&state=custom-state-xyz")
 		if err != nil {
 			t.Fatalf("stale-cookie callback: %v", err)
 		}
@@ -571,7 +602,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		// 4. Fresh client without stale redirect cookie uses RedirectAfterLogin (no duplicate user created)
 		cFresh := newClient()
-		respCB2, err := cFresh.Get(baseURL + "/auth2/mock/callback?code=auth-code-456")
+		stFresh := startAuthState(t, cFresh, baseURL, "mock")
+		respCB2, err := cFresh.Get(baseURL + "/auth2/mock/callback?code=auth-code-456&state=" + url.QueryEscape(stFresh))
 		if err != nil {
 			t.Fatalf("second callback: %v", err)
 		}
@@ -585,7 +617,9 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 
 		// When RedirectAfterLogin is nil, defaults to "/"
 		openauth2.App.Config.RedirectAfterLogin = nil
-		respCB3, err := cFresh.Get(baseURL + "/auth2/mock/callback?code=auth-code-789")
+		cFresh2 := newClient()
+		stFresh2 := startAuthState(t, cFresh2, baseURL, "mock")
+		respCB3, err := cFresh2.Get(baseURL + "/auth2/mock/callback?code=auth-code-789&state=" + url.QueryEscape(stFresh2))
 		if err != nil {
 			t.Fatalf("third callback: %v", err)
 		}
@@ -661,7 +695,7 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		}
 
 		// net/http/cookiejar withholds Secure cookies over plain http://, so callback falls back to "/"
-		respCB, err := c.Get(insecureBaseURL + "/auth2/mock/callback?code=insecure-code")
+		respCB, err := c.Get(insecureBaseURL + "/auth2/mock/callback?code=insecure-code&state=custom-state-xyz")
 		if err != nil {
 			t.Fatalf("GET /auth2/mock/callback over http: %v", err)
 		}
@@ -678,7 +712,8 @@ func TestE2E_HTTP_OAuth2FullFlowAndEdgeCases(t *testing.T) {
 		state.sub = "disabled-sub-1"
 		c := newClient()
 
-		respCB, err := c.Get(baseURL + "/auth2/mock_disabled/callback?code=code-disabled")
+		stDisabled := startAuthState(t, c, baseURL, "mock_disabled")
+		respCB, err := c.Get(baseURL + "/auth2/mock_disabled/callback?code=code-disabled&state=" + url.QueryEscape(stDisabled))
 		if err != nil {
 			t.Fatalf("callback disabled user: %v", err)
 		}

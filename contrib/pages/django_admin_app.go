@@ -124,6 +124,10 @@ func (a *PagesAdminApp) OnRegister(adminSite *admin.Admin) error {
 		if s != adminSite {
 			return nil
 		}
+		// Skip rendering the pages admin home component when the user lacks pages:list permission.
+		if !permissions.HasPermission(r, "pages:list") {
+			return nil
+		}
 		return &PagesAdminHomeComponent{
 			ListFields: []string{"Title", "ContentType", "Live", "UrlPath", "UpdatedAt", "Children"},
 			AdminSite:  s,
@@ -138,6 +142,10 @@ func (a *PagesAdminApp) OnRegister(adminSite *admin.Admin) error {
 		}
 		return []admin.DisplayPanel{{
 			IconName: "icon-file-earmark",
+			// Hide the pages summary panel on the admin dashboard when the user lacks pages:list permission.
+			IsShown: func(r *http.Request) bool {
+				return permissions.HasPermission(r, "pages:list")
+			},
 			Title: func(ctx context.Context, count int64) string {
 				return trans.P(ctx, "Page", "Pages", count)
 			},

@@ -288,6 +288,10 @@ func NewAppConfig() (django.AppConfig, error) {
 		admin.HOOK_HOME_DISPLAY_PANELS.RegisterHook(2, func(r *http.Request, a *admin.Admin) []admin.DisplayPanel {
 			return []admin.DisplayPanel{{
 				IconName: "icon-file-document",
+				// Hide the products summary panel on the admin home page when the caller lacks products:list permission.
+				IsShown: func(r *http.Request) bool {
+					return permissions.HasObjectPermission(r, &products.Product{}, "products:list")
+				},
 				Title: func(ctx context.Context, count int64) string {
 					return trans.P(ctx, "Product", "Products", count)
 				},
