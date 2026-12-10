@@ -1,0 +1,27 @@
+{{ template "shop_base" . }}
+
+{{ define "title" }}{{ T "Import Products for %s" .Data.supplier.InternalName }}{{ end }}
+
+
+{{ define "extra_css" }}
+{{ end }}
+
+{{ define "extra_js" }}
+{{ end }}
+
+{{ define "content" }}
+    <div class="admin-list">
+        {{ if eq .Data.needsCreate 0 }}
+            <div class="supplier-warning">
+                <h2>{{ T "There are no products available to import into the catalog" }}</h2>
+            </div>
+        {{ else }}
+            <form class="supplier-import-form" action="{{ admin_url "shop:products:import_from_supplier" .Data.supplier.InternalName }}" method="post">
+                <button class="button lg secondary">
+                    {{ P "Import %d product" "Import %d products" .Data.needsCreate .Data.needsCreate }}
+                </button>
+                <a class="button lg warning hollow" href="{{ .Data.BackURL }}">{{ T "Back" }}</a>
+            </form>
+        {{ end }}
+    </div>
+{{ end }}

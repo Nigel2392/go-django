@@ -119,7 +119,6 @@ var _ = checks.Register(checks.TagSettings, func(ctx context.Context, app *Appli
 		_settingsCheckImpl[bool]{setting: APPVAR_REQUESTS_PROXIED},
 		_settingsCheckImpl[*scs.SessionManager]{setting: APPVAR_SESSION_MANAGER},
 		_settingsCheckImpl[bool]{setting: APPVAR_DISABLE_NOSURF},
-		_settingsCheckImpl[string]{setting: APPVAR_TRANSLATIONS_DEFAULT_LOCALE},
 	}
 
 	for _, check := range settingsChecks {

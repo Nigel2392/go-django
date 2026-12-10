@@ -19,13 +19,14 @@ type CheckerDisplay[CHECK ~string] struct {
 	StringOfCount bool
 	NotFoundLabel func(context.Context, CHECK) string
 	Labels        map[CHECK]func(context.Context) string
+	LabelFunc     func(context.Context, CHECK) (string, bool)
 }
 
 type Checker[CHECK ~string] struct {
 	// if delimiter is set, it is possible to use multiple flags.
 	Delimiter rune
-
-	Display CheckerDisplay[CHECK]
+	Known     []Needle[CHECK]
+	Display   CheckerDisplay[CHECK]
 }
 
 func notFoundLabel[CHECK ~string](ctx context.Context, _ CHECK) string {
@@ -37,26 +38,35 @@ type chkStringSection struct {
 	val string
 }
 
-func (s Checker[CHECK]) StringOf(ctx context.Context, haystack CHECK) string {
-	var notFound func(ctx context.Context, _ CHECK) string
-	if s.Display.NotFoundLabel == nil {
-		notFound = notFoundLabel
-	} else {
-		notFound = s.Display.NotFoundLabel
+func (s Checker[CHECK]) labelForSection(ctx context.Context, section CHECK) (string, bool) {
+	if s.Display.LabelFunc != nil {
+		label, ok := s.Display.LabelFunc(ctx, section)
+		if ok {
+			return label, true
+		}
 	}
 
-	if s.Delimiter == 0 {
-		t, ok := s.Display.Labels[haystack]
-		if !ok {
-			return notFound(ctx, haystack)
+	t, ok := s.Display.Labels[section]
+	if !ok {
+		if s.Display.NotFoundLabel == nil {
+			return notFoundLabel(ctx, section), false
 		}
 
-		return t(ctx)
+		return s.Display.NotFoundLabel(ctx, section), false
 	}
 
-	t, ok := s.Display.Labels[haystack]
+	return t(ctx), true
+}
+
+func (s Checker[CHECK]) StringOf(ctx context.Context, haystack CHECK) string {
+	if s.Delimiter == 0 {
+		t, _ := s.labelForSection(ctx, haystack)
+		return t
+	}
+
+	t, ok := s.labelForSection(ctx, haystack)
 	if ok {
-		return t(ctx)
+		return t
 	}
 
 	var (
@@ -66,19 +76,13 @@ func (s Checker[CHECK]) StringOf(ctx context.Context, haystack CHECK) string {
 		sections   []chkStringSection
 		secIndexes = make(map[string]int)
 	)
+
 	for idx, char := range haystack {
 		if char == s.Delimiter && secStart < len(haystack) {
 			delims++
 
-			var text string
 			var section = haystack[secStart:idx]
-			var match, ok = s.Display.Labels[section]
-			if !ok {
-				text = notFound(ctx, section)
-			} else {
-				text = match(ctx)
-			}
-
+			var text, _ = s.labelForSection(ctx, section)
 			if secIdx, ok := secIndexes[text]; ok {
 				sections[secIdx].cnt++
 				continue
@@ -95,15 +99,8 @@ func (s Checker[CHECK]) StringOf(ctx context.Context, haystack CHECK) string {
 	}
 
 	if delims > 0 && secStart < len(haystack) {
-		var text string
 		var section = haystack[secStart:]
-		var match, ok = s.Display.Labels[section]
-		if !ok {
-			text = notFound(ctx, section)
-		} else {
-			text = match(ctx)
-		}
-
+		var text, _ = s.labelForSection(ctx, section)
 		if idx, ok := secIndexes[text]; ok {
 			sections[idx].cnt++
 			goto buildString
@@ -132,12 +129,80 @@ buildString:
 	}
 
 	if secStart == 0 {
-		sb.WriteString(notFound(
-			ctx, haystack,
-		))
+		if s.Display.NotFoundLabel == nil {
+			sb.WriteString(notFoundLabel(ctx, haystack))
+		} else {
+			sb.WriteString(s.Display.NotFoundLabel(ctx, haystack))
+		}
 	}
 
 	return sb.String()
+}
+
+type Needle[CHECK ~string] struct {
+	Part  CHECK
+	Label func(context.Context) string
+}
+
+func (s Checker[CHECK]) labelOfFunc(haystack CHECK) func(context.Context) string {
+	return func(ctx context.Context) string {
+		l, _ := s.labelForSection(ctx, haystack)
+		return l
+	}
+}
+
+func (s Checker[CHECK]) Needles(haystack ...CHECK) []Needle[CHECK] {
+	var needles = make([]Needle[CHECK], 0, len(haystack))
+	for _, needle := range haystack {
+		if s.Delimiter == 0 {
+			needles = append(needles, Needle[CHECK]{
+				Part:  needle,
+				Label: s.labelOfFunc(needle),
+			})
+			continue
+		}
+
+		parts := strings.Split((string)(needle), string(s.Delimiter))
+		for _, part := range parts {
+			needles = append(needles, Needle[CHECK]{
+				Part:  CHECK(part),
+				Label: s.labelOfFunc(needle),
+			})
+		}
+	}
+	return needles
+}
+
+func (s Checker[CHECK]) Recompile(needles []Needle[CHECK]) CHECK {
+	var sb strings.Builder
+	for i, needle := range needles {
+		if i != 0 && s.Delimiter != 0 {
+			sb.WriteRune(s.Delimiter)
+		}
+		sb.WriteString(string(needle.Part))
+	}
+	return CHECK(sb.String())
+}
+
+func (s Checker[CHECK]) Decompile(haystack CHECK) []Needle[CHECK] {
+	if s.Delimiter == 0 {
+		return []Needle[CHECK]{{Part: haystack, Label: s.labelOfFunc(haystack)}}
+	}
+
+	var split = strings.Split(
+		string(haystack),
+		string(s.Delimiter),
+	)
+
+	var needles = make([]Needle[CHECK], 0, len(split))
+	for _, item := range split {
+		needles = append(needles, Needle[CHECK]{
+			Part:  CHECK(item),
+			Label: s.labelOfFunc(CHECK(item)),
+		})
+	}
+
+	return needles
 }
 
 func (s Checker[CHECK]) Is(haystack CHECK, needle ...CHECK) bool {

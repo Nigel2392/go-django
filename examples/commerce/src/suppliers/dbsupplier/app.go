@@ -22,6 +22,8 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/widgets/options"
 )
 
+var _ orders.CatalogableSupplierBackend = (*DBSupplierAppConfig)(nil)
+
 type BaseSetting struct {
 	Type               dbtype.Type
 	Default            any
@@ -133,6 +135,15 @@ func (s *DBSupplierAppConfig) Ordering() int {
 func (s *DBSupplierAppConfig) InternalName() string {
 	return s.AppName
 }
+
+func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, error) {
+	return 1, nil
+}
+
+func (s *DBSupplierAppConfig) Catalog(ctx context.Context) ([]products.ProductModel, error) {
+	return []products.ProductModel{&Product{SupplierID: "TEST"}}, nil
+}
+
 func (s *DBSupplierAppConfig) Icon(ctx context.Context) template.HTML {
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="currentColor" class="bi bi-device-hdd" viewBox="0 0 16 16">
  	<path d="M12 2.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0m0 11a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0m-7.5.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1M5 2.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0M8 8a1 1 0 1 0 0-2 1 1 0 0 0 0 2"/>

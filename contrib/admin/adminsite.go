@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -348,6 +349,12 @@ func (a *Admin) Templates() *tpl.Config {
 		return ""
 	}
 	funcs["templ"] = func(obj any) (html template.HTML, err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				panic(fmt.Sprintf("panic during rendering of `templ.Component`: %v\n%s", r, string(debug.Stack())))
+			}
+		}()
+
 		var buf = new(bytes.Buffer)
 		switch v := obj.(type) {
 		case srccomponents.Component:
@@ -381,6 +388,12 @@ func (a *Admin) Templates() *tpl.Config {
 					return cookie.Value
 				},
 				"templ": func(obj any) (html template.HTML, err error) {
+					defer func() {
+						if r := recover(); r != nil {
+							panic(fmt.Sprintf("panic during rendering of `templ.Component`: %v\n%s", r, string(debug.Stack())))
+						}
+					}()
+
 					var buf = new(bytes.Buffer)
 					switch v := obj.(type) {
 					case srccomponents.Component:

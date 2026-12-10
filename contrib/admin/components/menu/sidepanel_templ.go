@@ -17,6 +17,7 @@ import "net/http"
 import "context"
 import "slices"
 import "io"
+import "github.com/Nigel2392/go-django/src/core/except"
 
 type SidePanels struct {
 	ActivePanel string
@@ -96,7 +97,7 @@ func icon(name string) templ.Component {
 		var templ_7745c5c3_Var4 string
 		templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.ResolveAttributeValue("#" + name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 47, Col: 27}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 48, Col: 27}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 		if templ_7745c5c3_Err != nil {
@@ -131,6 +132,11 @@ func (p *SidePanels) Component() templ.Component {
 			templ_7745c5c3_Var5 = templ.NopComponent
 		}
 		ctx = templ.ClearChildren(ctx)
+		defer func() {
+			if r := recover(); r != nil {
+				panic(r)
+			}
+		}()
 		var panels = slices.Clone(p.Panels)
 		slices.SortStableFunc(panels, p.sortPanels)
 		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "<div class=\"side-panels\" data-controller=\"side-panels\"")
@@ -145,7 +151,7 @@ func (p *SidePanels) Component() templ.Component {
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.ResolveAttributeValue("panel__" + p.ActivePanel)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 55, Col: 151}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 63, Col: 151}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var6)
 			if templ_7745c5c3_Err != nil {
@@ -171,7 +177,7 @@ func (p *SidePanels) Component() templ.Component {
 			var templ_7745c5c3_Var7 string
 			templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.ResolveAttributeValue("panel__" + panel.Name())
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 63, Col: 63}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 71, Col: 63}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var7)
 			if templ_7745c5c3_Err != nil {
@@ -188,7 +194,7 @@ func (p *SidePanels) Component() templ.Component {
 			var templ_7745c5c3_Var8 string
 			templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(panel.Label())
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 67, Col: 39}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 75, Col: 39}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 			if templ_7745c5c3_Err != nil {
@@ -214,7 +220,7 @@ func (p *SidePanels) Component() templ.Component {
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.ResolveAttributeValue("panel__" + panel.Name())
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 77, Col: 118}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 85, Col: 118}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var9)
 			if templ_7745c5c3_Err != nil {
@@ -233,7 +239,7 @@ func (p *SidePanels) Component() templ.Component {
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.ResolveAttributeValue("panel__" + panel.Name())
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 88, Col: 161}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 96, Col: 161}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 			if templ_7745c5c3_Err != nil {
@@ -269,7 +275,8 @@ func (p *SidePanels) Component() templ.Component {
 type BaseSidePanel struct {
 	ID           string
 	Ordering     int
-	TemplateName string
+	BaseTemplate string
+	TemplateName any
 	Request      *http.Request
 	PanelIcon    string
 	PanelLabel   func(ctx context.Context) string
@@ -367,7 +374,7 @@ func (p *BaseSidePanel) Content() templ.Component {
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.ResolveAttributeValue(p.ID)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 153, Col: 37}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `contrib/admin/components/menu/sidepanel.templ`, Line: 162, Col: 37}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var13)
 		if templ_7745c5c3_Err != nil {
@@ -401,8 +408,24 @@ func (p *BaseSidePanel) panelContent() templ.Component {
 		if p.Context != nil {
 			context = p.Context(p, p.Request, context)
 		}
-		return tpl.FRender(w, context, p.TemplateName)
+
+		return tpl.FRender(w, context, p.BaseTemplate, getTemplates(p.TemplateName)...)
 	})
+}
+
+func getTemplates(template any) []string {
+	switch t := template.(type) {
+	case string:
+		return []string{t}
+	case []string:
+		return t
+	default:
+		except.Fail(
+			http.StatusInternalServerError,
+			"invalid type for template %T", t,
+		)
+	}
+	return []string{}
 }
 
 var _ = templruntime.GeneratedTemplate

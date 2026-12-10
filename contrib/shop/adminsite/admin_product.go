@@ -24,6 +24,10 @@ var ProductAdmin = admin.LegacyModelOptions[*products.Product]{
 			"/add/supplier/<<supplier>>", http.HandlerFunc(adminviews.ViewAddProduct), "new_with_supplier",
 			http.MethodGet, http.MethodPost,
 		),
+		httputils.HandlerBuilder[mux.Multiplexer](
+			"/import/supplier/<<supplier>>", http.HandlerFunc(adminviews.ViewImportProductFromSupplier), "import_from_supplier",
+			http.MethodGet, http.MethodPost,
+		),
 	},
 	ListView: admin.ListViewOptions[*products.Product]{
 		GetHandler: func(adminSite *admin.Admin, adminApp admin.App, model *admin.ModelDefinition[*products.Product], v *admin.AdminListView[*products.Product]) views.View {

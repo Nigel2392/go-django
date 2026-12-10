@@ -1,0 +1,36 @@
+{{ define "import_suppliers_panel" }}
+
+    {{/*
+        $supplier.IsFullyCataloged
+
+        $supplier.Backend
+        $supplier.Backend.Icon
+        $supplier.Backend.Label
+        $supplier.Backend.Description
+        $supplier.Backend.Context
+
+        $supplier.Backend.Instance
+        $supplier.Backend.Instance.InternalName
+        $supplier.Backend.Instance.Enabled
+
+        $supplier.Backend.SupplierBackend
+        $supplier.Backend.SupplierBackend.Ordering
+        $supplier.Backend.SupplierBackend.InternalName
+    */}}
+
+    {{ $ctx := .Data }}
+    <div class="import-suppliers-panel">
+        <h2 class="import-suppliers-panel--title">{{ T "Import Products" }}</h2>
+
+        {{ range $supplier := .Data.backends }}
+            <div class="import-suppliers-panel--supplier">
+                <h3 class="import-suppliers-panel--supplier--title">{{ $supplier.Backend.Label }}</h3>
+                <p class="text-label import-suppliers-supplier--message">{{ T "Import product catalog from supplier %q" $supplier.Backend.Label }}</p>
+                <a class="button secondary import-suppliers-supplier--import{{ if not $supplier.Backend.Instance.Enabled }} disabled{{end}}" href="{{ call $ctx.admin_url "shop:products:import_from_supplier" $supplier.Backend.SupplierBackend.InternalName }}">
+                    {{ T "Import" }}
+                </a>
+            </div>
+        {{ end }}
+    </div>
+
+{{ end }}

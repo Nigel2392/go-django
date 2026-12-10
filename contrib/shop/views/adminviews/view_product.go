@@ -1,16 +1,15 @@
 package adminviews
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
+	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
@@ -42,6 +41,11 @@ import (
 	"github.com/Nigel2392/versatile/clone"
 	"github.com/a-h/templ"
 )
+
+type BoundCatalogableBackend struct {
+	RequiresCataloging int
+	Backend            orders.BoundSupplierBackend
+}
 
 func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListViewConfig[*products.Product] {
 	return generic.ListViewConfig[*products.Product]{
@@ -113,6 +117,70 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 			//	generic.FilterSpecAmount[*products.Product]("amount", AMOUNT_OPTIONS,
 			//		generic.OptFilterSpecApplyAmount(false),
 			//	),
+		},
+		GetPageSidePanels: func(r *http.Request) *menu.SidePanels {
+			bound, err := orders.SuppliersQuery().
+				WithContext(r.Context()).
+				ForCapabilities(orders.CAPABILITY_CATALOGABLE).
+				BoundSuppliers()
+
+			if errors.Is(err, errors.NoRows) {
+				except.RaiseNotFound("No suppliers found.")
+				return nil
+			}
+
+			if err != nil {
+				except.Fail(
+					http.StatusInternalServerError,
+					"failed to retrieve suppliers: %v", err,
+				)
+			}
+
+			importable := make([]BoundCatalogableBackend, 0, len(bound))
+			for _, supplier := range bound {
+				catalog, ok := supplier.SupplierBackend.(orders.CatalogableSupplierBackend)
+				if !ok {
+					continue
+				}
+
+				cataloged, err := catalog.RequiresCataloging(r.Context())
+				if err != nil {
+					if errors.Is(err, errors.NotImplemented) {
+						continue
+					}
+
+					except.Fail(
+						http.StatusInternalServerError,
+						"failed to retrieve suppliers catalog status: %v", err,
+					)
+				}
+
+				importable = append(importable, BoundCatalogableBackend{
+					RequiresCataloging: cataloged,
+					Backend:            supplier,
+				})
+			}
+
+			if len(importable) == 0 {
+				return nil
+			}
+
+			return &menu.SidePanels{
+				Panels: []menu.SidePanel{&menu.BaseSidePanel{
+					Request:      r,
+					Ordering:     0,
+					ID:           "import_suppliers_panel",
+					TemplateName: "shop/admin/panels/import_suppliers_panel.tmpl",
+					PanelLabel:   trans.S("Import"),
+					Context: func(p *menu.BaseSidePanel, r *http.Request, c ctx.Context) ctx.Context {
+						c.Set("backends", importable)
+						c.Set("admin_url", func(name string, args ...any) string {
+							return v.Admin.Reverse(name, args...)
+						})
+						return c
+					},
+				}},
+			}
 		},
 		GetHeaderActions: func(r *http.Request) []templ.Component {
 
@@ -206,11 +274,9 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	qs := orders.SuppliersQuery().
+	bound, err := orders.SuppliersQuery().
 		WithContext(r.Context()).
-		OrderBy("Enabled")
-
-	rows, err := qs.All()
+		BoundSuppliers()
 	if errors.Is(err, errors.NoRows) {
 		except.RaiseNotFound("No suppliers found.")
 		return
@@ -221,37 +287,6 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 			"failed to retrieve suppliers: %v", err,
 		)
 	}
-
-	bound := make([]orders.BoundSupplierBackend, 0, len(rows))
-	for _, row := range rows {
-		backend, ok := orders.RetrieveSupplier(row.Object.InternalName)
-		if !ok {
-			backend = &orders.Supplier{
-				Name:      row.Object.InternalName,
-				TextLabel: trans.S(row.Object.InternalName),
-			}
-		}
-
-		bound = append(bound, orders.BoundSupplierBackend{
-			Context:         r.Context(),
-			Instance:        row.Object,
-			SupplierBackend: backend,
-		})
-	}
-
-	slices.SortStableFunc(bound, func(a, b orders.BoundSupplierBackend) int {
-		if a.Instance.Enabled != b.Instance.Enabled {
-			if a.Instance.Enabled {
-				return -1
-			}
-			return 1
-		}
-
-		return cmp.Or(
-			cmp.Compare(a.Ordering(), b.Ordering()),
-			cmp.Compare(a.InternalName(), b.InternalName()),
-		)
-	})
 
 	var (
 		backURL = admin.AdminSite.Reverse("shop:products")
@@ -279,6 +314,95 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		except.Fail(
 			http.StatusInternalServerError,
 			"failed to render suppliers: %v", err,
+		)
+	}
+}
+
+func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
+	var supplierInternalName = mux.Vars(r).Get("supplier")
+	var supplierVal, ok = orders.RetrieveSupplier(supplierInternalName)
+	if !ok {
+		except.Fail(
+			http.StatusNotFound,
+			"supplier %q not found in registry",
+			supplierInternalName,
+		)
+	}
+
+	var supplierModels, err = orders.
+		SuppliersQuery().
+		Filter("InternalName", supplierInternalName).
+		ForCapabilities(orders.CAPABILITY_CATALOGABLE).
+		BoundSuppliers()
+
+	if len(supplierModels) == 0 || errors.Is(err, errors.NoRows) {
+		except.RaiseNotFound("No suppliers found.")
+		return
+	}
+
+	if err != nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"failed to retrieve suppliers: %v", err,
+		)
+	}
+
+	supplierModel := supplierModels[0]
+	catalog, ok := supplierModel.SupplierBackend.(orders.CatalogableSupplierBackend)
+	if !ok {
+		except.Fail(
+			http.StatusNotFound,
+			"cannot catalog %q",
+			supplierVal.InternalName(),
+		)
+	}
+
+	transactionCtx, tx, err := queries.StartTransaction(r.Context())
+	if err != nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"failed to start transaction",
+		)
+	}
+
+	defer tx.Rollback(transactionCtx)
+
+	needsCreate, err := catalog.RequiresCataloging(transactionCtx)
+	if err != nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"failed to fetch catalog status of %q",
+			supplierVal.InternalName(),
+		)
+	}
+
+	var (
+		backURL = admin.AdminSite.Reverse("shop:products")
+		data    = admin.AdminSite.NewContext(r, nil)
+	)
+
+	if q := r.URL.Query().Get("_next"); q != "" {
+		backURL = q
+	}
+
+	data.Set("supplier", supplierModel)
+	data.Set("needsCreate", needsCreate)
+	data.Set("BackURL", backURL)
+	data.SetPage(admin.PageOptions{
+		TitleFn:    trans.S("Choose product supplier"),
+		SubtitleFn: trans.S("Sets up any extra fields that the supplier might require on a per-product basis"),
+		BreadCrumbs: []admin.BreadCrumb{
+			{
+				Title: trans.T(r.Context(), "Products"),
+				URL:   admin.AdminSite.Reverse("shop:products"),
+			},
+		},
+	})
+
+	if err := tpl.FRender(w, data, "shop", "shop/products/admin/suppliers_catalog.tmpl"); err != nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"failed to render suppliers catalog: %v", err,
 		)
 	}
 }

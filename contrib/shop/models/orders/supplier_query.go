@@ -1,11 +1,15 @@
 package orders
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
+	"github.com/Nigel2392/go-django/contrib/shop/models/orders/capabilities"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
 type SupplierQuery struct {
@@ -27,19 +31,109 @@ func (qs *SupplierQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Supplie
 	}
 }
 
-// A helper function to check if suppliers need to be created in the database
-func (qs *SupplierQuery) RequiresSync() (bool, error) {
-	var groups = make([]string, 0, SupplierBackendCount())
-	for _, supplier := range IterSupplierBackends(true) {
-		groups = append(groups, supplier.InternalName())
+func (qs *SupplierQuery) ForCapabilities[CAPABILITY ~string](capability ...CAPABILITY) *SupplierQuery {
+	var q = make([]expr.Expression, 0, len(capability))
+	for _, c := range capability {
+		q = append(q, expr.Q("Capabilities", c))
 	}
 
-	count, err := qs.Filter("InternalName__in", groups).Count()
+	if len(q) == 0 {
+		return qs.Filter(q[0])
+	}
+
+	return qs.Filter(expr.And(q...))
+}
+
+func (qs *SupplierQuery) BoundSuppliers() ([]BoundSupplierBackend, error) {
+	qs = qs.OrderBy("Enabled")
+
+	count, rows, err := qs.IterAll()
+	if err != nil {
+		return nil, errors.Wrap(err, "SuppliersQuery")
+	}
+
+	bound := make([]BoundSupplierBackend, 0, count)
+	for row, err := range rows {
+		if err != nil {
+			return nil, errors.Wrap(err, "SuppliersQuery")
+		}
+
+		backend, ok := RetrieveSupplier(row.Object.InternalName)
+		if !ok {
+			backend = &Supplier{
+				Name:      row.Object.InternalName,
+				TextLabel: trans.S(row.Object.InternalName),
+			}
+		}
+
+		if countries, ok := backend.(LocalizedSupplierBackend); ok && trans.Enabled(qs.Context()) {
+			matcher, err := trans.Matcher()
+			if err != nil {
+				return nil, errors.Wrapf(err,
+					"SuppliersQuery: failed to retrieve locales of supplier %q: %v",
+					row.Object.InternalName, err,
+				)
+			}
+
+			matched, _, ok := matcher.Match(countries.Countries()...)
+			if matched == trans.Und || !ok {
+				continue
+			}
+		}
+
+		bound = append(bound, BoundSupplierBackend{
+			Context:         qs.Context(),
+			Instance:        row.Object,
+			SupplierBackend: backend,
+		})
+	}
+
+	slices.SortStableFunc(bound, func(a, b BoundSupplierBackend) int {
+		if a.Instance.Enabled != b.Instance.Enabled {
+			if a.Instance.Enabled {
+				return -1
+			}
+			return 1
+		}
+
+		return cmp.Or(
+			cmp.Compare(a.Ordering(), b.Ordering()),
+			cmp.Compare(a.InternalName(), b.InternalName()),
+		)
+	})
+
+	return bound, nil
+}
+
+// A helper function to check if suppliers need to be created in the database
+func (qs *SupplierQuery) RequiresSync() (bool, error) {
+	var (
+		groups  = make([]string, 0, SupplierBackendCount())
+		groupsM = make(map[string]SupplierBackend)
+	)
+	for _, supplier := range IterSupplierBackends(true) {
+		groups = append(groups, supplier.InternalName())
+		groupsM[supplier.InternalName()] = supplier
+	}
+
+	objs, err := qs.Filter("InternalName__in", groups).All()
 	if err != nil {
 		return false, err
 	}
 
-	return int(count) != len(groups), nil
+	if len(objs) != len(groups) {
+		return true, nil
+	}
+
+	for _, row := range objs {
+		backend := groupsM[row.Object.InternalName]
+		capabilities := capabilities.ObjectCapabilities(backend)
+		if capabilities.CapabilityString() != row.Object.Capabilities {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 // A helper function to automatically create all suppliers in the database
@@ -53,9 +147,14 @@ func (qs *SupplierQuery) Sync() error {
 
 	defer tx.Rollback(qs.Context())
 
-	var supplierNames = make([]string, 0, SupplierBackendCount())
+	var (
+		supplierNames = make([]string, 0, SupplierBackendCount())
+		suppliersMap  = make(map[string]SupplierBackend)
+	)
+
 	for _, supplier := range IterSupplierBackends(false) {
 		supplierNames = append(supplierNames, supplier.InternalName())
+		suppliersMap[supplier.InternalName()] = supplier
 	}
 
 	if len(supplierNames) == 0 {
@@ -66,21 +165,30 @@ func (qs *SupplierQuery) Sync() error {
 		return tx.Commit(qs.Context())
 	}
 
-	var suppliers = make([]*SupplierModel, 0, len(supplierNames))
+	var infos = make(map[string]*SupplierModel, len(supplierNames))
 	for _, name := range supplierNames {
-		suppliers = append(suppliers, &SupplierModel{
+		capabilities := capabilities.ObjectCapabilities(suppliersMap[name])
+
+		infos[name] = &SupplierModel{
 			InternalName: name,
 			Enabled:      true,
-		})
+			Capabilities: capabilities.CapabilityString(),
+		}
 	}
 
-	_, err = qs.Filter(expr.Q("InternalName__in", supplierNames).Not(true)).BulkUpdate(
-		expr.As("Enabled", expr.V(false)),
-	)
+	_, err = qs.
+		Filter(
+			expr.Q("InternalName__in", supplierNames).Not(true),
+		).
+		BulkUpdate(
+			expr.As("Enabled", expr.V(false)),
+		)
 	if err != nil && !errors.Is(err, errors.NoRows) {
 		return err
 	}
 
+	forUpdate := make([]any, 0)
+	notFound := make([]*SupplierModel, 0)
 	foundSuppliers := make(map[string]struct{})
 	rows, err := qs.Filter(expr.Q("InternalName__in", supplierNames)).All()
 	if err != nil {
@@ -89,24 +197,39 @@ func (qs *SupplierQuery) Sync() error {
 
 	for _, row := range rows {
 		foundSuppliers[row.Object.InternalName] = struct{}{}
-	}
 
-	if len(foundSuppliers) == len(suppliers) {
-		return tx.Commit(qs.Context())
-	}
-
-	var createSuppliers = make([]*SupplierModel, 0, len(suppliers)-len(foundSuppliers))
-	for _, supplier := range suppliers {
-		if _, found := foundSuppliers[supplier.InternalName]; found {
-			continue
+		supplierFromRegistry := infos[row.Object.InternalName]
+		if row.Object.Capabilities != supplierFromRegistry.Capabilities {
+			forUpdate = append(forUpdate, queries.BulkUpdateQuerySet(
+				queries.GetQuerySet(&SupplierModel{}).
+					Filter("InternalName", supplierFromRegistry.InternalName),
+				supplierFromRegistry,
+			))
 		}
-
-		createSuppliers = append(createSuppliers, supplier)
 	}
 
-	_, err = qs.BulkCreate(createSuppliers)
-	if err != nil {
-		return err
+	for _, supplierName := range supplierNames {
+		if _, ok := foundSuppliers[supplierName]; !ok {
+			notFound = append(notFound, infos[supplierName])
+		}
+	}
+
+	if len(forUpdate) == 0 && len(notFound) == 0 {
+		return nil
+	}
+
+	if len(forUpdate) > 0 {
+		_, err = qs.BulkUpdate(forUpdate...)
+		if err != nil {
+			return errors.Wrap(err, "SuppliersQuery.BulkCreate")
+		}
+	}
+
+	if len(notFound) > 0 {
+		_, err = qs.BulkCreate(notFound)
+		if err != nil {
+			return errors.Wrap(err, "SuppliersQuery.BulkCreate")
+		}
 	}
 
 	return tx.Commit(qs.Context())

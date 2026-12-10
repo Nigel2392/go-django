@@ -25,7 +25,7 @@ func localizationMiddleware(localeParam string) func(next http.Handler) http.Han
 
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 
-			if static.Request(req) {
+			if static.Request(req) || !Enabled(req.Context()) {
 				next.ServeHTTP(w, req)
 				return
 			}

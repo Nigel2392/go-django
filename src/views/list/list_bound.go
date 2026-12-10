@@ -73,6 +73,7 @@ func (v *BoundView[T]) GetContext(r *http.Request, qs *queries.QuerySet[T], cont
 		var err error
 		context, err = v.View.ChangeContextFn(r, qs, context)
 		if err != nil {
+			v.Context = context
 			return context, err
 		}
 	}

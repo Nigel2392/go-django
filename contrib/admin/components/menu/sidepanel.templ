@@ -9,6 +9,7 @@ import "net/http"
 import "context"
 import "slices"
 import "io"
+import "github.com/Nigel2392/go-django/src/core/except"
 
 type SidePanels struct {
     ActivePanel string
@@ -49,6 +50,13 @@ templ icon(name string) {
 }
 
 templ (p *SidePanels) Component() {
+    {{defer func(){
+        if r := recover(); r != nil {
+            panic(r)
+        }
+    }()}}
+
+
     {{ var panels = slices.Clone(p.Panels) }}
     {{ slices.SortStableFunc(panels, p.sortPanels) }}
 
@@ -104,7 +112,8 @@ templ (p *SidePanels) Component() {
 type BaseSidePanel struct {
     ID           string
     Ordering     int
-    TemplateName string
+	BaseTemplate string
+	TemplateName any
     Request      *http.Request
 	PanelIcon    string
     PanelLabel   func(ctx context.Context) string
@@ -169,6 +178,22 @@ func (p *BaseSidePanel) panelContent() templ.Component {
         if p.Context != nil {
             context = p.Context(p, p.Request, context)
         }
-        return tpl.FRender(w, context, p.TemplateName)
+
+        return tpl.FRender(w, context, p.BaseTemplate, getTemplates(p.TemplateName)...)
     })
+}
+
+func getTemplates(template any) []string {
+	switch t := template.(type) {
+	case string:
+		return []string{t}
+	case []string:
+		return t
+    default:
+        except.Fail(
+            http.StatusInternalServerError,
+            "invalid type for template %T", t,
+        )
+	}
+	return []string{}
 }

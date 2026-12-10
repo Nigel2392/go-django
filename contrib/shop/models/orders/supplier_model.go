@@ -3,6 +3,7 @@ package orders
 import (
 	"context"
 
+	"github.com/Nigel2392/go-django/contrib/shop/models/orders/capabilities"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
@@ -15,6 +16,7 @@ var (
 type SupplierModel struct {
 	InternalName string
 	Enabled      bool
+	Capabilities capabilities.Capability
 }
 
 func (u *SupplierModel) UniqueTogether() [][]string {
@@ -48,6 +50,11 @@ func (s *SupplierModel) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*SupplierModel, bool]{
 				Blank:   true,
 				Default: true,
+			}
+		}),
+		fattrs.Field(s, "Capabilities", &s.Capabilities, func() fattrs.PtrFieldConfig[*SupplierModel, capabilities.Capability] {
+			return fattrs.PtrFieldConfig[*SupplierModel, capabilities.Capability]{
+				Blank: true,
 			}
 		}),
 	)

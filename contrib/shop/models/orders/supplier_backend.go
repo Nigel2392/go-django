@@ -8,9 +8,37 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
+	"github.com/Nigel2392/go-django/contrib/shop/models/orders/capabilities"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/elliotchance/orderedmap/v2"
 )
+
+const (
+	CAPABILITY_LOCALIZED   string = "LOCALIZED"
+	CAPABILITY_CATALOGABLE string = "CATALOGABLE"
+	CAPABILITY_PRECHECK    string = "PRECHECK"
+	CAPABILITY_CANCELABLE  string = "CANCELABLE"
+	CAPABILITY_BALANCE     string = "BALANCE"
+)
+
+func init() {
+	capabilities.RegisterCapability(&capabilities.SupplierCapabilityImpl[LocalizedSupplierBackend]{
+		InternalName: CAPABILITY_LOCALIZED,
+	})
+	capabilities.RegisterCapability(&capabilities.SupplierCapabilityImpl[CatalogableSupplierBackend]{
+		InternalName: CAPABILITY_CATALOGABLE,
+	})
+	capabilities.RegisterCapability(&capabilities.SupplierCapabilityImpl[PrecheckSupplierBackend]{
+		InternalName: CAPABILITY_PRECHECK,
+	})
+	capabilities.RegisterCapability(&capabilities.SupplierCapabilityImpl[CancelableSupplierBackend]{
+		InternalName: CAPABILITY_CANCELABLE,
+	})
+	capabilities.RegisterCapability(&capabilities.SupplierCapabilityImpl[BalanceSupplierBackend]{
+		InternalName: CAPABILITY_BALANCE,
+	})
+}
 
 var registry = &backendRegistry{
 	backends: orderedmap.NewOrderedMap[string, SupplierBackend](),
@@ -18,23 +46,49 @@ var registry = &backendRegistry{
 
 type SupplierBackend interface {
 	Ordering() int // lowest first, defaults to InternalName otherwise
+
+	// The internal name that is used for this supplier.
+	//
+	// This name will also be used in form fields.
+	//
+	// This means, that even though the method is called "InternalName",
+	// the name represents nothing more than an identifier for this supplier.
 	InternalName() string
+
+	// Relevant information to show when displaying this supplier.
 	Icon(ctx context.Context) template.HTML
 	Label(ctx context.Context) string
 	Description(ctx context.Context) string
 
+	// The model type to work on.
+	//
+	// This can be decided at runtime.
+	//
+	// The model's content type and ID will be stored alongside the base model
+	// in the database.
 	ProductType(ctx context.Context) products.ProductModel
+
+	// Panels to show when creating a new instance of this product
 	ProductAddPanel(ctx context.Context) []panels.Panel
+
+	// Panels to show when editing the product instance
 	ProductEditPanel(ctx context.Context) []panels.Panel
 
+	// used to display information about the order to the admins
 	OrderBlock(ctx context.Context, order *Order, orderItem *OrderItem) (blocks.Block, error)
 
 	// CompleteOrderItem returns a nil error once delivery for orderItem is confirmed.
+	//
 	// The returned supplier data is optional. Calls may be retried.
 	CompleteOrderItem(ctx context.Context, order *Order, orderItem *OrderItem) (*blocks.StructBlockValue, error)
 }
 
+type LocalizedSupplierBackend interface {
+	Countries() []trans.Tag
+}
+
 type CatalogableSupplierBackend interface {
+	RequiresCataloging(ctx context.Context) (int, error)
 	Catalog(ctx context.Context) ([]products.ProductModel, error)
 }
 

@@ -304,7 +304,7 @@ func NewAppConfig() (django.AppConfig, error) {
 			}}
 		})
 
-		admin.AdminSite.Register(
+		err := admin.AdminSite.Register(
 			&admin.Application{
 				Name:            "shop",
 				Label:           trans.S("Commerce"),
@@ -331,6 +331,9 @@ func NewAppConfig() (django.AppConfig, error) {
 			adminsite.CustomersAdmin,
 			adminsite.CategoryTreeAdmin,
 		)
+		if err != nil {
+			return errors.Wrap(err, "failed to register shop to adminsite")
+		}
 
 		// app.Register(admin.ModelOptions{
 		// 	Name:                "payments",

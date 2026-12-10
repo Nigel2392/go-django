@@ -339,11 +339,21 @@ func (v *View[T]) GetQuerySet(r *http.Request) (*queries.QuerySet[T], error) {
 	return qs, nil
 }
 
-func (v *View[T]) GetContext(r *http.Request, qs *queries.QuerySet[T]) (ctx.Context, error) {
+func (v *View[T]) GetContext(r *http.Request, qs *queries.QuerySet[T]) (c ctx.Context, err error) {
 	if v.GetContextFn != nil {
-		return v.GetContextFn(r, qs)
+		c, err = v.GetContextFn(r, qs)
+	} else {
+		c = ctx.RequestContext(r)
 	}
-	return ctx.RequestContext(r), nil
+	if err != nil {
+		return c, err
+	}
+
+	if v.ChangeContextFn != nil {
+		c, err = v.ChangeContextFn(r, qs, c)
+	}
+
+	return c, err
 }
 
 func (v *View[T]) getPaginator(req *http.Request, qs *queries.QuerySet[T]) (pagination.Pagination[T], pagination.PageObject[T], int, int, error) {

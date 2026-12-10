@@ -996,10 +996,11 @@ flex-direction is set to row above 70em.
 
 /* PANEL — base (closed) */
 .side-panels .side-panels__content__panel {
+  --side-panels-bg: var(--body-bg-color);
   display: flex;                 /* don't toggle this */
   flex: 1;
   flex-direction: column;
-  background-color: var(--body-bg-color);
+  background-color: var(--side-panels-bg);
   border-left: 1px solid var(--border-color);
   position: relative;
   width: 100%;
@@ -1039,6 +1040,7 @@ flex-direction is set to row above 70em.
     display: flex;
     flex-direction: row;
     justify-content: flex-end;
+    z-index: 1000;
 }
 .side-panels .side-panels__content__panel .side-panels__content__control {
     display: flex;
@@ -1047,8 +1049,8 @@ flex-direction is set to row above 70em.
     width: 2.5rem;
     height: 2.5rem;
     color: var(--dropdown-text-color);
-    background-color: var(--modal-header-background-color);
     border: var(--border-color) solid 1px;
+    background-color: var(--modal-header-background-color, var(--side-panels-bg));
     cursor: pointer;    
 }
 .side-panels .side-panels__content__panel .side-panels__content__control:first-child .side-panels__content__control__icon {

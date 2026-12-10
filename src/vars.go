@@ -2,8 +2,6 @@ package django
 
 import (
 	"fmt"
-
-	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
 const (
@@ -73,9 +71,6 @@ const (
 
 	// Disable nosurf middleware for the application
 	APPVAR_DISABLE_NOSURF = "DISABLE_NOSURF" // bool
-
-	// APPVAR_TRANSLATIONS_DEFAULT_LOCALE
-	APPVAR_TRANSLATIONS_DEFAULT_LOCALE = trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE // string
 )
 
 const DEFAULT_MAX_FORM_MEMORY int = 1024 * 1024 * 64
