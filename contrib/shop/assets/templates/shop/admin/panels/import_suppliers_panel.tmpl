@@ -25,7 +25,7 @@
         {{ range $supplier := .Data.backends }}
             <div class="import-suppliers-panel--supplier">
                 <h3 class="import-suppliers-panel--supplier--title">{{ $supplier.Backend.Label }}</h3>
-                <p class="text-label import-suppliers-supplier--message">{{ T "Import product catalog from supplier %q" $supplier.Backend.Label }}</p>
+                <p class="text-label import-suppliers-supplier--message">{{ T "Import catalog from supplier %q" $supplier.Backend.Label }}</p>
                 <a class="button secondary import-suppliers-supplier--import{{ if not $supplier.Backend.Instance.Enabled }} disabled{{end}}" href="{{ call $ctx.admin_url "shop:products:import_from_supplier" $supplier.Backend.SupplierBackend.InternalName }}">
                     {{ T "Import" }}
                 </a>
