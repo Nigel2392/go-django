@@ -3,10 +3,10 @@ package admin
 import (
 	"fmt"
 	"net/http"
-	"net/url"
 	"reflect"
 	"strings"
 
+	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/versatile/embedders"
@@ -75,7 +75,7 @@ func embeddersFunc[M attrs.Definer, V any, FN ~embeddersFuncType[M, V]](typename
 type (
 	View_List_MixinEmbeddersFunc[T attrs.Definer]         = embeddersFuncType[T, *[]views.View]
 	View_List_BulkActionsEmbeddersFunc[T attrs.Definer]   = embeddersFuncType[T, *[]BulkAction[T]]
-	View_List_MutationURLEmbeddersFunc[T attrs.Definer]   = embeddersFuncType[T, *url.URL]
+	View_List_FiltersEmbeddersFunc[T attrs.Definer]       = embeddersFuncType[T, *filters.Filters[T]]
 	View_List_HeaderActionsEmbeddersFunc[T attrs.Definer] = embeddersFuncType[T, *[]templ.Component]
 	View_Add_InitialDataEmbeddersFunc[T attrs.Definer]    = embeddersFuncType[T, map[string]any]
 )
@@ -87,8 +87,8 @@ func View_List_BulkActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodReg
 	return embeddersFunc[T, *[]BulkAction[T], View_List_BulkActionsEmbeddersFunc[T]]("Admin%sBulkActions", obj)
 }
 
-func View_List_MutationURLEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]] {
-	return embeddersFunc[T, *url.URL, View_List_MutationURLEmbeddersFunc[T]]("Admin%sMutationURL", obj)
+func View_List_FiltersURLEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_FiltersEmbeddersFunc[T]] {
+	return embeddersFunc[T, *filters.Filters[T], View_List_FiltersEmbeddersFunc[T]]("Admin%sFilter", obj)
 }
 
 func View_List_HeaderActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]] {

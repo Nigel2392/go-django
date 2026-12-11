@@ -18,7 +18,33 @@ import (
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/versatile/embedders"
 )
+
+type BaseAdminMixinView[T attrs.Definer, MODEL Model] struct {
+	BaseAdminView[MODEL]
+	FiltersEmbedders       *embedders.MethodRegistry[View_List_FiltersEmbeddersFunc[T]]
+	BulkActionsEmbedders   *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]]
+	MixinEmbedders         *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]]
+	HeaderActionsEmbedders *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]]
+}
+
+func (v *BaseAdminMixinView[T, M]) SetupForModel() {
+	v.FiltersEmbedders = View_List_FiltersURLEmbedders(v.Model.GetObject().(T))
+	v.BulkActionsEmbedders = View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
+	v.MixinEmbedders = View_List_MixinEmbedders(v.Model.GetObject().(T))
+	v.HeaderActionsEmbedders = View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+}
+
+func (v *BaseAdminMixinView[T, M]) Call[VALUE any](reg *embedders.MethodRegistry[embeddersFuncType[T, VALUE]], r *http.Request, instance attrs.Definer, val VALUE) error {
+	return reg.Call(
+		instance,
+		v.Admin,
+		v.Model,
+		v.Model.GetObject(),
+		val,
+	)
+}
 
 type BaseAdminView[MODEL Model] struct {
 	Admin       *Admin

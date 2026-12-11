@@ -82,9 +82,9 @@ module.exports = [
         ]),
     },
     {
-        entry: './contrib/admin/chooser/static_src/index.ts',
+        entry: './contrib/chooser/static_src/index.ts',
         output: {
-            'path': path.resolve(__dirname, 'contrib/admin/chooser/assets/static/chooser/js/'),
+            'path': path.resolve(__dirname, 'contrib/chooser/assets/static/chooser/js/'),
             'filename': 'index.js'
         },
         ...baseConfig(),

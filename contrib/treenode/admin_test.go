@@ -15,8 +15,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/session"
@@ -488,7 +488,7 @@ type testMarkerView struct {
 	onServe func(w http.ResponseWriter, r *http.Request)
 }
 
-func (v *testMarkerView) Methods() []string { return []string{http.MethodGet, http.MethodPost} }
+func (v *testMarkerView) Methods() []string                               { return []string{http.MethodGet, http.MethodPost} }
 func (v *testMarkerView) ServeXXX(w http.ResponseWriter, r *http.Request) {}
 func (v *testMarkerView) TakeControl(w http.ResponseWriter, r *http.Request, _ views.View) {
 	v.onServe(w, r)
@@ -816,8 +816,8 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 
 	env := &testTreeAdminEnv{t: t, App: app, Admin: staffAdmin, Perms: perms, user: user}
 
-	// Verify static FS serves treenode/menu.js and treenode/menu.css
-	for _, assetPath := range []string{"treenode/menu.js", "treenode/menu.css"} {
+	// Verify static FS serves treenode/js/menu.js and treenode/css/menu.css
+	for _, assetPath := range []string{"treenode/js/menu.js", "treenode/css/menu.css"} {
 		f, err := static.Open(assetPath)
 		if err != nil {
 			t.Fatalf("static.Open(%q) failed: %v", assetPath, err)
@@ -839,7 +839,7 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 		!strings.Contains(staffBody, "/staff/apps/content/slugnode/menu/") {
 		t.Fatalf("expected both treenode menu URLs in /staff/, got:\n%s", staffBody)
 	}
-	if !strings.Contains(staffBody, "/static/treenode/menu.js") || !strings.Contains(staffBody, "/static/treenode/menu.css") {
+	if !strings.Contains(staffBody, "/static/treenode/js/menu.js") || !strings.Contains(staffBody, "/static/treenode/css/menu.css") {
 		t.Fatal("expected treenode media in /staff/")
 	}
 	if strings.Contains(staffBody, `"/admin/`) || strings.Contains(staffBody, "/portal/") {
@@ -855,7 +855,7 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 	if !strings.Contains(portalBody, "/portal/apps/portalcontent/section/menu/") {
 		t.Fatalf("expected portal treenode menu URL, got:\n%s", portalBody)
 	}
-	if !strings.Contains(portalBody, "/static/treenode/menu.js") || strings.Contains(portalBody, "/staff/") || strings.Contains(portalBody, `"/admin/`) {
+	if !strings.Contains(portalBody, "/static/treenode/js/menu.js") || strings.Contains(portalBody, "/staff/") || strings.Contains(portalBody, `"/admin/`) {
 		t.Fatal("unexpected media or cross-admin URL leak in /portal/")
 	}
 
@@ -865,7 +865,7 @@ func TestTreeNodeMultipleModelsAndMultipleAdminSites(t *testing.T) {
 		t.Fatalf("GET /plain/ -> %d", plainHome.Code)
 	}
 	plainBody := plainHome.Body.String()
-	if strings.Contains(plainBody, "treenode/menu.js") || strings.Contains(plainBody, `data-controller="treemenu"`) {
+	if strings.Contains(plainBody, "treenode/js/menu.js") || strings.Contains(plainBody, `data-controller="treemenu"`) {
 		t.Fatalf("did not expect treenode assets or menu in plain admin without treenode models")
 	}
 }

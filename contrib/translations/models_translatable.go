@@ -116,6 +116,31 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 //
 //	}
 
+// DjangoRequestParameters_For_%s
+func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model T, params url.Values) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
+	if isPersistedModel(r.Context(), model) && t.Locale != nil && t.Locale.LanguageTag != trans.Und {
+		params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
+		return
+	}
+
+	locale := r.URL.Query().Get(LOCALE_PARAM)
+	if locale == "" {
+
+		if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
+			params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
+			return
+		}
+
+		return
+	}
+
+	params[LOCALE_PARAM] = []string{locale}
+}
+
 // AdminAdd%sInitialData
 func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Request, model T, initial map[string]any) {
 	if !trans.Enabled(r.Context()) {
@@ -135,24 +160,21 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 	}
 }
 
-// Admin%sMutationURL
-func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
+func (t *TranslatableMixin[T]) LocaleFromRequest(r *http.Request) (string, bool) {
 	if !trans.Enabled(r.Context()) {
-		return
+		return "", false
 	}
 
 	locale := r.URL.Query().Get(LOCALE_PARAM)
 	if locale == "" {
 		if t.Locale == nil || t.Locale.LanguageTag == trans.Und {
-			return
+			return "", false
 		}
 
 		locale = t.Locale.LanguageTag.String()
 	}
 
-	query := url.Query()
-	query.Set(LOCALE_PARAM, locale)
-	url.RawQuery = query.Encode()
+	return locale, true
 }
 
 // Admin%sMixins
@@ -164,6 +186,7 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, mod
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
+
 	*items = append(*items, TranslatableAdminMixin[T]{LocaleFieldName: "Locale", QueryParam: LOCALE_PARAM})
 }
 
@@ -176,6 +199,7 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Reque
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
+
 	*items = append(*items, TranslatableAdminHeaderComponent{Request: r, QueryParam: LOCALE_PARAM})
 }
 

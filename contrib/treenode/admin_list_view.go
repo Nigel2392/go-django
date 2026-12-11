@@ -16,6 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/a-h/templ"
@@ -26,10 +27,7 @@ type TreeNodeListView[T Model] struct {
 }
 
 func (v TreeNodeListView[T]) ViewForServe() views.View {
-	v.MutationURLEmbedders = admin.View_List_MutationURLEmbedders(v.Model.GetObject().(T))
-	v.BulkActionsEmbedders = admin.View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
-	v.MixinEmbedders = admin.View_List_MixinEmbedders(v.Model.GetObject().(T))
-	v.HeaderActionsEmbedders = admin.View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+	v.SetupForModel()
 	return v
 }
 
@@ -46,6 +44,16 @@ func (v TreeNodeListView[T]) Setup(w http.ResponseWriter, req *http.Request) (ht
 	if v.Admin.CanModelURL(v.Model.self(), admin.URL_EDIT) &&
 		permissions.HasObjectPermission(req, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EDIT)) {
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
+	}
+
+	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return nil, nil
 	}
 
 	return w, req

@@ -3,6 +3,7 @@ package admin
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"html/template"
 	"net/http"
 	"runtime/debug"
@@ -11,6 +12,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/media"
@@ -110,6 +112,18 @@ func (a *Admin) templateFuncs() template.FuncMap {
 		},
 		"admin_perm": func(perm string) string {
 			return a.Permission(perm)
+		},
+		"typestring": func(obj any) string {
+			switch o := obj.(type) {
+			case Model:
+				return o.ContentType().ShortTypeName()
+			case attrs.Definer:
+				return contenttypes.NewContentType(o).ShortTypeName()
+			case nil:
+				return ""
+			default:
+				return fmt.Sprintf("%T", obj)
+			}
 		},
 	}
 }

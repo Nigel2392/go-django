@@ -19,6 +19,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
@@ -43,10 +44,7 @@ type TreeNodeChildrenListView[T Model] struct {
 }
 
 func (v TreeNodeChildrenListView[T]) ViewForServe() views.View {
-	v.MutationURLEmbedders = admin.View_List_MutationURLEmbedders(v.Model.GetObject().(T))
-	v.BulkActionsEmbedders = admin.View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
-	v.MixinEmbedders = admin.View_List_MixinEmbedders(v.Model.GetObject().(T))
-	v.HeaderActionsEmbedders = admin.View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+	v.SetupForModel()
 	return v
 }
 
@@ -115,6 +113,16 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 		if !ok {
 			return nil, except.RaiseNotFound("node not found")
 		}
+	}
+
+	req, _, err := httputils.RequestParametersForModel(req, parent)
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model parent: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model parent"),
+		)
+		return nil, nil
 	}
 
 	currentURL := v.currentURL(req, parent)

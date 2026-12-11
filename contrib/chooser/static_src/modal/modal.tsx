@@ -1,4 +1,4 @@
-import { jsx } from "../../../static_src/jsx";
+import { jsx } from "../../../admin/static_src/jsx";
 
 type ModalEvent = Event & { detail: { action: "modal:open" | "modal:close", modal: Modal }};
 type ModalElement = HTMLElement & { modal?: Modal, dataset: { modal: string } };
@@ -24,35 +24,35 @@ class Elements {
         if (!this._dialog) {
             this._dialog = this.root.querySelector("dialog");
         }
-        return this._dialog;
+        return this._dialog as HTMLDialogElement;
     }
 
     get controls(): HTMLElement {
         if (!this._controls) {
             this._controls = this.root.querySelector(".godjango-modal-controls");
         }
-        return this._controls;
+        return this._controls as HTMLElement;
     }
 
     get title(): HTMLElement {
         if (!this._title) {
             this._title = this.root.querySelector(".godjango-modal-header");
         }
-        return this._title;
+        return this._title as HTMLElement;
     }
 
     get content(): HTMLElement {
         if (!this._content) {
             this._content = this.root.querySelector(".godjango-modal-content");
         }
-        return this._content;
+        return this._content as HTMLElement;
     }
 
     get footer(): HTMLElement {
         if (!this._footer) {
             this._footer = this.root.querySelector(".godjango-modal-footer");
         }
-        return this._footer;
+        return this._footer as HTMLElement;
     }
 }
 
@@ -93,7 +93,7 @@ class Modal {
     actions(): ActionMap {
         return {
             close: this.close.bind(this),
-            resize: (event: MouseEvent) => {
+            resize: () => {
                 this.elements.dialog.toggleAttribute("fullscreen");
             }
         }

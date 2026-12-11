@@ -19,16 +19,16 @@ import (
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
-	"github.com/Nigel2392/versatile/embedders"
 	"github.com/a-h/templ"
 )
 
 var _ views.ControlledView
 
 type AdminListView[T attrs.Definer] struct {
-	BaseAdminView[ListableModel[T]]
+	BaseAdminMixinView[T, ListableModel[T]]
 	FieldsView
 
 	// PerPage is the number of items to show per page.
@@ -70,11 +70,6 @@ type AdminListView[T attrs.Definer] struct {
 
 	// GetTemplate returns the required templates to render the view.
 	GetTemplate func(r *http.Request, adminSite *Admin, model Model) []string
-
-	MutationURLEmbedders   *embedders.MethodRegistry[View_List_MutationURLEmbeddersFunc[T]]
-	BulkActionsEmbedders   *embedders.MethodRegistry[View_List_BulkActionsEmbeddersFunc[T]]
-	MixinEmbedders         *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]]
-	HeaderActionsEmbedders *embedders.MethodRegistry[View_List_HeaderActionsEmbeddersFunc[T]]
 }
 
 func (v AdminListView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
@@ -85,10 +80,7 @@ func (v AdminListView[T]) Methods() []string {
 }
 
 func (v AdminListView[T]) ViewForServe() views.View {
-	v.MutationURLEmbedders = View_List_MutationURLEmbedders(v.Model.GetObject().(T))
-	v.BulkActionsEmbedders = View_List_BulkActionsEmbedders(v.Model.GetObject().(T))
-	v.MixinEmbedders = View_List_MixinEmbedders(v.Model.GetObject().(T))
-	v.HeaderActionsEmbedders = View_List_HeaderActionsEmbedders(v.Model.GetObject().(T))
+	v.BaseAdminMixinView.SetupForModel()
 	return v
 }
 
@@ -117,6 +109,16 @@ func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
 
+	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return nil, nil
+	}
+
 	return w, req
 }
 
@@ -142,11 +144,18 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 	var qs = v.getQuerySet(req)
 
 	var filterForm *filters.Filters[T]
-	if len(v.Filters) > 0 {
+	if len(v.Filters) > 0 || (v.FiltersEmbedders != nil && v.FiltersEmbedders.Count(v.Model) > 0) {
 		filterForm = filters.NewFilters[T](req.Context(), "filters")
 		for _, f := range v.Filters {
 			filterForm.Add(f)
 		}
+
+		v.Call(
+			v.FiltersEmbedders,
+			req,
+			v.Model.GetObject(),
+			filterForm,
+		)
 
 		var err error
 		qs, err = filterForm.Filter(req, req.URL.Query(), qs)
@@ -168,11 +177,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 	var modelBulkActions = v.BulkActions
 
 	if v.BulkActionsEmbedders != nil {
-		err = v.BulkActionsEmbedders.Call(
-			v.Model.GetObject(),
+		err = v.Call(
+			v.BulkActionsEmbedders,
 			req,
-			v.Admin,
-			v.Model,
 			v.Model.GetObject(),
 			&modelBulkActions,
 		)
@@ -219,11 +226,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 			}
 
 			if v.MixinEmbedders != nil {
-				err = v.MixinEmbedders.Call(
-					v.Model.GetObject(),
+				err = v.Call(
+					v.MixinEmbedders,
 					req,
-					v.Admin,
-					v.Model,
 					v.Model.GetObject(),
 					&mixins,
 				)
@@ -264,23 +269,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 			if impl && err == nil && v.Model.PermissionTester().HasPermission(r, PERM_ADD) {
 				newAddUrl := url.URL{Path: addUrl, RawPath: addUrl}
 
-				if v.MutationURLEmbedders != nil {
-					err = v.MutationURLEmbedders.Call(
-						v.Model.GetObject(),
-						req,
-						v.Admin,
-						v.Model,
-						v.Model.GetObject(),
-						&newAddUrl,
-					)
-
-					if err != nil {
-						logger.Errorf("failed to call mutation url embedders: %v", err)
-						return ctx, except.Fail(
-							http.StatusInternalServerError,
-							trans.T(req.Context(), "Failed to call mutation url embedders"),
-						)
-					}
+				params, ok := httputils.RequestParametersFromContext(r.Context())
+				if ok {
+					newAddUrl.RawQuery = params.Encode()
 				}
 
 				buttons = append(buttons, components.Link(components.ButtonConfig{
@@ -317,11 +308,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 			}
 
 			if v.HeaderActionsEmbedders != nil {
-				err = v.HeaderActionsEmbedders.Call(
-					v.Model.GetObject(),
+				err = v.Call(
+					v.HeaderActionsEmbedders,
 					req,
-					v.Admin,
-					v.Model,
 					v.Model.GetObject(),
 					&buttons,
 				)

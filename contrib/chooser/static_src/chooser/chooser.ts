@@ -31,7 +31,7 @@ class Chooser {
             this.config.modalClass = "godjango-modal-wrapper";
         }
 
-        this.modalWrapper = document.getElementById(this.config.modalClass);
+        this.modalWrapper = document.getElementById(this.config.modalClass) as HTMLElement;
         if (!this.modalWrapper) {
             this.modalWrapper = document.createElement("div");
             this.modalWrapper.id = this.config.modalClass;
@@ -41,20 +41,31 @@ class Chooser {
     }
 
     disconnect() {
-        this.modal = null;
         this.modal.disconnect();
+        (this.modal as any) = null;
     }
 
     async fetch(url: string, method: string = "GET", body?: any, headers?: HeadersInit): Promise<ChooserResponse> {
+
+
+        let baseHeaders = {
+            "Accept": "application/json",
+            "X-Chooser-Caller-URL":  document.URL,
+        }
+
+        // "X-Chooser-Caller-Type": document.URL,
+        // "X-Chooser-Caller-ID":   document.URL,
+
+
         const opts: RequestInit = {
             method: method,
             headers: {
-                "Accept": "application/json",
+                ...baseHeaders,
                 ...headers,
             },
         }
 
-        if (body && opts.method.toUpperCase() !== "GET") {
+        if (body && opts.method?.toUpperCase() !== "GET") {
             opts.body = body instanceof FormData ? body : JSON.stringify(body);
         }
         
@@ -82,7 +93,7 @@ class Chooser {
         return this.modal.content.querySelector(".godjango-chooser-list-form");
     }
 
-    async loadModalContent(url: string, method: string = "GET", body?: any, headers?: HeadersInit): Promise<ChooserResponse> {
+    async loadModalContent(url: string, method: string = "GET", body?: any, headers?: HeadersInit): Promise<ChooserResponse | null> {
 
         console.debug("Loading modal content from:", url);
 
@@ -159,7 +170,7 @@ class Chooser {
                 e.preventDefault();
                 var value = row.dataset.chooserValue;
                 var previewText = row.dataset.chooserPreview;
-                this.select(value, previewText, JSON.parse(row.dataset.chooserData || "{}"));
+                this.select(value as string, previewText as string, JSON.parse(row.dataset.chooserData || "{}"));
                 this.close();
             });
         });
@@ -168,7 +179,7 @@ class Chooser {
             this.searchForm.addEventListener("submit", async (event) => {
                 event.preventDefault();
 
-                const formData = new FormData(this.searchForm);
+                const formData = new FormData(this.searchForm as HTMLFormElement);
                 const searchParams = new URLSearchParams(formData as any);
                 const url = `${this.config.listurl}?${searchParams.toString()}`;
                 await this.showList(url);
@@ -199,11 +210,11 @@ class Chooser {
         }
     }
 
-    async showCreate(url: string = this.config.createurl, method: string = "GET", body: any = null) {
+    async showCreate(url: string = (this.config.createurl as string), method: string = "GET", body: any = null) {
         let data = await this.loadModalContent(url, method, body);
         if (data) {
             // this is the POST path
-            this.select(data.pk, data.preview, data.data);
+            this.select(data.pk as string, data.preview as string, data.data);
             await this.close();
             return;
         }

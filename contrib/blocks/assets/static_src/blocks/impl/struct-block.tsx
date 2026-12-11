@@ -1,6 +1,6 @@
 import { BoundBlock, Block, BlockMeta } from '../base';
 import { jsx } from '../../../../../admin/static_src/jsx';
-import { PanelComponent } from '../../../../../panels.static_src/utils/panels';
+import { PanelComponent } from '../../../../../admin/static_src/utils/panels';
 import { copyAttrs, slugify } from '../utils';
 
 const getElementIfAttr = (parent: HTMLElement, attr: string, value?: string): HTMLElement => {

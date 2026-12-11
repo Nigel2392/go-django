@@ -299,7 +299,7 @@ locales:
 
 # [TemplateFinder]: {{ T "Search..." }}            contrib/admin/assets/templates/admin/views/search.tmpl:28:101
 # [GoFileFinder]:   NewAppConfig                   github.com/Nigel2392/go-django/contrib/admin/admin.go:144:40
-# [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/admin/chooser/chooser_list.go:305:96
+# [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/chooser/chooser_list.go:305:96
 # [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/chooser/chooser_list.go:299:96
 text: Search...
 locales:
@@ -311,7 +311,7 @@ locales:
 ---
 
 # [TemplateFinder]: {{ T "Search" }}               contrib/admin/assets/templates/admin/views/search.tmpl:33:64
-# [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/admin/chooser/chooser_list.go:306:74
+# [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/chooser/chooser_list.go:306:74
 # [GoFileFinder]:   *ChooserListPage[T].GetContext github.com/Nigel2392/go-django/contrib/chooser/chooser_list.go:300:74
 text: Search
 locales:
@@ -322,7 +322,7 @@ locales:
 
 ---
 
-# [TemplateFinder]:	{{ T "Back to list" }} contrib/admin/chooser/assets/templates/chooser/views/create.tmpl:11:84
+# [TemplateFinder]:	{{ T "Back to list" }} contrib/chooser/assets/templates/chooser/views/create.tmpl:11:84
 text: Back to list
 locales:
   de: Zurück zur Liste
@@ -332,7 +332,7 @@ locales:
 
 ---
 
-# [TemplateFinder]:	{{ T "Create" }} contrib/admin/chooser/assets/templates/chooser/views/create.tmpl:12:68
+# [TemplateFinder]:	{{ T "Create" }} contrib/chooser/assets/templates/chooser/views/create.tmpl:12:68
 text: Create
 locales:
   de: Erstellen
@@ -342,7 +342,7 @@ locales:
 
 ---
 
-# [TemplateFinder]: {{ T "Create new" }} contrib/admin/chooser/assets/templates/chooser/views/list.tmpl:16:86
+# [TemplateFinder]: {{ T "Create new" }} contrib/chooser/assets/templates/chooser/views/list.tmpl:16:86
 # [TemplateFinder]: {{ T "Create new" }} contrib/images/assets/templates/images/images_chooser_list.tmpl:18:86
 text: Create new
 locales:
@@ -353,7 +353,7 @@ locales:
 
 ---
 
-# [TemplateFinder]: {{ Translate .Data.context "Toggle dropdown menu" }} contrib/admin/chooser/assets/templates/chooser/widget/widget.tmpl:19:129
+# [TemplateFinder]: {{ Translate .Data.context "Toggle dropdown menu" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:19:129
 # [TemplateFinder]: {{ Translate .Data.context "Toggle dropdown menu" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:13:129
 text: Toggle dropdown menu
 locales:
@@ -364,7 +364,7 @@ locales:
 
 ---
 
-# [TemplateFinder]: {{ Translate .Data.context "Choose" }} contrib/admin/chooser/assets/templates/chooser/widget/widget.tmpl:27:25
+# [TemplateFinder]: {{ Translate .Data.context "Choose" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:27:25
 # [TemplateFinder]: {{ Translate .Data.context "Choose" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:21:25
 text: Choose
 locales:
@@ -375,7 +375,7 @@ locales:
 
 ---
 
-# [TemplateFinder]: {{ Translate .Data.context "Clear" }} contrib/admin/chooser/assets/templates/chooser/widget/widget.tmpl:32:29
+# [TemplateFinder]: {{ Translate .Data.context "Clear" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:32:29
 # [TemplateFinder]: {{ Translate .Data.context "Clear" }} contrib/chooser/assets/templates/chooser/widget/widget.tmpl:26:29
 text: Clear
 locales:

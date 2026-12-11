@@ -2,10 +2,10 @@
 import { BlockMeta, BoundBlock } from '../base';
 import { jsx } from '../../../../../admin/static_src/jsx';
 import Icon from '../../../../../admin/static_src/utils/icon';
-import { PanelComponent } from '../../../../../panels.static_src/utils/panels';
+import { PanelComponent } from '../../../../../admin/static_src/utils/panels';
 import { openAnimator } from '../../../../../admin/static_src/utils/animator';
 import flash from '../../../../../admin/static_src/utils/flash';
-import { PanelElement } from '../../../../../panels.static_src/controllers/panel';
+import { PanelElement } from '../../../../../admin/static_src/controllers/panel';
 import { copyAttrs, slugify } from '../utils';
 
 type BoundSequenceBlockValue = {

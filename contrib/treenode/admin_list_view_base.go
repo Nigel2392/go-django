@@ -16,9 +16,9 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
-	"github.com/Nigel2392/versatile/embedders"
 )
 
 func addNextURL(current, next string) string {
@@ -39,12 +39,8 @@ func addNextURL(current, next string) string {
 }
 
 type BaseTreeNodeView[T Model] struct {
-	Admin                  *admin.Admin
-	Model                  *TreeNodeModel[T]
-	MutationURLEmbedders   *embedders.MethodRegistry[admin.View_List_MutationURLEmbeddersFunc[T]]
-	BulkActionsEmbedders   *embedders.MethodRegistry[admin.View_List_BulkActionsEmbeddersFunc[T]]
-	MixinEmbedders         *embedders.MethodRegistry[admin.View_List_MixinEmbeddersFunc[T]]
-	HeaderActionsEmbedders *embedders.MethodRegistry[admin.View_List_HeaderActionsEmbeddersFunc[T]]
+	admin.BaseAdminMixinView[T, admin.Model]
+	Model *TreeNodeModel[T]
 }
 
 func (v BaseTreeNodeView[T]) currentURL(req *http.Request) string {
@@ -250,26 +246,9 @@ func (v BaseTreeNodeView[T]) titleFieldColumn(lc list.ListColumn[T], currentURL 
 
 func (v BaseTreeNodeView[T]) mutateURL(r *http.Request, urlVal string) string {
 	newURL := url.URL{Path: urlVal, RawPath: urlVal}
-
-	if v.MutationURLEmbedders != nil {
-		target := v.embedderTarget(r)
-		err := v.MutationURLEmbedders.Call(
-			target,
-			r,
-			v.Admin,
-			v.Model,
-			target,
-			&newURL,
-		)
-
-		if err != nil {
-			logger.Errorf("failed to call mutation url embedders: %v", err)
-			except.Fail(
-				http.StatusInternalServerError,
-				trans.T(r.Context(), "Failed to call mutation url embedders"),
-			)
-			return ""
-		}
+	params, ok := httputils.RequestParametersFromContext(r.Context())
+	if ok {
+		newURL.RawQuery = params.Encode()
 	}
 
 	return newURL.String()

@@ -40,9 +40,17 @@ var (
 )
 
 var categoryFormPanels = []panels.Panel{
-	panels.FieldPanel("Name"),
+	panels.TitlePanel(
+		panels.FieldPanel("Name"),
+	).WithOutputFields("Slug"),
 	panels.FieldPanel("Slug"),
 }
+
+//
+//	var CategoryChooser = treenode.TreeNodeChooser(&chooser.ChooserDefinition[*categories.Category]{
+//		Title: trans.S("Choose a category"),
+//		Model: &categories.Category{},
+//	})
 
 // CategoryTreeAdmin configures the admin tree model admin for shop categories.
 var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
@@ -52,6 +60,9 @@ var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
 	Menu: admin.ModelMenuOptions{
 		Label: trans.S("Categories"),
 		Order: 100,
+	},
+	URLBuilders: []any{
+		// CategoryChooser,
 	},
 	List: treenode.TreeNodeListOptions[*categories.Category]{
 		FieldsView: admin.FieldsView{

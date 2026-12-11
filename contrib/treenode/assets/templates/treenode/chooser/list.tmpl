@@ -1,0 +1,58 @@
+{{ define "list" }}
+    <div class="godjango-chooser-list">
+        {{ if or .Data.search.allowed .Data.urls.create }}
+            <div class="godjango-chooser-actions">
+                {{ if .Data.search.allowed }}
+                    <form method="get" class="godjango-chooser-list-form">
+                        <div class="form-field">
+                            {{ if .Request.URL.Query.Get "parent" }}
+                                <input type="hidden" name="parent" value="{{ .Request.URL.Query.Get "parent" }}">
+                            {{ end }}
+                            <input type="text" name="{{ .Data.search.var }}" value="{{ .Data.search.value }}" placeholder="{{ .Data.search.placeholder }}" class="godjango-chooser-list-search-input">
+                            <button type="submit" class="godjango-chooser-list-search-button button secondary">{{ .Data.search.text }}</button>
+                        </div>
+                    </form>
+                {{ end }}
+            </div>
+        {{ end }}
+
+        <div class="chooser-treenode-list list-wrapper">
+            {{ $data := .Data }}
+
+            {{ if and .Data.list.WrappedModel .Data.list.WrappedModel.Model }}
+                <div class="chooser-treenode-list__item chooser-treenode-list__item--parent">
+                    <a class="chooser-list-link chooser-treenode-list__item__parent_link" href="{{ $data.urls.choose }}?parent={{ pk .Data.list.Model }}&back=1">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="icon" viewBox="0 0 16 16">
+                            <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"></path>
+                        </svg>
+                    </a>
+                    <div class="godjango-chooser-list-group default-style" data-chooser-value="{{ pk .Data.list.Model }}" data-chooser-preview="{{ .Data.list.PreviewHTML }}" data-chooser-data="{{ .Data.list.ExtraData | json }}">
+                        <div class="chooser-treenode-list__item__title">
+                            {{ toString .Data.list.Model }}
+                        </div>
+                    </div>
+                </div>
+            {{ end }}
+
+
+            {{ range $page := .Data.list.Models }}
+                <div class="chooser-treenode-list__item">
+                    <div class="godjango-chooser-list-group default-style" data-chooser-value="{{ pk $page.Model }}" data-chooser-preview="{{ $page.PreviewHTML }}" data-chooser-data="{{ $page.ExtraData | json }}">
+                        <div class="chooser-treenode-list__item__title">
+                            {{ toString $page.Model }}
+                        </div>
+                    </div>
+                    {{ if $page.Model.Numchild }}
+                        <a class="chooser-list-link chooser-treenode-list__item__children_link" href="{{ $data.urls.choose }}?parent={{ pk $page.Model }}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon" fill="currentColor" viewBox="0 0 16 16">
+                                <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708"></path>
+                            </svg>
+                        </a>
+                    {{ end }}
+                </div>
+            {{ end }}
+        </div>
+
+        {{ (.Data.page_object).HTML "page" 5 .Request.URL.Query }}
+    </div>
+{{ end }}

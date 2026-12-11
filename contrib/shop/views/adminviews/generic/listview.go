@@ -15,15 +15,16 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/a-h/templ"
 )
 
 type ListViewConfig[T attrs.Definer] struct {
-	Model              T
-	UsePanelFilters    bool
-	Permissions        []string
+	Model           T
+	UsePanelFilters bool
+	Permissions     []string
 	// EditPermissions specifies the permissions required to render row edit links in the generic admin list view.
 	EditPermissions    []string
 	ListTitle          func(context.Context) string
@@ -77,7 +78,17 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 
-	var _columns, err = l.GetColumns(r)
+	req, _, err := httputils.RequestParametersForModel(r, l.Model)
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return
+	}
+
+	_columns, err := l.GetColumns(r)
 	if err != nil {
 		except.Fail(
 			http.StatusInternalServerError,
@@ -85,7 +96,7 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 		)
 	}
 
-	var sortBuilder = columns.NewSortableColumnBuilder(l.Model)
+	sortBuilder := columns.NewSortableColumnBuilder(l.Model)
 	for i := range _columns {
 		_columns[i] = sortBuilder.AddColumn(_columns[i])
 	}

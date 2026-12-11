@@ -18,6 +18,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
+	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
@@ -49,7 +50,16 @@ var (
 
 func registerTreeAssets(adminSite *admin.Admin) {
 	registerTreeStaticOnce.Do(func() {
-		static.AddFS(filesystem.Sub(treeMenuAssets, "assets"), filesystem.MatchPrefix("treenode/"))
+		static.AddFS(
+			filesystem.Sub(treeMenuAssets, "assets/static"),
+			filesystem.MatchPrefix("treenode/"),
+		)
+
+		tpl.Add(tpl.Config{
+			AppName: "treenode",
+			FS:      filesystem.Sub(treeMenuAssets, "assets/templates"),
+			Matches: filesystem.MatchPrefix("treenode/"),
+		})
 	})
 
 	if adminSite == nil {
@@ -63,9 +73,9 @@ func registerTreeAssets(adminSite *admin.Admin) {
 				return nil
 			}
 			assets := media.NewMedia()
-			assets.AddJS(media.JS(django.Static("treenode/menu.js")))
-			assets.AddJS(media.JS(django.Static("treenode/menu_filters.js")))
-			assets.AddCSS(media.CSS(django.Static("treenode/menu.css")))
+			assets.AddJS(media.JS(django.Static("treenode/js/menu.js")))
+			assets.AddJS(media.JS(django.Static("treenode/js/menu_filters.js")))
+			assets.AddCSS(media.CSS(django.Static("treenode/css/menu.css")))
 			return assets
 		})
 	}
@@ -375,7 +385,10 @@ func (m *TreeNodeModel[T]) ListView(adminSite *admin.Admin, model admin.Model) a
 		return m.Options.ListViewFn(adminSite, m)
 	}
 	return TreeNodeListView[T]{
-		Admin: adminSite,
+		BaseAdminMixinView: admin.BaseAdminMixinView[T, admin.Model]{
+			Admin: adminSite,
+			Model: m,
+		},
 		Model: m,
 	}
 }
@@ -384,8 +397,11 @@ func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin.Admin, model admin.
 	if m.Options.ChildrenListViewFn != nil {
 		return m.Options.ChildrenListViewFn(adminSite, m)
 	}
-	return TreeNodeChildrenListView[T]{
-		Admin: adminSite,
+	return TreeNodeListView[T]{
+		BaseAdminMixinView: admin.BaseAdminMixinView[T, admin.Model]{
+			Admin: adminSite,
+			Model: m,
+		},
 		Model: m,
 	}
 }

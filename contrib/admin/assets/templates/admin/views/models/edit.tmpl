@@ -11,7 +11,7 @@
 
 {{ define "content" }}
     {{ $model := (.Get "model") }}
-    <form method="post" class="admin-form" enctype="multipart/form-data" data-controller="form">
+    <form method="post" class="admin-form" enctype="multipart/form-data" data-controller="form" data-form-model-type-value="{{ typestring (.Get "model") }}">
         {{ csrf_field }}
         
         {{ $BackURL := (.Get "BackURL") }}

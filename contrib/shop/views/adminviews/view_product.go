@@ -27,7 +27,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/media"
@@ -36,6 +35,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/widgets/options"
 	djmodels "github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	gosigs "github.com/Nigel2392/go-signals"
@@ -47,6 +47,10 @@ import (
 type BoundCatalogableBackend struct {
 	RequiresCataloging int
 	Backend            orders.BoundSupplierBackend
+}
+
+type boundListView struct {
+	generic.ListViewConfig[*products.Product]
 }
 
 func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListViewConfig[*products.Product] {
@@ -220,24 +224,9 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 						"_next=%s", url.QueryEscape(r.URL.String()),
 					)}
 
-					if v.MutationURLEmbedders != nil {
-						err := v.MutationURLEmbedders.Call(
-							v.Model.GetObject(),
-							r,
-							v.Admin,
-							v.Model,
-							v.Model.GetObject(),
-							&newURL,
-						)
-
-						if err != nil {
-							logger.Errorf("failed to call mutation url embedders: %v", err)
-							except.Fail(
-								http.StatusInternalServerError,
-								trans.T(r.Context(), "Failed to call mutation url embedders"),
-							)
-							return ""
-						}
+					params, ok := httputils.RequestParametersFromContext(r.Context())
+					if ok {
+						newURL.RawQuery = params.Encode()
 					}
 
 					return newURL.String()

@@ -3,6 +3,7 @@ package treenode
 import (
 	"context"
 	"fmt"
+	"maps"
 	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/migrator"
@@ -18,11 +19,21 @@ type Model interface {
 	TreeNodeObject() *TreeNode[Model]
 }
 
+type TypedModel[MODEL TypedModel[MODEL]] interface {
+	Model
+	Embedder() MODEL
+	Parent(ctx context.Context, refresh ...bool) (parent MODEL, err error)
+	AddChild(ctx context.Context, child MODEL) error
+	Move(ctx context.Context, newParent MODEL) error
+}
+
 // TreeNode is a materialized-path tree node embedded in a model.
 // The model includes TreeNode.Fields in its field definitions. Models embedding
 // models.Model can forward SaveObject and DeleteObject to TreeNode to use tree
 // operations for saves and deletes.
 type TreeNode[EMBEDDER Model] struct {
+	Annotations map[string]any `json:"annotations" attrs:"-"`
+
 	Path     string `json:"path" attrs:"blank"`
 	Depth    int64  `json:"depth" attrs:"blank;default=0"`
 	Numchild int64  `json:"numchild" attrs:"blank;default=0"`
@@ -145,6 +156,21 @@ func (n *TreeNode[E]) SaveObject(ctx context.Context, cnf models.SaveConfig) (er
 		return fmt.Errorf("failed to save tree node: %w", err)
 	}
 	return nil
+}
+
+// Annotate adds annotations to the model.
+// Annotations are key-value pairs that can be used to store additional
+// information about the model, such as database annotations or custom data.
+func (m *TreeNode[E]) Annotate(annotations map[string]any) {
+	if len(annotations) == 0 {
+		return
+	}
+
+	if m.Annotations == nil {
+		m.Annotations = annotations
+	} else {
+		maps.Copy(m.Annotations, annotations)
+	}
 }
 
 func (n *TreeNode[E]) DeleteObject(ctx context.Context) error {

@@ -1,10 +1,12 @@
 import { Application, Controller } from "@hotwired/stimulus";
 import sprintf from "./utils/sprintf";
+import { AdminSite } from "./app/app";
 
 export {};
 
 declare global {
     interface Window {
+        AdminSite: AdminSite,
         Stimulus: Application;
         StimulusController: typeof Controller;
         telepath: {
