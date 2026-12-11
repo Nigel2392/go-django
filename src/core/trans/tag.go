@@ -147,6 +147,10 @@ func MustParseTag(s string) Tag {
 	return t
 }
 
+func (t Tag) DBType() string {
+	return "STRING"
+}
+
 func (t Tag) IsZero() bool {
 	return t.Language == "" && !t.Country.IsValid()
 }

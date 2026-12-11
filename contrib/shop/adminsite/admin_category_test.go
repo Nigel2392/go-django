@@ -1024,14 +1024,14 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		Name: "Elektronica",
 		Slug: "elektronica",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.NewTag("nl", countries.BE))},
+			Locale: &translations.Locale{LanguageTag: (trans.NewTag("nl", countries.BE))},
 		},
 	}
 	deRoot := &categories.Category{
 		Name: "Elektronik",
 		Slug: "elektronik",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.FromCountry(countries.DE))},
+			Locale: &translations.Locale{LanguageTag: (trans.FromCountry(countries.DE))},
 		},
 	}
 	if err := qs.AddRoots(nlRoot, deRoot); err != nil {
@@ -1053,7 +1053,7 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		Name: "Handys",
 		Slug: "handys",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(trans.FromCountry(countries.DE))},
+			Locale: &translations.Locale{LanguageTag: (trans.FromCountry(countries.DE))},
 		},
 	}
 	if err := nlRoot.AddChild(t.Context(), deChildUnderNL); err == nil {

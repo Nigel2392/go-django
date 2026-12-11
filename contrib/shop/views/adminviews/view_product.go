@@ -400,8 +400,8 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 	data.Set("needsCreate", needsCreate)
 	data.Set("BackURL", backURL)
 	data.SetPage(admin.PageOptions{
-		TitleFn:    trans.S("Choose product supplier"),
-		SubtitleFn: trans.S("Sets up any extra fields that the supplier might require on a per-product basis"),
+		TitleFn:    trans.S("Import products from supplier %q", supplierModel.Label()),
+		SubtitleFn: trans.S("Import new products from the suppliers' catalog."),
 		BreadCrumbs: []admin.BreadCrumb{
 			{
 				Title: trans.T(r.Context(), "Products"),

@@ -10,6 +10,16 @@
 {{ end }}
 
 {{ define "content" }}
+
+    <div class="alert info content-width">
+        <div class="alert-title">
+            {{ P "You are about to import %d new product from the suppliers catalog." "You are about to import %d new products from the suppliers catalog." .Data.needsCreate .Data.needsCreate }}
+        </div>
+        <p class="alert-text">{{ T "You are required to add site- specific data to the products." }}</p>
+        <p class="alert-text">{{ T "This will only import supplier product data." }}</p>
+    </div>
+
+
     <div class="admin-list">
         {{ if eq .Data.needsCreate 0 }}
             <div class="supplier-warning">

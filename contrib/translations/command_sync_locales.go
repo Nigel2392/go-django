@@ -60,7 +60,7 @@ var syncLocalesCommand = &command.Cmd[[]string]{
 			key := tag.String()
 			if _, exists := pending[key]; !exists {
 				tags = append(tags, key)
-				pending[key] = &Locale{LanguageTag: LanguageTag(tag)}
+				pending[key] = &Locale{LanguageTag: tag}
 			}
 		}
 

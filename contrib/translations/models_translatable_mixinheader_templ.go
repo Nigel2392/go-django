@@ -19,7 +19,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
-func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
+func TagFromRequest(param string, r *http.Request) (trans.Tag, error) {
 	languageId := r.URL.Query().Get(param)
 	tag, err := trans.ParseTag(languageId)
 	if err != nil {
@@ -39,14 +39,14 @@ func TagFromRequest(param string, r *http.Request) (LanguageTag, error) {
 
 	matcher, err := trans.Matcher()
 	if err != nil {
-		return LanguageTag{}, err
+		return trans.Tag{}, err
 	}
 
 	if _, idx, matched := matcher.Match(tag); matched {
 		tag = matcher.Supported(idx)
 	}
 
-	return LanguageTag(tag), nil
+	return tag, nil
 }
 
 type TranslatableAdminHeaderComponent struct {

@@ -1713,14 +1713,14 @@ func TestPermIntegration_TranslatableModelLocaleSwitchingPermissions(t *testing.
 		Name: "PermInt Elektronica NL",
 		Slug: "permint-loc-nl-root",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(nlBE)},
+			Locale: &translations.Locale{LanguageTag: (nlBE)},
 		},
 	}
 	deRoot := &categories.Category{
 		Name: "PermInt Elektronik DE",
 		Slug: "permint-loc-de-root",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(deDE)},
+			Locale: &translations.Locale{LanguageTag: (deDE)},
 		},
 	}
 	if err := catQS().AddRoots(nlRoot, deRoot); err != nil {
@@ -2222,7 +2222,7 @@ func TestPermIntegration_CustomShopEndpointsAndUILinkPermissions(t *testing.T) {
 		Name: "PermInt Product Cat",
 		Slug: "permint-prod-cat",
 		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(defaultLoc)},
+			Locale: &translations.Locale{LanguageTag: (defaultLoc)},
 		},
 	}
 	if err := treenode.NewTreeQuerySet(&categories.Category{}).WithContext(t.Context()).AddRoots(prodCat); err != nil {
@@ -2239,7 +2239,7 @@ func TestPermIntegration_CustomShopEndpointsAndUILinkPermissions(t *testing.T) {
 		Image:    &mediafiles.SimpleStoredObject{Filepath: "products/permint-widget.png"},
 		Editor:   &editor.EditorJSBlockData{},
 		TranslatableMixin: translations.TranslatableMixin[*products.Product]{
-			Locale: &translations.Locale{LanguageTag: translations.LanguageTag(defaultLoc)},
+			Locale: &translations.Locale{LanguageTag: (defaultLoc)},
 		},
 	}
 	prod.Instance = prod

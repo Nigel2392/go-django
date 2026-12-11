@@ -73,9 +73,7 @@ func (qs *SupplierQuery) BoundSuppliers(r *http.Request) ([]BoundSupplierBackend
 			tag, err := translations.TagFromRequest(translations.LOCALE_PARAM, r)
 			if err != nil {
 				logger.Warnf("error parsing locale from request: %v", err)
-				tag = translations.LanguageTag(
-					trans.LocaleFromContext(qs.Context()),
-				)
+				tag = trans.LocaleFromContext(qs.Context())
 			}
 
 			matcher := trans.NewMatcher([]trans.Tag{trans.Tag(tag)})

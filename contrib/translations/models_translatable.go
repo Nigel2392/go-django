@@ -29,6 +29,10 @@ type TranslatableMixin[EMBEDDER Model] struct {
 }
 
 func (m *TranslatableMixin[E]) TranslatableMixinMigratorIndex(obj attrs.Definer, index *[]migrator.Index) {
+	if !trans.Enabled(context.Background()) {
+		return
+	}
+
 	*index = append(*index,
 		migrator.Index{
 			Identifier: fmt.Sprintf("%s_translations_locale_key_unique_idx", attrs.ColumnName(reflect.TypeOf(obj).Elem().Name())),
@@ -52,7 +56,7 @@ func (n *TranslatableMixin[E]) BeforeCreate(ctx context.Context) error {
 			tag = trans.DefaultLocale()
 		}
 		n.Locale = &Locale{
-			LanguageTag: LanguageTag(trans.ResolveConfiguredLocale(tag)),
+			LanguageTag: trans.ResolveConfiguredLocale(tag),
 		}
 	}
 	return nil
@@ -66,6 +70,10 @@ func isPersistedModel(ctx context.Context, model attrs.Definer) bool {
 }
 
 func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Context, parent attrs.Definer, child attrs.Definer) error {
+	if !trans.Enabled(ctx) {
+		return nil
+	}
+
 	p, ok := parent.(Model)
 	if !ok {
 		return nil
@@ -85,6 +93,10 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Conte
 }
 
 func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Context, node attrs.Definer, newParent attrs.Definer) error {
+	if !trans.Enabled(ctx) {
+		return nil
+	}
+
 	p, ok := newParent.(Model)
 	if !ok {
 		return nil
@@ -106,6 +118,10 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 
 // AdminAdd%sInitialData
 func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Request, model T, initial map[string]any) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
 	defs := attrs.Define(r.Context(), model)
 
 	translationKey := drivers.NewULID()
@@ -121,9 +137,13 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 
 // Admin%sMutationURL
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
 	locale := r.URL.Query().Get(LOCALE_PARAM)
 	if locale == "" {
-		if t.Locale == nil || t.Locale.LanguageTag == LanguageTag(trans.Und) {
+		if t.Locale == nil || t.Locale.LanguageTag == trans.Und {
 			return
 		}
 
@@ -137,6 +157,10 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request
 
 // Admin%sMixins
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, model T, items *[]views.View) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
@@ -145,6 +169,10 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, mod
 
 // Admin%sHeaderActions
 func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Request, model T, items *[]templ.Component) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
@@ -152,6 +180,10 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Reque
 }
 
 func (n *TranslatableMixin[E]) TranslatableMixinFields(ctx context.Context, obj E, m *attrs.FieldsMap) error {
+	if !trans.Enabled(ctx) {
+		return nil
+	}
+
 	fields, err := n.Fields(ctx, obj)
 	if err != nil {
 		return err
@@ -192,7 +224,7 @@ func (n *TranslatableMixin[E]) Fields(ctx context.Context, obj attrs.Definer) ([
 			return fattrs.PtrFieldConfig[E, *Locale]{
 				IsEmbedded: embedded,
 				Column:     "locale_id",
-				MaxLength:  maxLanguageTagLength,
+				MaxLength:  255,
 				RelForeignKey: attrs.Relate(
 					&Locale{}, "", nil,
 				),

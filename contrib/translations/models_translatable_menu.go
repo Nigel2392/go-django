@@ -43,7 +43,7 @@ func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, mod
 
 	selectedTag, err := TagFromRequest(LOCALE_PARAM, r)
 	if err != nil {
-		selectedTag = LanguageTag(trans.DefaultLocale())
+		selectedTag = trans.DefaultLocale()
 	}
 
 	choices := LanguageChoices(r.Context(), locales)

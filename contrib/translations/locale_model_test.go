@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	_ driver.Valuer = LanguageTag{}
-	_ sql.Scanner   = (*LanguageTag)(nil)
+	_ driver.Valuer = trans.Tag{}
+	_ sql.Scanner   = (*trans.Tag)(nil)
 )
 
 func TestLanguageTagDatabaseRoundTrip(t *testing.T) {
@@ -32,7 +32,7 @@ func TestLanguageTagDatabaseRoundTrip(t *testing.T) {
 		{"undetermined language", "und", "und"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(trans.Dutch)
+			tag := trans.Dutch
 			if err := tag.Scan(tc.source); err != nil {
 				t.Fatal(err)
 			}
@@ -61,7 +61,7 @@ func TestLanguageTagScanKeepsValueOnFailure(t *testing.T) {
 		{"empty bytes", []byte{}, "invalid locale"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(trans.Dutch)
+			tag := trans.Dutch
 			err := tag.Scan(tc.source)
 			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("Scan error = %v, want %q", err, tc.wantErr)
@@ -83,7 +83,7 @@ func TestLanguageTagDatabaseLength(t *testing.T) {
 		{"over column width", strings.Repeat("a", 256), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tag := LanguageTag(trans.Tag{Language: tc.value})
+			tag := trans.Tag{Language: tc.value}
 			value, err := tag.Value()
 			if tc.ok && (err != nil || value != tc.value) {
 				t.Errorf("Value = (%q, %v), want %q", value, err, tc.value)
