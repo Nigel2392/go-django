@@ -2,18 +2,6 @@
 
 {{ define "title" }}{{ (.Get "app").GetLabel .Request.Context }}{{ end }}
 
-{{ define "extra_css" }}
-    {{ range $css := .Page.Media.CSS }}
-        {{ $css }}
-    {{ end }}
-{{ end }}
-
-{{ define "extra_js" }}
-    {{ range $js := .Page.Media.JS }}
-        {{ $js }}
-    {{ end }}
-{{ end }}
-
 {{ define "content" }}
 
     <div class="spacing"></div>

@@ -15,9 +15,18 @@
         <link rel="stylesheet" type="text/css" href="{{ static "admin/css/list.css" }}">
         <link rel="stylesheet" type="text/css" href="{{ static "admin/css/menu.css" }}">
         <link rel="stylesheet" type="text/css" href="{{ static "admin/css/grid.css" }}">
+
+        {{/* Hooks media */}}
         {{ $Media := script_hook_output }}
         {{ range $css := $Media.CSS }}
             {{ $css }}
+        {{ end }}
+
+        {{/* Context media */}}
+        {{ if .Page }}
+            {{ range $css := .Page.Media.CSS }}
+            {{ $css }}
+            {{ end }}
         {{ end }}
         
         {{ block "extra_css" . }}{{ end }}
@@ -25,12 +34,25 @@
     <body id="root" class="preloading">
         {{ block "root" . }}{{ end }}
 
+        {{/* Icon definitions */}}
         {{ icons }}
         
+
+        {{/* Adminsite core javascript file */}}
         <script src="{{ static "admin/js/index.js" }}"></script>
+
+        {{/* Hooks media */}}
         {{ range $js := $Media.JS }}
         {{ $js }}
         {{ end }}
+
+        {{/* Context media */}}
+        {{ if .Page }}
+            {{ range $js := .Page.Media.JS }}
+            {{ $js }}
+            {{ end }}
+        {{ end }}
+
         {{ block "extra_js" . }}{{ end }}
     </body>
 </html>

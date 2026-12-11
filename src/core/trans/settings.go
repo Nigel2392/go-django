@@ -10,6 +10,8 @@ import (
 	"github.com/biter777/countries"
 )
 
+type enabledContextKey struct{}
+
 const (
 	APPVAR_TRANSLATIONS_ENABLED         = "APPVAR_TRANSLATIONS_ENABLED"        // bool | func(context.Context) bool
 	APPVAR_TRANSLATIONS_LOCALES         = "APPVAR_TRANSLATIONS_LOCALES"        // []string, []trans.Tag, or []countries.CountryCode
@@ -17,12 +19,27 @@ const (
 	APPVAR_TRANSLATIONS_DEFAULT_LOCALE  = "APPVAR_TRANSLATIONS_DEFAULT_LOCALE" // string, trans.Tag, or countries.CountryCode
 )
 
+func SetContextState(ctx context.Context, enabled bool) context.Context {
+	return context.WithValue(ctx, enabledContextKey{}, enabled)
+}
+
 func Enabled(ctx context.Context) bool {
+
+	v := ctx.Value(enabledContextKey{})
+	if v != nil {
+		b, ok := v.(bool)
+		if ok {
+			return b
+		}
+	}
+
 	switch allowed := djangoapps.CONFIG.Get[any](APPVAR_TRANSLATIONS_ENABLED).(type) {
 	case bool:
 		return allowed
 	case func(context.Context) bool:
 		return allowed(ctx)
+	case nil:
+		return false
 	default:
 		except.Fail(
 			http.StatusInternalServerError,

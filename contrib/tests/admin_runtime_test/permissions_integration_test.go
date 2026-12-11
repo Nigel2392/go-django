@@ -1749,7 +1749,7 @@ func TestPermIntegration_TranslatableModelLocaleSwitchingPermissions(t *testing.
 
 	t.Run("LocaleQueryParamNeverBypassesPermissions", func(t *testing.T) {
 		for _, locParam := range []string{"nl-BE", "DE", "en-US"} {
-			qs := "?translatable_mixin_locale=" + url.QueryEscape(locParam)
+			qs := "?__loc=" + url.QueryEscape(locParam)
 
 			// Unauthenticated, regular, bareAdminAccess still denied across every locale.
 			permIntAssertUnauthDenied(t, permIntDo(t, roles.Anonymous, http.MethodGet, rootListURL+qs, nil), "anon list "+locParam)
@@ -1802,29 +1802,29 @@ func TestPermIntegration_TranslatableModelLocaleSwitchingPermissions(t *testing.
 		permIntAssertAllowed200(t, permIntDo(t, nlOnlyMgr, http.MethodGet, mustURL(treenode.URL_CHILDREN, nlRoot.ID), nil),
 			"nlOnlyMgr GET nlRoot children")
 		permIntAssertAllowed200(t, permIntDo(t, nlOnlyMgr, http.MethodGet,
-			fmt.Sprintf("%s?%s=%d&translatable_mixin_locale=nl-BE", menuURL, treenode.TreeNodeIDVariableName, nlRoot.ID), nil),
+			fmt.Sprintf("%s?%s=%d&__loc=nl-BE", menuURL, treenode.TreeNodeIDVariableName, nlRoot.ID), nil),
 			"nlOnlyMgr GET nlRoot menu")
 
 		// Denied on DE children list, add-child, delete, and direct DE menu node!
-		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodGet, mustURL(treenode.URL_CHILDREN, deRoot.ID)+"?translatable_mixin_locale=DE", nil),
+		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodGet, mustURL(treenode.URL_CHILDREN, deRoot.ID)+"?__loc=DE", nil),
 			"nlOnlyMgr GET deRoot children")
-		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodPost, mustURL(treenode.URL_ADD_CHILD, deRoot.ID)+"?translatable_mixin_locale=DE", url.Values{
+		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodPost, mustURL(treenode.URL_ADD_CHILD, deRoot.ID)+"?__loc=DE", url.Values{
 			"Name": {"Blocked DE Child"},
 			"Slug": {"permint-loc-blocked-de"},
 		}), "nlOnlyMgr POST add child under deRoot")
-		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodPost, mustURL(admin.URL_DELETE, deChild.ID)+"?translatable_mixin_locale=DE", url.Values{}),
+		permIntAssertDenied(t, permIntDo(t, nlOnlyMgr, http.MethodPost, mustURL(admin.URL_DELETE, deChild.ID)+"?__loc=DE", url.Values{}),
 			"nlOnlyMgr POST delete deChild")
 
 		rrDEDirectMenu := permIntDo(t, nlOnlyMgr, http.MethodGet,
-			fmt.Sprintf("%s?%s=%d&translatable_mixin_locale=DE", menuURL, treenode.TreeNodeIDVariableName, deRoot.ID), nil)
+			fmt.Sprintf("%s?%s=%d&__loc=DE", menuURL, treenode.TreeNodeIDVariableName, deRoot.ID), nil)
 		if rrDEDirectMenu.Code != http.StatusForbidden {
 			t.Errorf("nlOnlyMgr GET direct DE menu node: expected 403, got %d", rrDEDirectMenu.Code)
 		}
 
-		// Switching menu to ?translatable_mixin_locale=DE MUST NOT leak DE roots denied by object-level permission!
-		rrDERootMenu := permIntDo(t, nlOnlyMgr, http.MethodGet, menuURL+"?translatable_mixin_locale=DE", nil)
+		// Switching menu to ?__loc=DE MUST NOT leak DE roots denied by object-level permission!
+		rrDERootMenu := permIntDo(t, nlOnlyMgr, http.MethodGet, menuURL+"?__loc=DE", nil)
 		if rrDERootMenu.Code == http.StatusOK && strings.Contains(rrDERootMenu.Body.String(), "PermInt Elektronik DE") {
-			t.Errorf("SECURITY BUG: /menu/?translatable_mixin_locale=DE leaked object-denied DE root category 'PermInt Elektronik DE' to nlOnlyMgr")
+			t.Errorf("SECURITY BUG: /menu/?__loc=DE leaked object-denied DE root category 'PermInt Elektronik DE' to nlOnlyMgr")
 		}
 
 		// Verify DE objects remain completely intact in SQLite.

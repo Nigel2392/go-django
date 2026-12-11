@@ -3,9 +3,6 @@
 {{ define "title" }}{{ T "Site Settings" }}{{ end }}
 
 {{ define "extra_css" }}
-    {{ range $css := .Page.Media.CSS }}
-        {{ $css }}
-    {{ end }}
     {{ $Media := (.Get "form").Media }}
     {{ range $css := $Media.CSS }}
         {{ $css }}
@@ -27,9 +24,6 @@
 {{ end }}
 
 {{ define "extra_js" }}
-    {{ range $js := .Page.Media.JS }}
-        {{ $js }}
-    {{ end }}
     {{ $Media := (.Get "form").Media }}
     {{ range $js := $Media.JS }}
         {{ $js }}

@@ -356,8 +356,7 @@ func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, ur
 		Title: trans.T(r.Context(), "Root %s", v.Model.GetPluralLabel(r.Context())),
 	}
 	if rootURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_INDEX); err == nil && impl {
-		rootURL = v.mutateURL(r, rootURL)
-		rootCrumb.URL = rootURL
+		rootCrumb.URL = v.mutateURL(r, rootURL)
 	}
 
 	breadcrumbs = append(breadcrumbs, rootCrumb)

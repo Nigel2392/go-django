@@ -16,6 +16,8 @@ import (
 	"github.com/a-h/templ"
 )
 
+const LOCALE_PARAM = "__loc"
+
 type Model interface {
 	attrs.Definer
 	TranslatableModelObject() *TranslatableMixin[Model]
@@ -110,8 +112,8 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 	defs.Set("TranslationKey", translationKey)
 	initial["TranslationKey"] = translationKey
 
-	if r.URL.Query().Get("translatable_mixin_locale") != "" {
-		locale, _ := TagFromRequest("translatable_mixin_locale", r)
+	if r.URL.Query().Get(LOCALE_PARAM) != "" {
+		locale, _ := TagFromRequest(LOCALE_PARAM, r)
 		defs.Set("Locale", locale)
 		initial["Locale"] = locale
 	}
@@ -119,15 +121,17 @@ func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Requ
 
 // Admin%sMutationURL
 func (t *TranslatableMixin[T]) AdminTranslatableMixinMutationURL(r *http.Request, model T, url *url.URL) {
-	if isPersistedModel(r.Context(), model) {
-		return
-	}
-	locale := r.URL.Query().Get("translatable_mixin_locale")
+	locale := r.URL.Query().Get(LOCALE_PARAM)
 	if locale == "" {
-		return
+		if t.Locale == nil || t.Locale.LanguageTag == LanguageTag(trans.Und) {
+			return
+		}
+
+		locale = t.Locale.LanguageTag.String()
 	}
+
 	query := url.Query()
-	query.Set("translatable_mixin_locale", locale)
+	query.Set(LOCALE_PARAM, locale)
 	url.RawQuery = query.Encode()
 }
 
@@ -136,7 +140,7 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinMixins(r *http.Request, mod
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
-	*items = append(*items, TranslatableAdminMixin[T]{LocaleFieldName: "Locale", QueryParam: "translatable_mixin_locale"})
+	*items = append(*items, TranslatableAdminMixin[T]{LocaleFieldName: "Locale", QueryParam: LOCALE_PARAM})
 }
 
 // Admin%sHeaderActions
@@ -144,7 +148,7 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Reque
 	if isPersistedModel(r.Context(), model) {
 		return
 	}
-	*items = append(*items, TranslatableAdminHeaderComponent{Request: r, QueryParam: "translatable_mixin_locale"})
+	*items = append(*items, TranslatableAdminHeaderComponent{Request: r, QueryParam: LOCALE_PARAM})
 }
 
 func (n *TranslatableMixin[E]) TranslatableMixinFields(ctx context.Context, obj E, m *attrs.FieldsMap) error {

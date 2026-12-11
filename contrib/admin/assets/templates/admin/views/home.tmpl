@@ -2,18 +2,6 @@
 
 {{ define "title" }}{{ .Page.Title }}{{ end }}
 
-{{ define "extra_css" }}
-    {{ range $css := .Page.Media.CSS }}
-        {{ $css }}
-    {{ end }}
-{{ end }}
-
-{{ define "extra_js" }}
-    {{ range $js := .Page.Media.JS }}
-        {{ $js }}
-    {{ end }}
-{{ end }}
-
 {{ define "header" }}
 
     {{ if $logo := (.Get "LogoPath") }}

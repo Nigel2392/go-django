@@ -3,12 +3,15 @@ package orders
 import (
 	"cmp"
 	"fmt"
+	"net/http"
 	"slices"
 
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders/capabilities"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
@@ -34,7 +37,7 @@ func (qs *SupplierQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Supplie
 func (qs *SupplierQuery) ForCapabilities[CAPABILITY ~string](capability ...CAPABILITY) *SupplierQuery {
 	var q = make([]expr.Expression, 0, len(capability))
 	for _, c := range capability {
-		q = append(q, expr.Q("Capabilities", c))
+		q = append(q, expr.Q("Capabilities__contains", c))
 	}
 
 	if len(q) == 0 {
@@ -44,7 +47,7 @@ func (qs *SupplierQuery) ForCapabilities[CAPABILITY ~string](capability ...CAPAB
 	return qs.Filter(expr.And(q...))
 }
 
-func (qs *SupplierQuery) BoundSuppliers() ([]BoundSupplierBackend, error) {
+func (qs *SupplierQuery) BoundSuppliers(r *http.Request) ([]BoundSupplierBackend, error) {
 	qs = qs.OrderBy("Enabled")
 
 	count, rows, err := qs.IterAll()
@@ -66,16 +69,19 @@ func (qs *SupplierQuery) BoundSuppliers() ([]BoundSupplierBackend, error) {
 			}
 		}
 
-		if countries, ok := backend.(LocalizedSupplierBackend); ok && trans.Enabled(qs.Context()) {
-			matcher, err := trans.Matcher()
+		if countriesObj, ok := backend.(LocalizedSupplierBackend); ok && trans.Enabled(qs.Context()) {
+			tag, err := translations.TagFromRequest(translations.LOCALE_PARAM, r)
 			if err != nil {
-				return nil, errors.Wrapf(err,
-					"SuppliersQuery: failed to retrieve locales of supplier %q: %v",
-					row.Object.InternalName, err,
+				logger.Warnf("error parsing locale from request: %v", err)
+				tag = translations.LanguageTag(
+					trans.LocaleFromContext(qs.Context()),
 				)
 			}
 
-			matched, _, ok := matcher.Match(countries.Countries()...)
+			matcher := trans.NewMatcher([]trans.Tag{trans.Tag(tag)})
+			countries := countriesObj.Countries()
+			logger.Warnf("Country: %v", countries)
+			matched, _, ok := matcher.Match(countries...)
 			if matched == trans.Und || !ok {
 				continue
 			}

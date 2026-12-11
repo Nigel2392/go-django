@@ -41,7 +41,7 @@ func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, mod
 		return
 	}
 
-	selectedTag, err := TagFromRequest("translatable_mixin_locale", r)
+	selectedTag, err := TagFromRequest(LOCALE_PARAM, r)
 	if err != nil {
 		selectedTag = LanguageTag(trans.DefaultLocale())
 	}
@@ -57,7 +57,7 @@ func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, mod
 	}
 
 	*items = append(*items, &TranslatableMenuFilter{
-		QueryParam: "translatable_mixin_locale",
+		QueryParam: LOCALE_PARAM,
 		Label:      trans.T(r.Context(), "Locale"),
 		Selected:   selectedTag.String(),
 		Options:    options,

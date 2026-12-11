@@ -1069,14 +1069,14 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatal("expected error moving German node under Dutch parent")
 	}
 
-	// 4. Children list view ignores ?translatable_mixin_locale=de and does not render locale switcher
-	recChildren := env.get(fmt.Sprintf("/staff/apps/shop/category/%d/?translatable_mixin_locale=de", nlRoot.ID))
+	// 4. Children list view ignores ?__loc=de and does not render locale switcher
+	recChildren := env.get(fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=de", nlRoot.ID))
 	if recChildren.Code != http.StatusOK {
 		t.Fatalf("GET nlRoot children -> %d: %s", recChildren.Code, recChildren.Body.String())
 	}
 	body := recChildren.Body.String()
 	if !strings.Contains(body, "Telefoons") {
-		t.Fatal("expected Dutch child 'Telefoons' to remain visible even with ?translatable_mixin_locale=de")
+		t.Fatal("expected Dutch child 'Telefoons' to remain visible even with ?__loc=de")
 	}
 	if strings.Contains(body, "translatable-mixin--locale-selector") {
 		t.Fatal("did not expect locale selector header component on children list view")
@@ -1098,7 +1098,7 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatalf("admin AddChild locale = %v, want nl-BE", nlLaptops.Object.Locale)
 	}
 
-	// 6. Menu JSON filters roots by ?translatable_mixin_locale= while children stay scoped to parent
+	// 6. Menu JSON filters roots by ?__loc= while children stay scoped to parent
 	type menuResp struct {
 		ParentItem *struct {
 			ID    string `json:"id"`
@@ -1112,7 +1112,7 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 
 	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []trans.Tag{trans.NewTag("nl", countries.BE), trans.FromCountry(countries.DE)})
 
-	recNLMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=nl-BE")
+	recNLMenu := env.get("/staff/apps/shop/category/menu/?__loc=nl-BE")
 	if recNLMenu.Code != http.StatusOK {
 		t.Fatalf("GET nl-BE menu -> %d: %s", recNLMenu.Code, recNLMenu.Body.String())
 	}
@@ -1124,7 +1124,7 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatalf("nl-BE root menu items = %+v, want [Elektronica]", nlMenu.Items)
 	}
 
-	recDEMenu := env.get("/staff/apps/shop/category/menu/?translatable_mixin_locale=DE")
+	recDEMenu := env.get("/staff/apps/shop/category/menu/?__loc=DE")
 	if recDEMenu.Code != http.StatusOK {
 		t.Fatalf("GET DE menu -> %d: %s", recDEMenu.Code, recDEMenu.Body.String())
 	}
@@ -1136,8 +1136,8 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatalf("de root menu items = %+v, want [Elektronik]", deMenu.Items)
 	}
 
-	// Drilling into nlRoot ignores ?translatable_mixin_locale=de and returns nlRoot's children
-	recNLChildrenMenu := env.get(fmt.Sprintf("/staff/apps/shop/category/menu/?treenode_id=%d&translatable_mixin_locale=de", nlRoot.ID))
+	// Drilling into nlRoot ignores ?__loc=de and returns nlRoot's children
+	recNLChildrenMenu := env.get(fmt.Sprintf("/staff/apps/shop/category/menu/?treenode_id=%d&__loc=de", nlRoot.ID))
 	if recNLChildrenMenu.Code != http.StatusOK {
 		t.Fatalf("GET nlRoot children menu -> %d: %s", recNLChildrenMenu.Code, recNLChildrenMenu.Body.String())
 	}
@@ -1160,7 +1160,7 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 		t.Fatalf("expected 1 treemenu-filters form, got %d", filterForm.Length())
 	}
 	packed, _ := filterForm.Attr("data-treemenu-filters-filters-value")
-	if !strings.Contains(packed, "django.translations.MenuLocaleFilter") || !strings.Contains(packed, "translatable_mixin_locale") {
+	if !strings.Contains(packed, "django.translations.MenuLocaleFilter") || !strings.Contains(packed, "__loc") {
 		t.Fatalf("unexpected telepath packed menu filters: %s", packed)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
@@ -29,6 +30,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
+	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/forms/widgets/options"
@@ -70,21 +72,25 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 				SpecName: "supplier",
 				FormField: fields.CharField(
 					fields.Label(trans.S("Supplier")),
-					fields.Widget(options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
-						var backends = orders.BoundSupplierBackends(ctx)
-						var opts = make([]widgets.Option, 0, len(backends))
-						for _, supplier := range backends {
-							opts = append(opts, widgets.NewOption(
-								supplier.InternalName(),
-								supplier.Label(),
-								supplier.InternalName(),
-							))
-						}
-						return opts
-					}, func(ow *options.OptionsWidget) {
-						ow.IncludeBlank = true
-						ow.BlankLabel = "-------"
-					})),
+					fields.Widget(options.NewSelectInput(
+						map[string]string{"onchange": "this.form.submit()"},
+						func(ctx context.Context) []widgets.Option {
+							var backends = orders.BoundSupplierBackends(ctx)
+							var opts = make([]widgets.Option, 0, len(backends))
+							for _, supplier := range backends {
+								opts = append(opts, widgets.NewOption(
+									supplier.InternalName(),
+									supplier.Label(),
+									supplier.InternalName(),
+								))
+							}
+							return opts
+						},
+						func(ow *options.OptionsWidget) {
+							ow.IncludeBlank = true
+							ow.BlankLabel = "-------"
+						},
+					)),
 				),
 				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*products.Product]) (*queries.QuerySet[*products.Product], error) {
 					if fields.IsZero(value) {
@@ -122,7 +128,7 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 			bound, err := orders.SuppliersQuery().
 				WithContext(r.Context()).
 				ForCapabilities(orders.CAPABILITY_CATALOGABLE).
-				BoundSuppliers()
+				BoundSuppliers(r)
 
 			if errors.Is(err, errors.NoRows) {
 				except.RaiseNotFound("No suppliers found.")
@@ -172,6 +178,11 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 					ID:           "import_suppliers_panel",
 					TemplateName: "shop/admin/panels/import_suppliers_panel.tmpl",
 					PanelLabel:   trans.S("Import"),
+					PanelMedia: func(p *menu.BaseSidePanel, r *http.Request) media.Media {
+						var m = media.NewMedia()
+						m.AddCSS(media.CSS(django.Static("shop/admin/css/panels/suppliers-import.css")))
+						return m
+					},
 					Context: func(p *menu.BaseSidePanel, r *http.Request, c ctx.Context) ctx.Context {
 						c.Set("backends", importable)
 						c.Set("admin_url", func(name string, args ...any) string {
@@ -276,7 +287,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 
 	bound, err := orders.SuppliersQuery().
 		WithContext(r.Context()).
-		BoundSuppliers()
+		BoundSuppliers(r)
 	if errors.Is(err, errors.NoRows) {
 		except.RaiseNotFound("No suppliers found.")
 		return
@@ -333,7 +344,7 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 		SuppliersQuery().
 		Filter("InternalName", supplierInternalName).
 		ForCapabilities(orders.CAPABILITY_CATALOGABLE).
-		BoundSuppliers()
+		BoundSuppliers(r)
 
 	if len(supplierModels) == 0 || errors.Is(err, errors.NoRows) {
 		except.RaiseNotFound("No suppliers found.")

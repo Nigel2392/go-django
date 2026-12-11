@@ -20,7 +20,9 @@
 
     {{ $ctx := .Data }}
     <div class="import-suppliers-panel">
-        <h2 class="import-suppliers-panel--title">{{ T "Import Products" }}</h2>
+        <div class="import-suppliers-panel--title">
+            {{ T "Import Products" }}
+        </div>
 
         {{ range $supplier := .Data.backends }}
             <div class="import-suppliers-panel--supplier">
