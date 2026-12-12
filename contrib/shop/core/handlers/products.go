@@ -16,7 +16,7 @@ func ProductsSignalsCreated(ctx context.Context, s signals.Signal[products.Produ
 }
 
 func ProductsSignalsUpdated(ctx context.Context, s signals.Signal[products.ProductUpdatedSignal], psd products.ProductUpdatedSignal) error {
-	changes, err := changes.Changes(ctx, psd.Product.Old, psd.Product.New)
+	changes, err := changes.Changes(ctx, psd.Product.Old, psd.Product.New, changes.ExcludeFields("Coupons"))
 	if err != nil {
 		return err
 	}

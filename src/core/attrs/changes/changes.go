@@ -15,13 +15,31 @@ type Change struct {
 	HTML template.HTML `json:"html"`
 }
 
-func Changes(ctx context.Context, oldV, newV attrs.Definer) ([]Change, error) {
+func ExcludeFields(fields ...string) func(attrs.Field) bool {
+	var fm = make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		fm[field] = struct{}{}
+	}
+	return func(f attrs.Field) bool {
+		_, ok := fm[f.Name()]
+		return !ok
+	}
+}
+
+func Changes(ctx context.Context, oldV, newV attrs.Definer, fieldOk ...func(attrs.Field) bool) ([]Change, error) {
 	if reflect.TypeOf(oldV) != reflect.TypeOf(newV) {
 		return nil, errors.TypeMismatch.Wrapf("%T != %T", oldV, newV)
 	}
 
 	var changes = make([]Change, 0)
+fieldsLoop:
 	for _, f := range attrs.Define(ctx, oldV).Fields() {
+		for _, fn := range fieldOk {
+			if !fn(f) {
+				continue fieldsLoop
+			}
+		}
+
 		cmp, err := compare.GetComparison(ctx, f.Type(), f.Label, f.Name(), oldV, newV)
 		if err != nil && !errors.Is(err, errors.NotImplemented) {
 			return nil, err

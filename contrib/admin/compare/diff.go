@@ -40,7 +40,7 @@ func (td *TextDiff) HTML() template.HTML {
 
 		var stringValue = attrs.ToString(change.Value)
 		if !td.Unsafe {
-			stringValue = html.UnescapeString(stringValue)
+			stringValue = html.EscapeString(stringValue)
 		}
 
 		switch change.Type {

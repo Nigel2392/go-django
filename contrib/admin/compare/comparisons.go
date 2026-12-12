@@ -87,6 +87,7 @@ func (fc *fieldComparison) HTMLDiff() (template.HTML, error) {
 		}
 		return "", nil
 	}
+
 	if !changed {
 		var diff = TextDiff{
 			Changes: []Differential{
