@@ -368,7 +368,7 @@ func (m *TreeNodeModel[T]) ListColumn(ctx context.Context, field string) list.Li
 
 	if m.Options.List.Format != nil {
 		if fmtFn, ok := m.Options.List.Format[field]; ok {
-			return list.ProcessableFieldColumn[T, any](
+			return list.ProcessableFieldColumn(
 				labelFn, field,
 				func(_ *http.Request, _ attrs.Definitions, _ T, value any) any {
 					return fmtFn(value)
@@ -397,7 +397,7 @@ func (m *TreeNodeModel[T]) ChildrenListView(adminSite *admin.Admin, model admin.
 	if m.Options.ChildrenListViewFn != nil {
 		return m.Options.ChildrenListViewFn(adminSite, m)
 	}
-	return TreeNodeListView[T]{
+	return TreeNodeChildrenListView[T]{
 		BaseAdminMixinView: admin.BaseAdminMixinView[T, admin.Model]{
 			Admin: adminSite,
 			Model: m,

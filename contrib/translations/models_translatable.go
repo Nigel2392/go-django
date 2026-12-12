@@ -117,8 +117,13 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 //	}
 
 // DjangoRequestParameters_For_%s
-func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model T, params url.Values) {
+func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model attrs.Definer, params url.Values) {
 	if !trans.Enabled(r.Context()) {
+		return
+	}
+
+	_, ok := model.(T)
+	if !ok {
 		return
 	}
 
@@ -128,17 +133,15 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 	}
 
 	locale := r.URL.Query().Get(LOCALE_PARAM)
-	if locale == "" {
-
-		if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
-			params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
-			return
-		}
-
+	if locale != "" {
+		params[LOCALE_PARAM] = []string{locale}
 		return
 	}
 
-	params[LOCALE_PARAM] = []string{locale}
+	if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
+		params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
+	}
+
 }
 
 // AdminAdd%sInitialData

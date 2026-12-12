@@ -70,6 +70,14 @@ type BindableView interface {
 	Bind(w http.ResponseWriter, req *http.Request) (View, error)
 }
 
+type BindableRequestView interface {
+	View
+
+	// Bind binds the view to the request and response writer.
+	// It returns a new view, specific for said request.
+	Bind(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request, View, error)
+}
+
 type ContextGetter interface {
 	View
 	GetContext(req *http.Request) (ctx.Context, error)
@@ -414,6 +422,7 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 	// Even though the [Checker] and [SetupView] interfaces are checked before the view is bound
 	// these methods will still be checked for bound views
 	// this is because we only break the forloop if the [BindableView] check fails.
+forLoop:
 	for {
 		if controlled == nil {
 			if cv, ok := view.(ControlledView); ok {
@@ -442,16 +451,23 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 			}
 		}
 
-		var v, ok = view.(BindableView)
-		if !ok {
-			break
+		switch v := view.(type) {
+		case BindableView:
+			view, err = v.Bind(w, req)
+		case BindableRequestView:
+			w, req, view, err = v.Bind(w, req)
+		default:
+			break forLoop
 		}
 
-		view, err = v.Bind(w, req)
 		if err != nil {
 			django.App().Log.Error(err)
 			errFn(w, req, err, http.StatusInternalServerError)
 			return err
+		}
+
+		if w == nil || req == nil {
+			return nil
 		}
 	}
 

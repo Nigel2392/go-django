@@ -104,32 +104,31 @@ func (v TreeNodeChildrenListView[T]) resolveParent(_ http.ResponseWriter, req *h
 	return parent, true
 }
 
-func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
+func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request, views.View, error) {
 	var opts = v.Model.Options.List
 	var parent, hasPar = treeParentFromContext[T](req.Context())
 	if !hasPar {
 		var ok bool
 		parent, ok = v.resolveParent(w, req)
 		if !ok {
-			return nil, except.RaiseNotFound("node not found")
+			return nil, nil, nil, except.RaiseNotFound("node not found")
 		}
 	}
 
 	req, _, err := httputils.RequestParametersForModel(req, parent)
 	if err != nil {
 		logger.Errorf("Failure during request parameter retrieval for model parent: %v", err)
-		except.Fail(
+		return nil, nil, nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failure during request parameter retrieval for model parent"),
 		)
-		return nil, nil
 	}
 
 	currentURL := v.currentURL(req, parent)
 	listCols, sortBuilder, err := v.getListColumns(req, currentURL)
 	if err != nil {
 		logger.Errorf("Failed to retrieve treenode list columns: %v", err)
-		return nil, except.Fail(
+		return nil, nil, nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failed to retrieve list columns"),
 		)
@@ -146,7 +145,7 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 
 		qs, err = filterForm.Filter(req, req.URL.Query(), qs)
 		if err != nil {
-			return nil, errors.Wrapf(err, "%T.Bind/Filters", v)
+			return nil, nil, nil, errors.Wrapf(err, "%T.Bind/Filters", v)
 		}
 	}
 
@@ -289,7 +288,7 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 		},
 	}
 
-	return view, nil
+	return w, req, view, nil
 }
 
 func (v TreeNodeChildrenListView[T]) getQuerySet(r *http.Request, parent T) *queries.QuerySet[T] {

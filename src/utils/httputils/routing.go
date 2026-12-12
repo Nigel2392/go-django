@@ -45,7 +45,7 @@ func HandlerBuilder[T mux.Multiplexer](path string, handler http.Handler, name s
 
 func (u URLBuilder[T]) BuildRouting(mux T) {
 	for i, method := range u.routeMethods {
-		fmt.Printf("%+v\n", method)
+		// fmt.Printf("%+v\n", method)
 		if i == 0 {
 			mux.Handle(method, u.routePath, u.routeHandler, u.routeName)
 			continue

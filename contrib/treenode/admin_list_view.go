@@ -46,29 +46,28 @@ func (v TreeNodeListView[T]) Setup(w http.ResponseWriter, req *http.Request) (ht
 		req = req.WithContext(list.SetAllowListEdit(req.Context(), true))
 	}
 
-	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
-	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
-		except.Fail(
-			http.StatusInternalServerError,
-			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
-		)
-		return nil, nil
-	}
-
 	return w, req
 }
 
-func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
+func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (http.ResponseWriter, *http.Request, views.View, error) {
 	var (
 		opts = v.Model.Options.List
 	)
+
+	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		return nil, nil, v, except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+		)
+	}
 
 	currentURL := v.currentURL(req)
 	listCols, sortBuilder, err := v.getListColumns(req, currentURL)
 	if err != nil {
 		logger.Errorf("Failed to retrieve treenode list columns: %v", err)
-		return nil, except.Fail(
+		return nil, nil, nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failed to retrieve list columns"),
 		)
@@ -85,7 +84,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 
 		qs, err = filterForm.Filter(req, req.URL.Query(), qs)
 		if err != nil {
-			return nil, errors.Wrapf(err, "%T.Bind/Filters", v)
+			return nil, nil, nil, errors.Wrapf(err, "%T.Bind/Filters", v)
 		}
 	}
 
@@ -200,7 +199,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (vie
 		},
 	}
 
-	return view, nil
+	return w, req, view, nil
 }
 
 func (v TreeNodeListView[T]) getQuerySet(r *http.Request) *queries.QuerySet[T] {
