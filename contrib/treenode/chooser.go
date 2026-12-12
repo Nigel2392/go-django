@@ -76,50 +76,42 @@ func TreeNodeChooserQuerySet[T TypedModel[T]](getQs ...func(r *http.Request, mod
 
 	addDepthExpr:
 		var search = r.URL.Query().Get("search")
-		if parentObj != nil {
-			if search == "" {
-				exprs = append(
-					exprs,
-					expr.And(
-						expr.Q("Path__startswith", (*parentObj).TreeNodeObject().Path),
-						expr.Q("Depth", (*parentObj).TreeNodeObject().Depth+1),
-					),
-				)
-			} else {
-				exprs = append(
-					exprs,
-					expr.And(
-						expr.Q("Path__startswith", (*parentObj).TreeNodeObject().Path),
-						expr.Q("Depth__gte", (*parentObj).TreeNodeObject().Depth),
-					),
-				)
-			}
-		} else {
-			if search == "" {
-				exprs = append(
-					exprs,
-					expr.Q("Depth", depth),
-				)
-			} else {
-				exprs = append(
-					exprs,
-					expr.Q("Depth__gte", search),
-				)
-			}
+		switch {
+		case parentObj == nil && search == "":
+			exprs = append(exprs, expr.Q("Depth", depth))
+
+		case parentObj != nil && search != "":
+			exprs = append(
+				exprs,
+				expr.And(
+					expr.Q("Path__startswith", (*parentObj).TreeNodeObject().Path),
+					expr.Q("Depth__gte", (*parentObj).TreeNodeObject().Depth),
+				),
+			)
+
+		case parentObj != nil && search == "":
+			exprs = append(
+				exprs,
+				expr.And(
+					expr.Q("Path__startswith", (*parentObj).TreeNodeObject().Path),
+					expr.Q("Depth", (*parentObj).TreeNodeObject().Depth+1),
+				),
+			)
+
 		}
 
-		var e expr.Expression
+		qs := baseQs.Select("*")
+
 		if len(exprs) > 1 {
-			e = expr.Or(exprs...)
-		} else {
-			e = exprs[0]
+			qs = qs.Filter(expr.Or(exprs...))
+		} else if len(exprs) == 1 {
+			qs = qs.Filter(exprs[0])
 		}
 
-		var qs = baseQs.
-			Select("*").
-			Filter(e).
+		qs = qs.
 			OrderBy("Depth").
 			Annotate("IsParent", expr.Q("Depth", depth).Not(true))
+
 		return qs, nil
 	}
 }
