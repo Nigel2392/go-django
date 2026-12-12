@@ -72,7 +72,7 @@ func main() {
 	var app = django.App(
 		django.Configure(map[string]interface{}{
 			django.APPVAR_ALLOWED_HOSTS:              []string{"*"},
-			django.APPVAR_DEBUG:                      false,
+			django.APPVAR_DEBUG:                      true,
 			django.APPVAR_HOST:                       "127.0.0.1",
 			django.APPVAR_PORT:                       "8080",
 			django.APPVAR_DATABASE:                   db,

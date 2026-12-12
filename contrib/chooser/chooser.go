@@ -19,6 +19,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/goldcrest"
@@ -423,8 +424,9 @@ func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.V
 		return nil
 	}
 
+	params, _ := httputils.RequestParametersFromContext(req.Context())
 	urlMap := map[string]string{
-		"choose": listUrl,
+		"choose": params.EncodeForURL(listUrl),
 	}
 
 	// Only expose the create URL in modal context when creation is permitted for the current request.
@@ -436,7 +438,7 @@ func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.V
 			return nil
 		}
 
-		urlMap["create"] = createUrl
+		urlMap["create"] = params.EncodeForURL(createUrl)
 	}
 
 	ctx.Set("urls", urlMap)
@@ -503,6 +505,16 @@ func (c *ChooserDefinition[T]) listChooser(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	r, _, err := httputils.RequestParametersForModel(r, c.Model)
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return
+	}
+
 	views.Invoke(view, w, r)
 }
 
@@ -527,6 +539,16 @@ func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Requ
 		except.Fail(
 			http.StatusNotFound,
 			"Create view not found for model type %T", c.Model,
+		)
+		return
+	}
+
+	r, _, err := httputils.RequestParametersForModel(r, c.Model)
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
 		)
 		return
 	}

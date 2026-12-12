@@ -136,14 +136,27 @@ func (v *ChooserListPage[T]) GetTemplate(r *http.Request) string {
 	return "chooser/views/list.tmpl"
 }
 
-func (v *ChooserListPage[T]) getQuerySet(req *http.Request) (*queries.QuerySet[T], error) {
+func (v *ChooserListPage[T]) getQuerySet(req *http.Request) (qs *queries.QuerySet[T], err error) {
 	if v.QuerySet != nil {
-		return v.QuerySet(req, v._Definition.Model)
+		qs, err = v.QuerySet(req, v._Definition.Model)
+	} else {
+		var newObj = attrs.NewObject[T](
+			req.Context(), reflect.TypeOf(v._Definition.Model),
+		)
+		qs = queries.GetQuerySet(newObj)
 	}
-	var newObj = attrs.NewObject[T](
-		req.Context(), reflect.TypeOf(v._Definition.Model),
+	if err != nil {
+		return qs, err
+	}
+
+	err = queries.QuerySetEmbedders.Call(
+		v._Definition.Model,
+		req.Context(),
+		v._Definition.Model,
+		qs,
 	)
-	return queries.GetQuerySet(newObj), nil
+
+	return qs, err
 }
 
 func (v *ChooserListPage[T]) GetQuerySet(req *http.Request) (*queries.QuerySet[T], error) {

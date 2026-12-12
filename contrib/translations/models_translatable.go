@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 
+	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -78,16 +79,19 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Conte
 	if !ok {
 		return nil
 	}
+
 	pMixin := p.TranslatableModelObject()
 	if pMixin.Locale == nil {
 		return nil
 	}
+
 	if n.Locale != nil && n.Locale.LanguageTag != pMixin.Locale.LanguageTag {
 		return fmt.Errorf(
 			"cannot add child with locale %q under parent with locale %q",
 			n.Locale.LanguageTag, pMixin.Locale.LanguageTag,
 		)
 	}
+
 	n.Locale = &Locale{LanguageTag: pMixin.Locale.LanguageTag}
 	return nil
 }
@@ -142,6 +146,26 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 		params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
 	}
 
+}
+
+// Setup%sQuerySet
+func (t *TranslatableMixin[T]) SetupTranslatableMixinQuerySet(ctx context.Context, model attrs.Definer, _qs queries.AbstractBaseQuerySet) {
+	qs, ok := _qs.(*queries.QuerySet[T])
+	if !ok {
+		return
+	}
+
+	params, ok := httputils.RequestParametersFromContext(ctx)
+	if !ok {
+		return
+	}
+
+	loc, ok := params[LOCALE_PARAM]
+	if !ok || len(loc) != 1 {
+		return
+	}
+
+	*qs = *qs.Filter("Locale", loc[0])
 }
 
 // AdminAdd%sInitialData

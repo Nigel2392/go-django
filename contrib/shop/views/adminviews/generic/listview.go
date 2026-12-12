@@ -78,12 +78,12 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 
-	req, _, err := httputils.RequestParametersForModel(r, l.Model)
+	r, params, err := httputils.RequestParametersForModel(r, l.Model)
 	if err != nil {
 		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
-			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
 		)
 		return
 	}
@@ -134,7 +134,7 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 				if len(editPerms) > 0 && !permissions.HasObjectPermission(r, row, editPerms...) {
 					return ""
 				}
-				return l.GetEditLink(r, row)
+				return params.EncodeForURL(l.GetEditLink(r, row))
 			},
 		)
 	}

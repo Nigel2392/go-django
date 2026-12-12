@@ -50,10 +50,6 @@ type BoundCatalogableBackend struct {
 	Backend            orders.BoundSupplierBackend
 }
 
-type boundListView struct {
-	generic.ListViewConfig[*products.Product]
-}
-
 func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListViewConfig[*products.Product] {
 	return generic.ListViewConfig[*products.Product]{
 		AdminView: v,
@@ -625,7 +621,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 		return
 	}
 
-	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+	r, queryParams, err := httputils.RequestParametersForModel(r, instance)
 	if err != nil {
 		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
 		except.Fail(

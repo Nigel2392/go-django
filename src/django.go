@@ -662,6 +662,20 @@ func (a *Application) Initialize() error {
 		"cType": func(v attrs.Definer) any {
 			return contenttypes.DefinitionForObject(v)
 		},
+		"add_url_params": func(u string, params ...string) (string, error) {
+			var url, err = url.Parse(u)
+			if err != nil {
+				return "", errors.Wrapf(err, "could not parse %q", u)
+			}
+
+			if url.RawQuery == "" {
+				url.RawQuery = strings.Join(params, "&")
+			} else {
+				url.RawQuery = url.RawQuery + "&" + strings.Join(params, "&")
+			}
+
+			return url.String(), nil
+		},
 		"url": func(name string, args ...any) template.URL {
 			var rt, err = a.Mux.Reverse(name, args...)
 			switch {

@@ -92,6 +92,8 @@ func init() {
 
 var _, _ = attrs.OnBeforeModelRegister.Listen(context.Background(), func(ctx context.Context, s signals.Signal[attrs.SignalModelMeta], meta attrs.SignalModelMeta) error {
 
+	QuerySetEmbedders.Register(meta.Definer)
+
 	var (
 		def           = contenttypes.DefinitionForObject(meta.Definer)
 		registerCType = false

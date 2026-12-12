@@ -731,10 +731,30 @@ type RebindCompiler interface {
 	Rebind(ctx context.Context, s string) string
 }
 
-type AbstractQuerySet[MODEL any, QS AbstractQuerySet[MODEL, QS]] interface {
+type AbstractBaseQuerySet interface {
 	expr.ExpressionBuilder
 	expr.FieldResolver
 	Peek() expr.QueryInformation
+
+	// Transactions
+	GetOrCreateTransaction() (tx drivers.Transaction, err error)
+	StartTransaction(ctx context.Context) (drivers.Transaction, error)
+	WithTransaction(tx drivers.Transaction) (drivers.Transaction, error)
+
+	// Generic queryset methods
+	DB() drivers.DB
+	Meta() expr.ModelMeta
+	Compiler() QueryCompiler
+	LatestQuery() QueryInfo
+
+	// Lazy methods for retrieving queries
+	QueryAll(fields ...any) CompiledRowsQuery[[][]interface{}]
+	QueryAggregate() CompiledRowsQuery[[][]interface{}]
+	QueryCount() CompiledRowQuery[int64]
+}
+
+type AbstractQuerySet[MODEL any, QS AbstractQuerySet[MODEL, QS]] interface {
+	AbstractBaseQuerySet
 
 	Clone() QS
 	Distinct() QS
@@ -750,25 +770,11 @@ type AbstractQuerySet[MODEL any, QS AbstractQuerySet[MODEL, QS]] interface {
 	ExplicitSave() QS
 	Annotate(aliasOrAliasMap interface{}, exprs ...expr.Expression) QS
 
-	// Transactions
-	GetOrCreateTransaction() (tx drivers.Transaction, err error)
-	StartTransaction(ctx context.Context) (drivers.Transaction, error)
-	WithTransaction(tx drivers.Transaction) (drivers.Transaction, error)
-
 	// Generic queryset methods
 	ForUpdate() QS
 	Prefix(prefix string) QS
-	DB() drivers.DB
-	Meta() expr.ModelMeta
-	Compiler() QueryCompiler
 	Having(key interface{}, vals ...interface{}) QS
-	LatestQuery() QueryInfo
 	WithContext(ctx context.Context) QS
-
-	// Lazy methods for retrieving queries
-	QueryAll(fields ...any) CompiledRowsQuery[[][]interface{}]
-	QueryAggregate() CompiledRowsQuery[[][]interface{}]
-	QueryCount() CompiledRowQuery[int64]
 }
 
 // BaseReadQuerySet is a base interface for read-only querysets.

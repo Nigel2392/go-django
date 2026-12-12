@@ -300,20 +300,25 @@ type QuerySet[T attrs.Definer] struct {
 // GetQuerySet method. If not, it will recursively call itself.
 //
 // See [Objects] for more details.
-func GetQuerySet[T attrs.Definer](model T) *QuerySet[T] {
-	if m, ok := any(model).(QuerySetDefiner); ok {
+func GetQuerySet[T attrs.Definer](model T) (qs *QuerySet[T]) {
+
+	switch m := any(model).(type) {
+	case TypedQuerySetDefiner[T]:
 		_ = attrs.Define(context.Background(), m) // ensure the model is initialized
-		var qs = m.GetQuerySet()
-		qs = qs.clone()
-		return ChangeObjectsType[attrs.Definer, T](qs)
+		qs = m.GetQuerySet().clone()
+
+	case QuerySetDefiner:
+		_ = attrs.Define(context.Background(), m) // ensure the model is initialized
+		orig := m.GetQuerySet()
+		orig = orig.clone()
+		qs = ChangeObjectsType[attrs.Definer, T](orig)
+
+	default:
+		qs = Objects(model)
+
 	}
 
-	if t, ok := any(model).(TypedQuerySetDefiner[T]); ok {
-		_ = attrs.Define(context.Background(), t) // ensure the model is initialized
-		return t.GetQuerySet().clone()
-	}
-
-	return Objects(model)
+	return qs
 }
 
 // QS is a shorthand for [GetQuerySet]

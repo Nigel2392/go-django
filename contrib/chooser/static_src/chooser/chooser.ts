@@ -179,9 +179,16 @@ class Chooser {
             this.searchForm.addEventListener("submit", async (event) => {
                 event.preventDefault();
 
+                let url: string;
                 const formData = new FormData(this.searchForm as HTMLFormElement);
                 const searchParams = new URLSearchParams(formData as any);
-                const url = `${this.config.listurl}?${searchParams.toString()}`;
+                
+                if (this.config.listurl.indexOf("?") !== -1) {
+                    url = `${this.config.listurl}&${searchParams.toString()}`
+                } else {
+                    url = `${this.config.listurl}?${searchParams.toString()}`;
+                }
+                
                 await this.showList(url);
             });
         }
