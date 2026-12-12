@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -24,6 +25,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/builder"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
@@ -115,7 +117,6 @@ type TreeNodeModelOptions[T Model] struct {
 	BindModel          func(adminSite *admin.Admin, app admin.App, base *TreeNodeModel[T]) (admin.Model, error)
 	ListViewFn         func(*admin.Admin, *TreeNodeModel[T]) admin.ListView
 	ChildrenListViewFn func(*admin.Admin, *TreeNodeModel[T]) admin.ListView
-	Routing            func(mux.Multiplexer, *admin.Admin, *TreeNodeModel[T])
 }
 
 func (m TreeNodeModelOptions[T]) Bind(adminSite *admin.Admin, app admin.App) (admin.Model, error) {
@@ -333,8 +334,18 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)))
 	}
 
-	if m.Options.Routing != nil {
-		m.Options.Routing(modelRoute, m.admin, m)
+	for builder, err := range httputils.UnwrapRouters(m.Options.URLBuilders) {
+		if err != nil {
+			panic(fmt.Errorf("failed to unwrap routes for treenode of %T: %w", m.Options.Model, err))
+		}
+
+		if err := httputils.BuildRouting(modelRoute, builder); err != nil {
+			panic(fmt.Errorf("failed to build routes for treenode of %T: %w", m.Options.Model, err))
+		}
+
+		if c, ok := builder.(chooser.Chooser); ok {
+			_configureAdminChooser(c, m.admin, m)
+		}
 	}
 
 	modelRoute.Any(
@@ -355,6 +366,7 @@ func (m *TreeNodeModel[T]) ListColumn(ctx context.Context, field string) list.Li
 	if m.Options.List.Labels != nil {
 		labelFn = m.Options.List.Labels[field]
 	}
+
 	if labelFn == nil {
 		var meta = attrs.GetModelMeta(m.GetObject())
 		var defs = meta.Definitions()
@@ -362,6 +374,7 @@ func (m *TreeNodeModel[T]) ListColumn(ctx context.Context, field string) list.Li
 			labelFn = def.Label
 		}
 	}
+
 	if labelFn == nil {
 		labelFn = trans.S(field)
 	}

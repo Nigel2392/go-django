@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -18,6 +19,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/versatile"
 )
 
@@ -135,8 +137,14 @@ func (b *ChooserWidget[T]) GetContextData(c context.Context, id, name string, va
 		return nil
 	}
 
+	newURL := url.URL{Path: listUrl, RawPath: listUrl}
+	params, ok := httputils.RequestParametersFromContext(c)
+	if ok {
+		newURL.RawQuery = params.Encode()
+	}
+
 	urlMap := map[string]string{
-		"choose": listUrl,
+		"choose": newURL.String(),
 	}
 
 	if b.Definition.CanCreate() {
@@ -147,7 +155,13 @@ func (b *ChooserWidget[T]) GetContextData(c context.Context, id, name string, va
 			return nil
 		}
 
-		urlMap["create"] = createUrl
+		newURL := url.URL{Path: createUrl, RawPath: createUrl}
+		params, ok := httputils.RequestParametersFromContext(c)
+		if ok {
+			newURL.RawQuery = params.Encode()
+		}
+
+		urlMap["create"] = newURL.String()
 	}
 
 	ctx.Set("urls", urlMap)

@@ -37,7 +37,7 @@ func buildModelURLBuilders(adminSite *Admin, model Model, modelRoute mux.Multipl
 	if adminSite != nil {
 		args = append(args, adminSite)
 	}
-	if err := httputils.BuildRouting[mux.Multiplexer](modelRoute, urlBuilders, args...); err != nil {
+	if err := httputils.BuildRouting(modelRoute, urlBuilders, args...); err != nil {
 		return err
 	}
 	for builder, err := range httputils.UnwrapRouters(urlBuilders) {
@@ -78,6 +78,7 @@ func configureAdminChooser(c chooser.Chooser, boundAdmin *Admin, boundModel Mode
 		}
 		return []string{a.Permission(PERM_VIEW_LIST)}
 	})
+
 	// Gate chooser creation via modelAllowsCreate and the model's PermissionTester so DisallowCreate and custom CreateView permissions are enforced through the interface.
 	c.SetCanCreateFn(func(r *http.Request) bool {
 		a, mdl := resolve(r)

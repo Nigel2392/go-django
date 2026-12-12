@@ -15,6 +15,7 @@ import (
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/queries/src/fields/formfields"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/queries/src/specific"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -225,11 +226,16 @@ func (m *Product) FieldDefs(ctx context.Context) attrs.Definitions {
 		}, key...),
 		fattrs.Field(m, "Category", &m.Category, func() fattrs.PtrFieldConfig[*Product, *categories.Category] {
 			return fattrs.PtrFieldConfig[*Product, *categories.Category]{
-				Config: attrs.Config{
-					HelpText:      trans.S("The category this product falls under."),
-					IsEmbedded:    embedded,
-					RelForeignKey: attrs.Relate(&categories.Category{}, "", nil),
-					Column:        "category_id",
+				HelpText:      trans.S("The category this product falls under."),
+				IsEmbedded:    embedded,
+				RelForeignKey: attrs.Relate(&categories.Category{}, "", nil),
+				Column:        "category_id",
+				FormField: func(opts ...func(fields.Field)) fields.Field {
+					var widget = categories.CategoryChooser.NewChooserWidget(map[string]string{})
+					return &formfields.ForeignKeyFormField{
+						BaseField: fields.NewField(append(opts, fields.Widget(widget))...),
+						Relation:  attrs.Relate(&categories.Category{}, "", nil),
+					}
 				},
 			}
 		}, key...),

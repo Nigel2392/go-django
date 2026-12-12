@@ -3,11 +3,15 @@ package categories
 import (
 	"context"
 
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
+	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
 type CategoryQuery struct {
@@ -28,6 +32,17 @@ func (c *CategoryQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Category
 		WrappedQuerySet: wrapped,
 	}
 }
+
+var CategoryChooser = treenode.TreeNodeChooser(&chooser.ChooserDefinition[*Category]{
+	Model: &Category{},
+	Title: trans.S("Choose a category"),
+	ListPage: &chooser.ChooserListPage[*Category]{
+		Fields: []string{"Name", "Slug"},
+		SearchFields: []searches.SearchField{
+			{Name: "Name", Lookup: expr.LOOKUP_ICONTANS},
+		},
+	},
+})
 
 type Category struct {
 	treenode.TreeNode[*Category]

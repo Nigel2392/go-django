@@ -12,8 +12,9 @@
 {{ define "content" }}
     <div class="admin-list">
         {{ $request := .Request }} 
+        {{ $ctx := . }}
         {{ range $backend := (.Get "definitions") }}
-            <a href="{{ admin_url "shop:products:new_with_supplier" $backend.InternalName }}" class="admin-list-item"{{ if not $backend.Instance.Enabled }} disabled{{ end }}>
+            <a href="{{ admin_url "shop:products:new_with_supplier" $backend.InternalName }}{{if $ctx.Data.queryParams}}?{{ $ctx.Data.queryParams | safeURL }}{{end}}" class="admin-list-item"{{ if not $backend.Instance.Enabled }} disabled{{ end }}>
                 <div class="header">
                     <div class="icon">
                         {{ $icon := $backend.Icon }}

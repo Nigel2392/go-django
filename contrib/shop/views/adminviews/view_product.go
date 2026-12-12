@@ -27,6 +27,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/media"
@@ -274,6 +275,16 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return
+	}
+
 	bound, err := orders.SuppliersQuery().
 		WithContext(r.Context()).
 		BoundSuppliers(r)
@@ -298,6 +309,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data.Set("definitions", bound)
+	data.Set("queryParams", queryParams.Encode())
 	data.Set("BackURL", backURL)
 	data.SetPage(admin.PageOptions{
 		TitleFn:    trans.S("Choose product supplier"),

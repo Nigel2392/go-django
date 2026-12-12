@@ -15,9 +15,11 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/pagination"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 )
@@ -101,6 +103,15 @@ func (v *ChooserListPage[T]) Methods() []string {
 }
 
 func (v *ChooserListPage[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
+	req, _, err := httputils.RequestParametersForModel(req, v._Definition.Model)
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		return nil, except.Fail(
+			http.StatusInternalServerError,
+			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
+		)
+	}
+
 	if v.BoundView != nil {
 		return v.BoundView(w, req, v, v._Definition)
 	}
