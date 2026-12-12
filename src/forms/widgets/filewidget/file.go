@@ -215,6 +215,10 @@ func (f *FileWidget) Validate(ctx context.Context, value interface{}) []error {
 }
 
 func (f *FileWidget) GetContextData(c context.Context, id, name string, value interface{}, attrs map[string]string) ctx.Context {
+	if value != nil && value != f.PathPlaceholder {
+		delete(attrs, "required")
+	}
+
 	var widgetCtx = f.BaseWidget.GetContextData(c, id, name, value, attrs)
 	var data = widgetCtx.Data()
 	var widgetAttrs = data["attrs"].(map[string]string)

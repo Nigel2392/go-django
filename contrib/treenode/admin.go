@@ -122,42 +122,37 @@ type TreeNodeModelOptions[T Model] struct {
 func (m TreeNodeModelOptions[T]) Bind(adminSite *admin.Admin, app admin.App) (admin.Model, error) {
 	registerTreeAssets(adminSite)
 
-	opts := m.ModelOptions
-	userModelBind := opts.BindModel
-	treeBind := m.BindModel
+	oldBind := m.ModelOptions.BindModel
+	m.ModelOptions.BindModel = func(a *admin.Admin, ap admin.App, base *admin.OptionsModel[T]) (admin.Model, error) {
 
-	opts.BindModel = func(a *admin.Admin, ap admin.App, base *admin.OptionsModel[T]) (admin.Model, error) {
 		tree := &TreeNodeModel[T]{
 			OptionsModel: base,
 			Options:      m,
 			admin:        a,
 		}
+
 		tree.this = tree
 
-		if treeBind != nil {
-			wrapped, err := treeBind(a, ap, tree)
-			if err != nil {
-				return nil, err
-			}
-			if wrapped != nil {
-				tree.this = wrapped
-				return wrapped, nil
-			}
-		} else if userModelBind != nil {
-			wrapped, err := userModelBind(a, ap, base)
-			if err != nil {
-				return nil, err
-			}
-			if wrapped != nil {
-				tree.this = wrapped
-				return wrapped, nil
-			}
+		var (
+			err   error
+			model admin.Model = tree
+		)
+
+		if m.BindModel != nil {
+			model, err = m.BindModel(a, ap, tree)
+		} else if oldBind != nil {
+			model, err = oldBind(a, ap, base)
+		}
+		if err != nil {
+			return nil, err
 		}
 
-		return tree, nil
+		tree.this = model
+
+		return model, nil
 	}
 
-	return opts.Bind(adminSite, app)
+	return m.ModelOptions.Bind(adminSite, app)
 }
 
 var (
@@ -344,7 +339,7 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		}
 
 		if c, ok := builder.(chooser.Chooser); ok {
-			_configureAdminChooser(c, m.admin, m)
+			_configureAdminChooser(c, m.admin, self)
 		}
 	}
 

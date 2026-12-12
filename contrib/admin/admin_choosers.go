@@ -10,6 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/permissions"
@@ -85,9 +86,11 @@ func configureAdminChooser(c chooser.Chooser, boundAdmin *Admin, boundModel Mode
 		if a == nil {
 			return true
 		}
+
 		if mdl == nil {
 			return permissions.HasObjectPermission(r, c.GetModel(), a.Permission(PERM_ADD))
 		}
+
 		return modelAllowsCreate(a, mdl) && mdl.PermissionTester().HasPermission(r, PERM_ADD)
 	})
 }
@@ -97,14 +100,23 @@ func modelAllowsCreate(a *Admin, mdl Model) bool {
 	if a == nil || mdl == nil {
 		return false
 	}
+
 	if !a.CanModelURL(mdl.GetObject(), URL_ADD) {
+		logger.Warnf("model %T (%T) does not allow creation as the model's create URL cannot be retrieved", mdl, mdl.GetObject())
 		return false
 	}
+
 	creatable, ok := mdl.(CreateableModel)
 	if !ok {
+		logger.Warnf("model %T (%T) does not allow creation as the model does not implement CreateableModel", mdl, mdl.GetObject())
 		return false
 	}
-	return creatable.CreateView(a, mdl) != nil
+
+	ok = creatable.CreateView(a, mdl) != nil
+	if !ok {
+		logger.Warnf("model %T (%T) does not allow creation as the model returned a nil CreateView", mdl, mdl.GetObject())
+	}
+	return ok
 }
 
 func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]] {
@@ -112,23 +124,44 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 	if adminSite == nil {
 		adminSite = AdminSite
 	}
+
 	adminModel := adminSite.FindDefinition(d.Model)
 	if adminModel == nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"model of type %T is not found in the admin registry",
+			d.Model,
+		)
 		return nil
 	}
 
 	// Enforce model create eligibility and create permissions so chooser creation cannot bypass DisallowCreate or custom CreateView permissions.
 	if !adminSite.CanModelURL(adminModel.GetObject(), URL_ADD) {
+		except.Fail(
+			http.StatusInternalServerError,
+			"model of type %T does not allow creation",
+			d.Model,
+		)
 		return nil
 	}
 
 	creatable, ok := adminModel.(CreateableModel)
 	if !ok {
+		except.Fail(
+			http.StatusInternalServerError,
+			"model of type %T does not allow creation",
+			d.Model,
+		)
 		return nil
 	}
 
 	createView := creatable.CreateView(adminSite, adminModel)
 	if createView == nil {
+		except.Fail(
+			http.StatusInternalServerError,
+			"model of type %T does not allow creation",
+			d.Model,
+		)
 		return nil
 	}
 
@@ -188,6 +221,8 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 				Request: req,
 			}
 
+			form.SetPrefix("chooser_form")
+
 			adminForm.Load()
 
 			return adminForm
@@ -206,6 +241,19 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 				} else {
 					initial[n] = v
 				}
+			}
+
+			err := InitialDataEmbedders.Call(
+				instance, r, instance, initial,
+			)
+
+			if err != nil {
+				logger.Errorf("failed to call initial data embedders: %v", err)
+				except.Fail(
+					http.StatusInternalServerError,
+					trans.T(r.Context(), "Failed to call initial data embedders"),
+				)
+				return initial
 			}
 
 			return initial

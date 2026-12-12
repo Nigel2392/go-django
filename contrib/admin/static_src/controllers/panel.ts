@@ -151,6 +151,8 @@ class TitlePanelController extends Controller<HTMLElement> {
             return;
         }
 
+        console.log("connecting TitlePanel")
+
         let outputs = this.outputidsValue.map(id => {
             let elem = document.getElementById(id) as any;
             if (elem && elem.tagName.toLowerCase() === "input" && elem.value === "") {

@@ -182,13 +182,13 @@ class Chooser {
                 let url: string;
                 const formData = new FormData(this.searchForm as HTMLFormElement);
                 const searchParams = new URLSearchParams(formData as any);
-                
+
                 if (this.config.listurl.indexOf("?") !== -1) {
                     url = `${this.config.listurl}&${searchParams.toString()}`
                 } else {
                     url = `${this.config.listurl}?${searchParams.toString()}`;
                 }
-                
+
                 await this.showList(url);
             });
         }
@@ -211,7 +211,7 @@ class Chooser {
         if (createNewButton) {
             createNewButton.addEventListener("click", async (event) => {
                 event.preventDefault();
-                let createURL = this.config.createurl || createNewButton.href;
+                let createURL = createNewButton.href || this.config.createurl;
                 await this.showCreate(createURL);
             });
         }

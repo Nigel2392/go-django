@@ -3,6 +3,7 @@ package categories
 import (
 	"context"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/translations"
@@ -41,6 +42,9 @@ var CategoryChooser = treenode.TreeNodeChooser(&chooser.ChooserDefinition[*Categ
 		SearchFields: []searches.SearchField{
 			{Name: "Name", Lookup: expr.LOOKUP_ICONTANS},
 		},
+	},
+	CreatePage: &chooser.ChooserFormPage[*Category]{
+		CreateView: admin.ChooserFormCreateView[*Category],
 	},
 })
 

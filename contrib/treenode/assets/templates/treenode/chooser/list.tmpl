@@ -13,6 +13,16 @@
                         </div>
                     </form>
                 {{ end }}
+
+                {{ if .Data.urls.create }}
+                    <div class="godjango-chooser-list-create">
+                        {{ if and .Data.list.WrappedModel .Data.list.WrappedModel.Model }}
+                            <a href="{{ add_url_params .Data.urls.create (printf "parent=%v" (pk .Data.list.Model))}}" class="button primary">{{ T "Create new" }}</a>
+                        {{ else }}
+                            <a href="{{ .Data.urls.create }}" class="button primary">{{ T "Create new" }}</a>
+                        {{ end }}
+                    </div>
+                {{ end }}
             </div>
         {{ end }}
 
