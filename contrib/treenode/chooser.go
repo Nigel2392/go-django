@@ -139,7 +139,7 @@ func TreeNodeChooser[T TypedModel[T]](c *chooser.ChooserDefinition[T]) *chooser.
 	if c.MediaFn == nil {
 		c.MediaFn = func() media.Media {
 			var m = media.NewMedia()
-			m.AddCSS(media.CSS(django.Static("treenode/admin/css/chooser.css")))
+			m.AddCSS(media.CSS(django.Static("treenode/css/chooser.css")))
 			return m
 		}
 	} else {
@@ -147,7 +147,7 @@ func TreeNodeChooser[T TypedModel[T]](c *chooser.ChooserDefinition[T]) *chooser.
 		c.MediaFn = func() media.Media {
 			var m = media.NewMedia()
 			m.AddCSS(media.CSS(
-				django.Static("treenode/admin/css/chooser.css"),
+				django.Static("treenode/css/chooser.css"),
 			))
 
 			other := mediaFn()
