@@ -15,7 +15,7 @@ import (
 )
 
 type (
-	RequestParameterEmbeddersRegistryFunc = func(r *http.Request, object attrs.Definer, params url.Values)
+	RequestParameterEmbeddersRegistryFunc = func(r *http.Request, object attrs.Definer, params RequestParameters)
 	requestParametersContextKey           struct{}
 )
 
@@ -39,17 +39,60 @@ var RequestParameterEmbeddersRegistry = bedmaking.Make[RequestParameterEmbedders
 		embedders.OnlyDirectEmbedders(true),
 		embedders.Arg(false, reflect.TypeFor[*http.Request]()),
 		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
-		embedders.Arg(false, reflect.TypeFor[url.Values]()),
+		embedders.Arg(false, reflect.TypeFor[RequestParameters]()),
 	},
 })
 
-func RequestParametersFromContext(ctx context.Context) (url.Values, bool) {
-	v := ctx.Value(requestParametersContextKey{})
-	if v == nil {
-		return url.Values{}, false
+type RequestParameters url.Values
+
+func (v RequestParameters) EncodeForURL(u string) string {
+	if len(v) == 0 {
+		return u
 	}
 
-	p, ok := v.(url.Values)
+	_u, err := url.Parse(u)
+	if err != nil {
+		return u
+	}
+
+	if _u.RawQuery == "" {
+		_u.RawQuery = v.Encode()
+	} else {
+		_u.RawQuery = _u.RawQuery + "&" + v.Encode()
+	}
+
+	return _u.String()
+}
+
+func (v RequestParameters) Add(key string, value string) {
+	(url.Values)(v).Add(key, value)
+}
+func (v RequestParameters) Clone() url.Values {
+	return (url.Values)(v).Clone()
+}
+func (v RequestParameters) Del(key string) {
+	(url.Values)(v).Del(key)
+}
+func (v RequestParameters) Encode() string {
+	return (url.Values)(v).Encode()
+}
+func (v RequestParameters) Get(key string) string {
+	return (url.Values)(v).Get(key)
+}
+func (v RequestParameters) Has(key string) bool {
+	return (url.Values)(v).Has(key)
+}
+func (v RequestParameters) Set(key string, value string) {
+	(url.Values)(v).Set(key, value)
+}
+
+func RequestParametersFromContext(ctx context.Context) (RequestParameters, bool) {
+	v := ctx.Value(requestParametersContextKey{})
+	if v == nil {
+		return RequestParameters{}, false
+	}
+
+	p, ok := v.(RequestParameters)
 	if !ok {
 		return p, false
 	}
@@ -57,13 +100,13 @@ func RequestParametersFromContext(ctx context.Context) (url.Values, bool) {
 	return p, true
 }
 
-func RequestParametersForModel(r *http.Request, object attrs.Definer) (*http.Request, url.Values, error) {
+func RequestParametersForModel(r *http.Request, object attrs.Definer) (*http.Request, RequestParameters, error) {
 	if RequestParameterEmbeddersRegistry.Count(object) == 0 {
 		getLogger().Debugf("object %T has no request parameter embedders or is not registered", object)
-		return r, url.Values{}, nil
+		return r, RequestParameters{}, nil
 	}
 
-	destination := make(url.Values)
+	destination := make(RequestParameters)
 	err := RequestParameterEmbeddersRegistry.Call(
 		object, r, object, destination,
 	)

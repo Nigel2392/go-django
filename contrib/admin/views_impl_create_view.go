@@ -14,7 +14,6 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/views"
-	"github.com/Nigel2392/versatile/embedders"
 )
 
 const defaultCreateTemplateName = "admin/views/models/add.tmpl"
@@ -68,16 +67,9 @@ type AdminCreateView[T attrs.Definer] struct {
 	// OnSuccess runs after save and HOOK_MODEL_ADD.
 	// Return true if the callback wrote the response (skipping the default message & redirect).
 	OnSuccess func(w http.ResponseWriter, r *http.Request, instance T, form *panels.PanelForm[modelforms.ModelForm[T], T]) bool
-
-	InitialDataEmbedders *embedders.MethodRegistry[View_Add_InitialDataEmbeddersFunc[T]]
 }
 
 func (v AdminCreateView[T]) ServeXXX(w http.ResponseWriter, req *http.Request) {}
-
-func (v AdminCreateView[T]) ViewForServe() views.View {
-	v.InitialDataEmbedders = View_Add_InitialDataEmbedders(v.Model.GetObject().(T))
-	return v
-}
 
 func (v AdminCreateView[T]) Methods() []string {
 	return []string{http.MethodGet, http.MethodPost}
@@ -103,24 +95,20 @@ func (v AdminCreateView[T]) formSpec(adminSite *Admin) adminFormSpec[T] {
 		formInit:     v.FormInit,
 		saveInstance: v.SaveInstance,
 		defaults: func(r *http.Request, instance T, initial map[string]any) {
-			if v.InitialDataEmbedders != nil {
-				err := v.InitialDataEmbedders.Call(
-					instance,
-					r,
-					v.Admin,
-					v.Model,
-					instance,
-					initial,
-				)
+			err := InitialDataEmbedders.Call(
+				instance,
+				r,
+				instance,
+				initial,
+			)
 
-				if err != nil {
-					logger.Errorf("failed to call initial data embedders: %v", err)
-					except.Fail(
-						http.StatusInternalServerError,
-						trans.T(r.Context(), "Failed to call initial data embedders"),
-					)
-					return
-				}
+			if err != nil {
+				logger.Errorf("failed to call initial data embedders: %v", err)
+				except.Fail(
+					http.StatusInternalServerError,
+					trans.T(r.Context(), "Failed to call initial data embedders"),
+				)
+				return
 			}
 
 			if v.Defaults != nil {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"net/url"
 	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -12,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/a-h/templ"
 )
@@ -117,7 +117,7 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 //	}
 
 // DjangoRequestParameters_For_%s
-func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model attrs.Definer, params url.Values) {
+func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model attrs.Definer, params httputils.RequestParameters) {
 	if !trans.Enabled(r.Context()) {
 		return
 	}
@@ -145,7 +145,7 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 }
 
 // AdminAdd%sInitialData
-func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Request, model T, initial map[string]any) {
+func (t *TranslatableMixin[T]) AdminAddTranslatableMixinInitialData(r *http.Request, model attrs.Definer, initial map[string]any) {
 	if !trans.Enabled(r.Context()) {
 		return
 	}

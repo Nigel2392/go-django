@@ -130,6 +130,16 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 			//	),
 		},
 		GetPageSidePanels: func(r *http.Request) *menu.SidePanels {
+			r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+			if err != nil {
+				logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+				except.Fail(
+					http.StatusInternalServerError,
+					trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+				)
+				return nil
+			}
+
 			bound, err := orders.SuppliersQuery().
 				WithContext(r.Context()).
 				ForCapabilities(orders.CAPABILITY_CATALOGABLE).
@@ -191,7 +201,7 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 					Context: func(p *menu.BaseSidePanel, r *http.Request, c ctx.Context) ctx.Context {
 						c.Set("backends", importable)
 						c.Set("admin_url", func(name string, args ...any) string {
-							return v.Admin.Reverse(name, args...)
+							return queryParams.EncodeForURL(v.Admin.Reverse(name, args...))
 						})
 						return c
 					},
@@ -300,11 +310,13 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		backURL = admin.AdminSite.Reverse("shop:products")
+		backURL string
 		data    = admin.AdminSite.NewContext(r, nil)
 	)
 
-	if q := r.URL.Query().Get("_next"); q != "" {
+	if q := r.URL.Query().Get("_next"); q == "" {
+		backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
+	} else {
 		backURL = q
 	}
 
@@ -331,6 +343,21 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 }
 
 func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
+	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add", "products:import") {
+		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
+		return
+	}
+
+	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+		)
+		return
+	}
+
 	var supplierInternalName = mux.Vars(r).Get("supplier")
 	var supplierVal, ok = orders.RetrieveSupplier(supplierInternalName)
 	if !ok {
@@ -341,7 +368,7 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
-	var supplierModels, err = orders.
+	supplierModels, err := orders.
 		SuppliersQuery().
 		Filter("InternalName", supplierInternalName).
 		ForCapabilities(orders.CAPABILITY_CATALOGABLE).
@@ -389,11 +416,13 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var (
-		backURL = admin.AdminSite.Reverse("shop:products")
+		backURL string
 		data    = admin.AdminSite.NewContext(r, nil)
 	)
 
-	if q := r.URL.Query().Get("_next"); q != "" {
+	if q := r.URL.Query().Get("_next"); q == "" {
+		backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
+	} else {
 		backURL = q
 	}
 
@@ -406,7 +435,7 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 		BreadCrumbs: []admin.BreadCrumb{
 			{
 				Title: trans.T(r.Context(), "Products"),
-				URL:   admin.AdminSite.Reverse("shop:products"),
+				URL:   queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products")),
 			},
 		},
 	})
@@ -422,6 +451,16 @@ func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
 func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add") {
 		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
+		return
+	}
+
+	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+		)
 		return
 	}
 
@@ -451,6 +490,8 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 			"Misconfigured, supplier product is nil",
 		)
 	}
+
+	model = attrs.NewObject[products.ProductModel](r.Context(), model)
 
 	var form = forms.NewAdminForm(r, model, func(p products.ProductModel) []panels.Panel {
 		return supplierVal.ProductAddPanel(r.Context())
@@ -490,13 +531,18 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 		GetContextFn: func(req *http.Request) (ctx.Context, error) {
 			var context = admin.AdminSite.NewContext(req, nil)
 			var backURL string
-			if q := req.URL.Query().Get("_next"); q != "" {
+			if q := req.URL.Query().Get("_next"); q == "" {
+				backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
+			} else {
 				backURL = q
 			}
 
 			context.Set("supplier", supplierVal)
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", admin.AdminSite.Reverse("shop:products:new_with_supplier", supplierVal.InternalName()))
+			context.Set("PostURL", queryParams.EncodeForURL(admin.AdminSite.Reverse(
+				"shop:products:new_with_supplier", supplierVal.InternalName(),
+			)))
+
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Add new product"),
 			})
@@ -511,6 +557,17 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 			for _, field := range attrs.Define(r.Context(), &products.Product{}).Fields() {
 				initial[field.Name()] = field.GetDefault()
 			}
+
+			inst := form.Instance()
+			embedder := inst.SpecificObject().Embedder()
+
+			admin.InitialDataEmbedders.Call(
+				inst, r, inst, initial,
+			)
+			admin.InitialDataEmbedders.Call(
+				embedder, r, embedder, initial,
+			)
+
 			initial["Supplier"] = supplierVal.InternalName()
 			return initial
 		},
@@ -551,7 +608,7 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 			messages.Success(r, "Product added")
 
-			http.Redirect(w, r, admin.AdminSite.Reverse("shop:products"), http.StatusSeeOther)
+			http.Redirect(w, r, queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products")), http.StatusSeeOther)
 
 		},
 	}
@@ -565,6 +622,16 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.Product) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:edit") {
 		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
+		return
+	}
+
+	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
+	if err != nil {
+		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		except.Fail(
+			http.StatusInternalServerError,
+			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
+		)
 		return
 	}
 
@@ -663,13 +730,18 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 			var context = admin.AdminSite.NewContext(req, nil)
 
 			var backURL string
-			if q := req.URL.Query().Get("_next"); q != "" {
+			if q := r.URL.Query().Get("_next"); q == "" {
+				backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
+			} else {
 				backURL = q
 			}
 
 			context.Set("supplier", instance.Supplier)
 			context.Set("BackURL", backURL)
-			context.Set("PostURL", admin.AdminSite.Reverse("shop:products:edit", instance.ID))
+			context.Set("PostURL", queryParams.EncodeForURL(admin.AdminSite.Reverse(
+				"shop:products:edit", instance.ID,
+			)))
+
 			context.SetPage(admin.PageOptions{
 				TitleFn: trans.S("Change product"),
 			})
@@ -682,9 +754,6 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
 			var initial = make(map[string]interface{})
 			for _, field := range attrs.Define(r.Context(), specific).Fields() {
-				initial[field.Name()] = field.GetValue()
-			}
-			for _, field := range attrs.Define(r.Context(), instance).Fields() {
 				initial[field.Name()] = field.GetValue()
 			}
 			return initial
@@ -732,7 +801,7 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 
 			messages.Success(r, "Product changed")
 
-			http.Redirect(w, r, admin.AdminSite.Reverse("shop:products"), http.StatusSeeOther)
+			http.Redirect(w, r, queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products")), http.StatusSeeOther)
 		},
 	}
 

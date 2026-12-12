@@ -1,12 +1,14 @@
 package admin
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/filters"
+	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/versatile/embedders"
@@ -55,6 +57,16 @@ func embedderNamesFunc(format func(typeName string) []string) func(reflect.Type)
 type embeddersFuncType[M attrs.Definer, V any] = func(*http.Request, *Admin, Model, M, V)
 
 func embeddersFunc[M attrs.Definer, V any, FN ~embeddersFuncType[M, V]](typenameFmt string, obj M) *embedders.MethodRegistry[FN] {
+	r := embeddersReg[M, V, FN](typenameFmt)
+	r.Register(obj)
+	if r.Count(obj) == 0 {
+		return nil
+	}
+
+	return r
+}
+
+func embeddersReg[M attrs.Definer, V any, FN any](typenameFmt string) *embedders.MethodRegistry[FN] {
 	opts := []embedders.Option{
 		embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
 			return []string{fmt.Sprintf(typenameFmt, typeName)}
@@ -64,11 +76,6 @@ func embeddersFunc[M attrs.Definer, V any, FN ~embeddersFuncType[M, V]](typename
 
 	opts = baseEmbeddersOptions[M](opts...)
 	r := embedders.Registry[FN](opts...)
-	r.Register(obj)
-	if r.Count(obj) == 0 {
-		return nil
-	}
-
 	return r
 }
 
@@ -77,7 +84,6 @@ type (
 	View_List_BulkActionsEmbeddersFunc[T attrs.Definer]   = embeddersFuncType[T, *[]BulkAction[T]]
 	View_List_FiltersEmbeddersFunc[T attrs.Definer]       = embeddersFuncType[T, *filters.Filters[T]]
 	View_List_HeaderActionsEmbeddersFunc[T attrs.Definer] = embeddersFuncType[T, *[]templ.Component]
-	View_Add_InitialDataEmbeddersFunc[T attrs.Definer]    = embeddersFuncType[T, map[string]any]
 )
 
 func View_List_MixinEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_List_MixinEmbeddersFunc[T]] {
@@ -95,6 +101,19 @@ func View_List_HeaderActionsEmbedders[T attrs.Definer](obj T) *embedders.MethodR
 	return embeddersFunc[T, *[]templ.Component, View_List_HeaderActionsEmbeddersFunc[T]]("Admin%sHeaderActions", obj)
 }
 
-func View_Add_InitialDataEmbedders[T attrs.Definer](obj T) *embedders.MethodRegistry[View_Add_InitialDataEmbeddersFunc[T]] {
-	return embeddersFunc[T, map[string]any, View_Add_InitialDataEmbeddersFunc[T]]("AdminAdd%sInitialData", obj)
-}
+type View_Add_InitialDataEmbeddersFunc = func(*http.Request, attrs.Definer, map[string]any)
+
+var InitialDataEmbedders = embedders.Registry[View_Add_InitialDataEmbeddersFunc](
+	embedders.NamesFunc(embedderNamesFunc(func(typeName string) []string {
+		return []string{fmt.Sprintf("AdminAdd%sInitialData", typeName)}
+	})),
+	embedders.OnlyDirectEmbedders(true),
+	embedders.Arg(true, reflect.TypeFor[*http.Request]()),
+	embedders.Arg(true, reflect.TypeFor[attrs.Definer]()),
+	embedders.Arg(false, reflect.TypeFor[map[string]any]()),
+)
+
+var _, _ = attrs.InitModelRegister.Listen(context.Background(), func(ctx context.Context, s signals.Signal[attrs.SignalInitMeta], sim attrs.SignalInitMeta) error {
+	InitialDataEmbedders.Register(sim.Definer)
+	return nil
+})
