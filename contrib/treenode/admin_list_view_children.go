@@ -378,6 +378,15 @@ func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, ur
 
 	breadcrumbs = append(breadcrumbs, rootCrumb)
 
+	var nodeTitle = func(anc T) string {
+		if v.Model.Options.GetMenuTitle != nil {
+			node := anc.TreeNodeObject()
+			return v.Model.Options.GetMenuTitle(r.Context(), v.Model, anc, int(node.Numchild), false)
+		} else {
+			return attrs.ToString(anc)
+		}
+	}
+
 	if tn.Depth > 0 {
 		ancestors, err := NewTreeQuerySet(v.Model.modelObj()).
 			WithContext(r.Context()).
@@ -409,14 +418,14 @@ func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, ur
 			}
 
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
-				Title: attrs.ToString(anc),
+				Title: nodeTitle(anc),
 				URL:   ancURL,
 			})
 		}
 	}
 
 	last := admin.BreadCrumb{
-		Title: attrs.ToString(node),
+		Title: nodeTitle(node),
 	}
 
 	if urlForLast && !attrs.IsZero(tn.ID()) {
