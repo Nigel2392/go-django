@@ -146,6 +146,9 @@ func (m TreeNodeModelOptions[T]) Bind(adminSite *admin.Admin, app admin.App) (ad
 		if err != nil {
 			return nil, err
 		}
+		if model == nil {
+			model = tree
+		}
 
 		tree.this = model
 
@@ -329,17 +332,19 @@ func (m *TreeNodeModel[T]) BuildRouting(rt mux.Multiplexer) {
 		modelRoute.Post("delete/", views.Serve(bulkDeletable.BulkDeleteView(m.admin, self)))
 	}
 
-	for builder, err := range httputils.UnwrapRouters(m.Options.URLBuilders) {
-		if err != nil {
-			panic(fmt.Errorf("failed to unwrap routes for treenode of %T: %w", m.Options.Model, err))
-		}
+	if m.Options.URLBuilders != nil {
+		for builder, err := range httputils.UnwrapRouters(m.Options.URLBuilders) {
+			if err != nil {
+				panic(fmt.Errorf("failed to unwrap routes for treenode of %T: %w", m.Options.Model, err))
+			}
 
-		if err := httputils.BuildRouting(modelRoute, builder); err != nil {
-			panic(fmt.Errorf("failed to build routes for treenode of %T: %w", m.Options.Model, err))
-		}
+			if err := httputils.BuildRouting(modelRoute, builder); err != nil {
+				panic(fmt.Errorf("failed to build routes for treenode of %T: %w", m.Options.Model, err))
+			}
 
-		if c, ok := builder.(chooser.Chooser); ok {
-			_configureAdminChooser(c, m.admin, self)
+			if c, ok := builder.(chooser.Chooser); ok {
+				_configureAdminChooser(c, m.admin, self)
+			}
 		}
 	}
 

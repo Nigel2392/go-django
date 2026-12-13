@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/mux/v2"
 )
@@ -99,6 +100,7 @@ func TestLocaleMiddlewareResolvesEachRequest(t *testing.T) {
 
 func TestLocalizationMiddlewareNegotiation(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
+		APPVAR_TRANSLATIONS_ENABLED:        true,
 		APPVAR_TRANSLATIONS_LOCALES:        []string{"en", "fr", "nl"},
 		APPVAR_TRANSLATIONS_DEFAULT_LOCALE: Dutch,
 	})
@@ -151,6 +153,7 @@ func TestLocalizationMiddlewareHandlesInvalidSettings(t *testing.T) {
 
 func TestNewLocalizedRoute(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
+		APPVAR_TRANSLATIONS_ENABLED:         true,
 		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []Tag{French, EuropeanPortuguese},
 		APPVAR_TRANSLATIONS_DEFAULT_LOCALE:  German,
 	})
@@ -183,4 +186,103 @@ func TestNewLocalizedRoute(t *testing.T) {
 
 func writeRequestLocale(w http.ResponseWriter, req *http.Request) {
 	io.WriteString(w, LocaleFromContext(req.Context()).String())
+}
+
+func TestEnabledAndSetContextState(t *testing.T) {
+	t.Run("defaults to false when unset or nil", func(t *testing.T) {
+		setLocaleTestSettings(t, nil)
+		if Enabled(t.Context()) {
+			t.Fatal("Enabled() = true with nil settings, want false")
+		}
+		setLocaleTestSettings(t, localeTestSettings{})
+		if Enabled(t.Context()) {
+			t.Fatal("Enabled() = true when APPVAR_TRANSLATIONS_ENABLED unset, want false")
+		}
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: nil})
+		if Enabled(t.Context()) {
+			t.Fatal("Enabled() = true when APPVAR_TRANSLATIONS_ENABLED is nil, want false")
+		}
+	})
+
+	t.Run("respects bool setting", func(t *testing.T) {
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: true})
+		if !Enabled(t.Context()) {
+			t.Fatal("Enabled() = false with bool true, want true")
+		}
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: false})
+		if Enabled(t.Context()) {
+			t.Fatal("Enabled() = true with bool false, want false")
+		}
+	})
+
+	t.Run("respects func setting with context", func(t *testing.T) {
+		type allowKey struct{}
+		setLocaleTestSettings(t, localeTestSettings{
+			APPVAR_TRANSLATIONS_ENABLED: func(ctx context.Context) bool {
+				allow, _ := ctx.Value(allowKey{}).(bool)
+				return allow
+			},
+		})
+		if Enabled(t.Context()) {
+			t.Fatal("Enabled() = true when func returns false, want false")
+		}
+		if !Enabled(context.WithValue(t.Context(), allowKey{}, true)) {
+			t.Fatal("Enabled() = false when func returns true, want true")
+		}
+	})
+
+	t.Run("SetContextState overrides settings in both directions", func(t *testing.T) {
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: false})
+		if !Enabled(SetContextState(t.Context(), true)) {
+			t.Fatal("SetContextState(true) did not override false setting")
+		}
+
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: true})
+		if Enabled(SetContextState(t.Context(), false)) {
+			t.Fatal("SetContextState(false) did not override true setting")
+		}
+	})
+
+	t.Run("misconfigured setting raises 500 server error", func(t *testing.T) {
+		setLocaleTestSettings(t, localeTestSettings{APPVAR_TRANSLATIONS_ENABLED: "yes"})
+		defer func() {
+			r := recover()
+			if r == nil {
+				t.Fatal("expected panic for invalid APPVAR_TRANSLATIONS_ENABLED setting")
+			}
+			err, ok := r.(error)
+			if !ok {
+				t.Fatalf("panic value = %T (%v), want error", r, r)
+			}
+			srvErr := except.GetServerError(err)
+			if srvErr == nil || srvErr.StatusCode() != http.StatusInternalServerError {
+				t.Fatalf("server error = %v, want 500", srvErr)
+			}
+		}()
+		_ = Enabled(t.Context())
+	})
+
+	t.Run("localizationMiddleware bypasses negotiation when disabled", func(t *testing.T) {
+		setLocaleTestSettings(t, localeTestSettings{
+			APPVAR_TRANSLATIONS_ENABLED:        false,
+			APPVAR_TRANSLATIONS_LOCALES:        []string{"en", "fr", "nl"},
+			APPVAR_TRANSLATIONS_DEFAULT_LOCALE: Dutch,
+		})
+		req := httptest.NewRequestWithContext(ContextWithLocale(t.Context(), Korean), http.MethodGet, "/resource", nil)
+		req = mux.SetContextVars(req, mux.Variables{"locale": {"fr"}})
+		req.Header.Set("Accept-Language", "nl")
+		rec := httptest.NewRecorder()
+		localizationMiddleware("locale")(http.HandlerFunc(writeRequestLocale)).ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || rec.Body.String() != "ko" {
+			t.Errorf("disabled localizationMiddleware = (%d, %q), want (200, \"ko\")", rec.Code, rec.Body.String())
+		}
+
+		// Re-enabling via SetContextState activates negotiation for that request only.
+		reqEnabled := req.WithContext(SetContextState(req.Context(), true))
+		recEnabled := httptest.NewRecorder()
+		localizationMiddleware("locale")(http.HandlerFunc(writeRequestLocale)).ServeHTTP(recEnabled, reqEnabled)
+		if recEnabled.Code != http.StatusOK || recEnabled.Body.String() != "fr" {
+			t.Errorf("context-enabled localizationMiddleware = (%d, %q), want (200, \"fr\")", recEnabled.Code, recEnabled.Body.String())
+		}
+	})
 }

@@ -23,7 +23,7 @@
         {{ end }}
 
         {{/* Context media */}}
-        {{ if .Page }}
+        {{ if .Get "Page" }}
             {{ range $css := .Page.Media.CSS }}
             {{ $css }}
             {{ end }}
@@ -47,7 +47,7 @@
         {{ end }}
 
         {{/* Context media */}}
-        {{ if .Page }}
+        {{ if .Get "Page" }}
             {{ range $js := .Page.Media.JS }}
             {{ $js }}
             {{ end }}

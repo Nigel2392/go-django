@@ -31,7 +31,7 @@ var translationsFileFS embed.FS
 //go:embed migrations/translations
 var translationsMigrationFS embed.FS
 
-//go:embed assets/*
+//go:embed assets/static all:assets/flags-4x3
 var translationsStaticFiles embed.FS
 
 type Finder interface {

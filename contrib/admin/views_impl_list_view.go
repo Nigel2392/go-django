@@ -144,18 +144,20 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 	var qs = v.getQuerySet(req)
 
 	var filterForm *filters.Filters[T]
-	if len(v.Filters) > 0 || (v.FiltersEmbedders != nil && v.FiltersEmbedders.Count(v.Model) > 0) {
+	if len(v.Filters) > 0 || (v.FiltersEmbedders != nil && v.FiltersEmbedders.Count(v.Model.GetObject()) > 0) {
 		filterForm = filters.NewFilters[T](req.Context(), "filters")
 		for _, f := range v.Filters {
 			filterForm.Add(f)
 		}
 
-		v.Call(
+		if err := v.Call(
 			v.FiltersEmbedders,
 			req,
 			v.Model.GetObject(),
 			filterForm,
-		)
+		); err != nil {
+			return nil, errors.Wrapf(err, "%T.Bind/FiltersEmbedders", v)
+		}
 
 		var err error
 		qs, err = filterForm.Filter(req, req.URL.Query(), qs)

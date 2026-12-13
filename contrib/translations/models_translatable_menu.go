@@ -36,6 +36,10 @@ func (f *TranslatableMenuFilter) Adapter(ctx context.Context) telepath.Adapter {
 // TranslatableMixinMenuFilters supplies a telepath-packed locale <select> filter
 // for treenode sidebar menus when more than one locale is configured.
 func (t *TranslatableMixin[T]) TranslatableMixinMenuFilters(r *http.Request, model T, items *[]telepath.AdapterGetter) {
+	if !trans.Enabled(r.Context()) {
+		return
+	}
+
 	locales, err := trans.ConfiguredLocales()
 	if err != nil || len(locales) <= 1 {
 		return

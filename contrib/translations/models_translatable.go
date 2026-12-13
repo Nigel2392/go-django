@@ -49,6 +49,9 @@ func (n *TranslatableMixin[E]) TranslatableModelObject() *TranslatableMixin[Mode
 }
 
 func (n *TranslatableMixin[E]) BeforeCreate(ctx context.Context) error {
+	if !trans.Enabled(ctx) {
+		return nil
+	}
 	if attrs.IsZero(n.TranslationKey) {
 		n.TranslationKey = drivers.NewULID()
 	}
@@ -123,8 +126,7 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 
 // %sLogEntryTitle
 func (t *TranslatableMixin[T]) TranslatableMixinLogEntryTitle(r *http.Request, def auditlogs.Definition, log auditlogs.LogEntry, title *[]string) {
-
-	if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
+	if !trans.Enabled(r.Context()) || t.Locale == nil || t.Locale.LanguageTag == trans.Und {
 		return
 	}
 
@@ -161,6 +163,10 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 
 // Setup%sQuerySet
 func (t *TranslatableMixin[T]) SetupTranslatableMixinQuerySet(ctx context.Context, model attrs.Definer, _qs queries.AbstractBaseQuerySet) {
+	if !trans.Enabled(ctx) {
+		return
+	}
+
 	qs, ok := _qs.(*queries.QuerySet[T])
 	if !ok {
 		return
@@ -265,7 +271,7 @@ func (n *TranslatableMixin[E]) TranslatableMixinFields(ctx context.Context, obj 
 func (n *TranslatableMixin[E]) Fields(ctx context.Context, obj attrs.Definer) ([]attrs.Field, error) {
 	var owner, ok = obj.(E)
 	if !ok {
-		return nil, fmt.Errorf("cannot bind tree node fields to %T", obj)
+		return nil, fmt.Errorf("cannot bind translatable fields to %T", obj)
 	}
 
 	embedded := attrs.ContextHasFlag(ctx, attrs.CtxFlagEmbedded)

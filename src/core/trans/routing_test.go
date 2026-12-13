@@ -12,6 +12,7 @@ import (
 
 func TestLocalizedRouteNestedDispatch(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
+		APPVAR_TRANSLATIONS_ENABLED:         true,
 		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []Tag{French, Dutch, EuropeanPortuguese},
 		APPVAR_TRANSLATIONS_DEFAULT_LOCALE:  German,
 	})
@@ -64,6 +65,7 @@ func TestLocalizedRouteNestedDispatch(t *testing.T) {
 
 func TestLocalizedRouteReverseRoundTrip(t *testing.T) {
 	setLocaleTestSettings(t, localeTestSettings{
+		APPVAR_TRANSLATIONS_ENABLED:         true,
 		APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []Tag{French, EuropeanPortuguese},
 	})
 	router := mux.New()

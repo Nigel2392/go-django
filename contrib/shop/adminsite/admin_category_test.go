@@ -194,10 +194,11 @@ func newCategoryTestEnv(t *testing.T, user authentication.User, perms *testPermT
 
 	app := django.App(
 		django.Configure(map[string]any{
-			django.APPVAR_ALLOWED_HOSTS:  []string{"*"},
-			django.APPVAR_DISABLE_NOSURF: true,
-			django.APPVAR_DEBUG:          true,
-			django.APPVAR_DATABASE:       db,
+			django.APPVAR_ALLOWED_HOSTS:       []string{"*"},
+			django.APPVAR_DISABLE_NOSURF:      true,
+			django.APPVAR_DEBUG:               true,
+			django.APPVAR_DATABASE:            db,
+			trans.APPVAR_TRANSLATIONS_ENABLED: true,
 		}),
 		django.Apps(
 			session.NewAppConfig,
@@ -448,7 +449,7 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	if strings.Contains(recChildren.Body.String(), "Books") || strings.Contains(recChildren.Body.String(), "Smartphones") {
 		t.Fatal("expected only direct children of Electronics")
 	}
-	if docChildren.Find(fmt.Sprintf(`.page-actions a[href="/staff/apps/shop/category/add/%d/"]`, electronics.ID)).Length() == 0 {
+	if docChildren.Find(fmt.Sprintf(`.page-actions a[href^="/staff/apps/shop/category/add/%d/"]`, electronics.ID)).Length() == 0 {
 		t.Fatal("expected Add Child header action for Electronics")
 	}
 	if docChildren.Find(fmt.Sprintf(`.page-actions a[href="/staff/apps/shop/category/delete/%d/"]`, electronics.ID)).Length() == 0 {

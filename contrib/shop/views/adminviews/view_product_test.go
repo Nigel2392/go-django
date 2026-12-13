@@ -106,11 +106,13 @@ func (p *testAdminSupplierProduct) ProductPrice(ctx context.Context) price.Money
 
 func (p *testAdminSupplierProduct) FieldDefs(ctx context.Context) attrs.Definitions {
 	if p.Product == nil {
-		p.Product = &products.Product{
-			Instance: p,
-			Image:    &mediafiles.SimpleStoredObject{Filepath: "default-product.png"},
-			Editor:   &editor.EditorJSBlockData{},
-		}
+		p.Product = &products.Product{Instance: p}
+	}
+	if p.Product.Image == nil {
+		p.Product.Image = &mediafiles.SimpleStoredObject{Filepath: "default-product.png"}
+	}
+	if p.Product.Editor == nil {
+		p.Product.Editor = &editor.EditorJSBlockData{}
 	}
 	return attrs.Make[*testAdminSupplierProduct, any](ctx, p,
 		fields.Embed(ctx, &p.Product, fields.EmbedOptions{

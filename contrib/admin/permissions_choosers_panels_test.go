@@ -32,6 +32,7 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/a-h/templ"
 )
@@ -225,15 +226,13 @@ func (PermChooserPanelEmbedMixin) AdminPermChooserPanelEmbedMixinBulkActions(
 	*actions = append(*actions, &permChooserEmbedBulkAction{})
 }
 
-func (PermChooserPanelEmbedMixin) AdminPermChooserPanelEmbedMixinMutationURL(
-	r *http.Request, a *Admin, m Model, obj *PermChooserPanelEmbedModel, u *url.URL,
+func (PermChooserPanelEmbedMixin) DjangoRequestParameters_For_PermChooserPanelEmbedMixin(
+	r *http.Request, obj attrs.Definer, params httputils.RequestParameters,
 ) {
 	if permChooserCurrentEmbedTracker != nil {
 		permChooserCurrentEmbedTracker.mutationURLCalls++
 	}
-	q := u.Query()
-	q.Set("embed_mutated", "1")
-	u.RawQuery = q.Encode()
+	params.Set("embed_mutated", "1")
 }
 
 func (PermChooserPanelEmbedMixin) AdminPermChooserPanelEmbedMixinHeaderActions(
@@ -257,7 +256,7 @@ func (PermChooserPanelEmbedMixin) AdminPermChooserPanelEmbedMixinMixins(
 }
 
 func (PermChooserPanelEmbedMixin) AdminAddPermChooserPanelEmbedMixinInitialData(
-	r *http.Request, a *Admin, m Model, obj *PermChooserPanelEmbedModel, initial map[string]any,
+	r *http.Request, obj attrs.Definer, initial map[string]any,
 ) {
 	if permChooserCurrentEmbedTracker != nil {
 		permChooserCurrentEmbedTracker.initialDataCalls++
@@ -517,10 +516,10 @@ func TestPermChooserPanel_ChooserCreateGetAndPostPermissions(t *testing.T) {
 
 	createURL := baseURL + "/apps/catalog/item/chooser/create/"
 	validForm := url.Values{
-		"Name":     {"CreatedViaChooser"},
-		"Category": {"tools"},
-		"Order":    {"5"},
-		"Active":   {"on"},
+		"chooser_form-Name":     {"CreatedViaChooser"},
+		"chooser_form-Category": {"tools"},
+		"chooser_form-Order":    {"5"},
+		"chooser_form-Active":   {"on"},
 	}
 
 	t.Run("UnauthenticatedGetAndPostDenied", func(t *testing.T) {
@@ -615,7 +614,7 @@ func TestPermChooserPanel_ChooserCreateGetAndPostPermissions(t *testing.T) {
 			t.Fatalf("GET %s with admin:add: got %d, want 200: %s", createURL, recGet.Code, recGet.Body.String())
 		}
 		getPayload := permChooserDecodeJSON(t, recGet)
-		if !strings.Contains(getPayload.HTML, `name="Name"`) {
+		if !strings.Contains(getPayload.HTML, `name="chooser_form-Name"`) {
 			t.Errorf("expected Name input in chooser create HTML:\n%s", getPayload.HTML)
 		}
 
@@ -2030,8 +2029,8 @@ func TestPermChooserPanel_ViewEmbedderHooksRespectPermissions(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s with view_list = %d, want 200: %s", listURL, rec.Code, rec.Body.String())
 		}
-		if tracker.mutationURLCalls != 0 {
-			t.Errorf("MutationURL embedder executed without staff:add permission (calls=%d)", tracker.mutationURLCalls)
+		if strings.Contains(rec.Body.String(), "embed_mutated=1") {
+			t.Errorf("mutated Add URL rendered without staff:add permission")
 		}
 		if tracker.headerActionsCalls == 0 || tracker.mixinsCalls == 0 || tracker.bulkActionsCalls == 0 {
 			t.Errorf("expected list embedders to run when view_list granted: %+v", *tracker)

@@ -37,8 +37,12 @@ func (v *BaseAdminMixinView[T, M]) SetupForModel() {
 }
 
 func (v *BaseAdminMixinView[T, M]) Call[VALUE any](reg *embedders.MethodRegistry[embeddersFuncType[T, VALUE]], r *http.Request, instance attrs.Definer, val VALUE) error {
+	if reg == nil {
+		return nil
+	}
 	return reg.Call(
 		instance,
+		r,
 		v.Admin,
 		v.Model,
 		v.Model.GetObject(),

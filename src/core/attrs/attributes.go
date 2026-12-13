@@ -307,7 +307,7 @@ definePrim:
 		)
 	}
 
-	return f.SetValue(value, false)
+	return f.SetValue(value, true)
 }
 
 var _bytesT = reflect.SliceOf(reflect.TypeOf(byte(0)))

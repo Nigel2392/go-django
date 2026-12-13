@@ -637,6 +637,12 @@ func TestTreeNodeModelBindingAndURLs(t *testing.T) {
 	})
 }
 
+type treeRouteBuilderFunc func(mux.Multiplexer)
+
+func (fn treeRouteBuilderFunc) BuildRouting(rt mux.Multiplexer) {
+	fn(rt)
+}
+
 func TestTreeNodeRoutingPrecedenceAndCustomRoutes(t *testing.T) {
 	var wrapper *testFullTreeModel[*AdminTreeSlugNode]
 	var customRoutingCalled bool
@@ -655,17 +661,17 @@ func TestTreeNodeRoutingPrecedenceAndCustomRoutes(t *testing.T) {
 					NameOverride: "slugnode",
 					Label:        trans.S("Slug Node"),
 					PluralLabel:  trans.S("Slug Nodes"),
+					URLBuilders: treeRouteBuilderFunc(func(rt mux.Multiplexer) {
+						customRoutingCalled = true
+						rt.Get("custom-tree-info/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+							_, _ = io.WriteString(w, "custom-tree-ok")
+						}), "custom_info")
+					}),
 				},
 				BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*AdminTreeSlugNode]) (admin.Model, error) {
 					wrapper = &testFullTreeModel[*AdminTreeSlugNode]{TreeNodeModel: base}
 					return wrapper, nil
 				},
-				//Routing: func(rt mux.Multiplexer, _ *admin.Admin, _ *treenode.TreeNodeModel[*AdminTreeSlugNode]) {
-				//	customRoutingCalled = true
-				//	rt.Get("custom-tree-info/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				//		_, _ = io.WriteString(w, "custom-tree-ok")
-				//	}), "custom_info")
-				//},
 			},
 		},
 	)
@@ -703,7 +709,7 @@ func TestTreeNodeRoutingPrecedenceAndCustomRoutes(t *testing.T) {
 		{http.MethodPost, "/staff/apps/content/slugnode/delete/", "POST:bulk_delete:"},
 		{http.MethodGet, "/staff/apps/content/slugnode/delete/guides/", "GET:delete:guides"},
 		{http.MethodPost, "/staff/apps/content/slugnode/delete/guides/", "POST:delete:guides"},
-		// {http.MethodGet, "/staff/apps/content/slugnode/custom-tree-info/", "custom-tree-ok"},
+		{http.MethodGet, "/staff/apps/content/slugnode/custom-tree-info/", "custom-tree-ok"},
 		{http.MethodGet, "/staff/apps/content/slugnode/docs/", "User Guides"},
 	}
 

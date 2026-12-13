@@ -447,7 +447,7 @@ func (r *ptrField[M, V]) CanMigrate() bool {
 }
 
 func (r *ptrField[M, V]) AllowDBEdit() bool {
-	return !bitcheck.Isnt(r.opts.flags, flagHasColumn|F_IS_REVERSE_FLD)
+	return bitcheck.Is(r.opts.flags, flagHasColumn) && !bitcheck.Is(r.opts.flags, F_IS_REVERSE_FLD)
 }
 
 func (r *ptrField[M, V]) IsReverse() bool {

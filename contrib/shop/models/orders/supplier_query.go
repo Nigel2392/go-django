@@ -207,7 +207,7 @@ func (qs *SupplierQuery) Sync() error {
 			forUpdate = append(forUpdate, queries.BulkUpdateQuerySet(
 				queries.GetQuerySet(&SupplierModel{}).
 					Filter("InternalName", supplierFromRegistry.InternalName),
-				supplierFromRegistry,
+				expr.As("Capabilities", expr.V(supplierFromRegistry.Capabilities)),
 			))
 		}
 	}
@@ -219,7 +219,7 @@ func (qs *SupplierQuery) Sync() error {
 	}
 
 	if len(forUpdate) == 0 && len(notFound) == 0 {
-		return nil
+		return tx.Commit(qs.Context())
 	}
 
 	if len(forUpdate) > 0 {

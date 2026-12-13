@@ -179,13 +179,14 @@ func TestMain(m *testing.M) {
 
 	app := django.App(
 		django.Configure(map[string]any{
-			django.APPVAR_ALLOWED_HOSTS:  []string{"*"},
-			django.APPVAR_DEBUG:          true,
-			django.APPVAR_DATABASE:       db,
-			django.APPVAR_RECOVERER:      true,
-			django.APPVAR_DISABLE_NOSURF: true,
-			secrets.APPVAR_SECRET_KEY:    string(keyHash[:]),
-			auth.APPVAR_AUTH_EMAIL_LOGIN: true,
+			django.APPVAR_ALLOWED_HOSTS:       []string{"*"},
+			django.APPVAR_DEBUG:               true,
+			django.APPVAR_DATABASE:            db,
+			django.APPVAR_RECOVERER:           true,
+			django.APPVAR_DISABLE_NOSURF:      true,
+			secrets.APPVAR_SECRET_KEY:         string(keyHash[:]),
+			auth.APPVAR_AUTH_EMAIL_LOGIN:      true,
+			trans.APPVAR_TRANSLATIONS_ENABLED: true,
 		}),
 		django.AppLogger(&logger.Logger{
 			Level:       logger.ERR,

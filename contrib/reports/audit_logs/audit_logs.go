@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -84,6 +85,12 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 		err            error
 		ok             bool
 	)
+
+	baseEntry.SetType(entryType)
+	baseEntry.SetLevel(level)
+	baseEntry.SetTimestamp(time.Now())
+	baseEntry.SetUser(user)
+	baseEntry.SetData(data)
 
 	if forObject != nil {
 		var (
