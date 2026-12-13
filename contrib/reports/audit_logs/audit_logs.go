@@ -9,8 +9,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Nigel2392/go-django/contrib/auth/users"
-	"github.com/Nigel2392/go-django/queries/src/drivers"
-	"github.com/Nigel2392/go-django/queries/src/models"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/logger"
@@ -70,15 +68,17 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 	if user != nil && !user.IsAuthenticated() {
 		user = nil
 	}
-	var baseEntry = models.Setup(ctx, &Entry{
-		Typ:  drivers.String(entryType),
-		Lvl:  level,
-		Time: drivers.CurrentTimestamp(),
-		Src:  drivers.JSON[map[string]any]{Data: data},
-		Usr:  user,
-	})
+
+	//	var baseEntry = models.Setup(ctx, &Entry{
+	//		Typ:  drivers.String(entryType),
+	//		Lvl:  level,
+	//		Time: drivers.CurrentTimestamp(),
+	//		Src:  drivers.JSON[map[string]any]{Data: data},
+	//		Usr:  user,
+	//	})
 
 	var (
+		baseEntry      = registry.NewEntry(ctx, level, user, forObject)
 		filtersForTyp  []EntryFilter
 		handlersForTyp []EntryHandler
 		err            error
@@ -95,11 +95,9 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 			primary     = defs.Primary()
 		)
 
-		baseEntry.Obj = forObject
-		baseEntry.ObjID = drivers.JSON[any]{
-			Data: primary.GetValue(),
-		}
-		baseEntry.CType = contentType
+		// baseEntry.Obj = forObject
+		baseEntry.SetObjectID(primary.GetValue())
+		baseEntry.SetContentType(contentType)
 
 		filtersForTyp, ok = filtersMap[pkgPath]
 		if !ok {

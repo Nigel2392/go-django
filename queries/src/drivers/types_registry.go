@@ -37,7 +37,7 @@ func FieldType(field attrs.FieldDefinition) reflect.Type {
 		return FieldType(fieldDef.Primary())
 	}
 
-	if field.Type().Implements(reflect.TypeOf((*attrs.Definer)(nil)).Elem()) {
+	if fTyp.Implements(reflect.TypeOf((*attrs.Definer)(nil)).Elem()) {
 		// if the field is a definer, we return the type of the underlying object
 		var definerType = fTyp.Elem()
 		var newObj = reflect.New(definerType)

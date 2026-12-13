@@ -52,13 +52,6 @@
         "db_type": "UINT"
       },
       {
-        "name": "Object",
-        "column": "object",
-        "use_in_db": true,
-        "nullable": true,
-        "db_type": "JSON"
-      },
-      {
         "name": "ObjectID",
         "column": "object_id",
         "use_in_db": true,

@@ -12,12 +12,14 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/attrutils"
 	"github.com/Nigel2392/go-django/src/core/checks"
+	"github.com/Nigel2392/go-django/src/core/contenttypes"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/versatile/bitcheck"
 	"github.com/Nigel2392/versatile/scan"
 )
 
-type fieldFlag bitcheck.Flag
+type fieldFlag uint64
 
 const (
 	flagNone    fieldFlag = iota
@@ -25,6 +27,10 @@ const (
 	flagIsValuer
 	flagIsScanner
 	flagIsPtrScanner
+	flagIsLabeler
+	flagIsPtrLabeler
+	flagIsHelper
+	flagIsPtrHelper
 	flagIsBinder
 	flagIsPtrBinder
 	flagSetupNilVal
@@ -45,15 +51,39 @@ type PtrFieldConfig[MODEL attrs.Definer, VALUE any] struct {
 	IsZero   func(VALUE) bool
 }
 
+type pendingFieldConf[MODEL attrs.Definer, VALUE any] struct {
+	confFunc  func() PtrFieldConfig[MODEL, VALUE]
+	fieldName string
+	optsKey   []string
+}
+
 type ptrFieldOpts[MODEL attrs.Definer, VALUE any] struct {
-	*attrs.FieldDef
-	typ           reflect.Type
-	flags         fieldFlag
-	validateValue func(obj MODEL, value VALUE) error
-	getDefault    func(obj MODEL) *VALUE
-	newValue      func() VALUE
-	bindError     func(error)
-	isNil         func(*VALUE) bool
+	flags         fieldFlag                          //   8B [0..7]   hot (0-offset load)
+	fieldName     string                             //  16B [8..23]  hot
+	typ           reflect.Type                       //  16B [24..39] hot
+	isNil         func(*VALUE) bool                  //   8B [40..47] hot
+	getDefault    func(obj MODEL) *VALUE             //   8B [48..55] hot
+	newValue      func() VALUE                       //   8B [56..63] fills CL0
+	validateValue func(obj MODEL, value VALUE) error //   8B [64..71]
+	bindError     func(error)                        //   8B [72..79]
+	attrs.Config                                     // 296B [80..375] cold; ptrdata ends at 304B
+}
+
+func (p *ptrFieldOpts[MODEL, VALUE]) errorBound(err error) {
+	if p.bindError != nil {
+		p.bindError(err)
+		return
+	}
+
+	panic(fmt.Errorf("error during binding of value: %w", err))
+}
+
+type ptrField[MODEL attrs.Definer, VALUE any] struct {
+	opts    *ptrFieldOpts[MODEL, VALUE]     //  8B [0..7]   hot
+	val     *VALUE                          //  8B [8..15]  hot
+	obj     MODEL                           //  8B [16..23] hot
+	defs    attrs.Definitions               // 16B [24..39] hot
+	pending *pendingFieldConf[MODEL, VALUE] //  8B [40..47] nil at runtime
 }
 
 var (
@@ -61,6 +91,8 @@ var (
 	_SCANNER = reflect.TypeOf((*sql.Scanner)(nil)).Elem()
 	_VALUER  = reflect.TypeOf((*driver.Valuer)(nil)).Elem()
 	_BINDER  = reflect.TypeOf((*attrs.Binder)(nil)).Elem()
+	_LABELER = reflect.TypeFor[attrs.Labeler]()
+	_HELPER  = reflect.TypeFor[attrs.Helper]()
 )
 
 func ptrConf_Value_CheckNil[VALUE any](v *VALUE) bool {
@@ -87,7 +119,9 @@ func ptrConf_newZeroVal[TYPE any]() (v TYPE) {
 }
 
 func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL, VALUE], conf PtrFieldConfig[MODEL, VALUE]) *ptrFieldOpts[MODEL, VALUE] {
+	var fieldName = fld.Name()
 	var opts = &ptrFieldOpts[MODEL, VALUE]{
+		fieldName:     fieldName,
 		typ:           reflect.TypeFor[VALUE](),
 		validateValue: conf.Validate,
 		newValue:      conf.New,
@@ -115,6 +149,23 @@ func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL
 	if rT.Implements(_VALUER) {
 		opts.flags = bitcheck.Set(opts.flags, flagIsValuer, true)
 	}
+
+	if rTPtr.Implements(_LABELER) {
+		opts.flags = bitcheck.Set(opts.flags, flagIsPtrLabeler, true)
+	}
+
+	if rT.Implements(_LABELER) {
+		opts.flags = bitcheck.Set(opts.flags, flagIsLabeler, true)
+	}
+
+	if rTPtr.Implements(_HELPER) {
+		opts.flags = bitcheck.Set(opts.flags, flagIsPtrHelper, true)
+	}
+
+	if rT.Implements(_HELPER) {
+		opts.flags = bitcheck.Set(opts.flags, flagIsHelper, true)
+	}
+
 	if rT == _DEFINER || rT.Implements(_DEFINER) {
 		opts.flags = bitcheck.Set(opts.flags, flagIsModel, true)
 	}
@@ -162,18 +213,20 @@ func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL
 			opts.flags = bitcheck.Set(opts.flags, flagHasColumn, false)
 		}
 	} else {
-		var rel, fwd, ok = attrs.GetRelationMeta(fld.obj, fld.fieldName)
+		var _rel, fwd, ok = attrs.GetRelationMeta(fld.obj, fieldName)
 		if ok && !fwd {
-			switch rel.Type() {
+			switch _rel.Type() {
 			case attrs.RelManyToMany:
-				conf.Config.RelManyToMany = rel
+				conf.Config.RelManyToMany = _rel
 			case attrs.RelManyToOne:
-				conf.Config.RelForeignKey = rel
+				conf.Config.RelForeignKey = _rel
 			case attrs.RelOneToMany:
-				conf.Config.RelForeignKeyReverse = rel
+				conf.Config.RelForeignKeyReverse = _rel
 			case attrs.RelOneToOne:
-				conf.Config.RelOneToOne = rel
+				conf.Config.RelOneToOne = _rel
 			}
+
+			rel = _rel
 
 			opts.flags = bitcheck.Set(opts.flags, F_IS_REVERSE_FLD, true)
 		}
@@ -287,26 +340,25 @@ func ptrFieldConfigToOptions[MODEL attrs.Definer, VALUE any](fld *ptrField[MODEL
 	}
 
 	if opts.newValue == nil {
-		panic(fmt.Sprintf("opts.newValue should not be nil for %q", fld.fieldName))
+		panic(fmt.Sprintf("opts.newValue should not be nil for %q", fieldName))
 	}
 
-	opts.FieldDef = attrs.NewField(
-		attrs.NewObject[MODEL](context.Background(), reflect.TypeOf(fld.obj)),
-		fld.fieldName, &conf.Config,
-	)
+	if conf.Label == nil && !bitcheck.Isnt(opts.flags, flagIsLabeler|flagIsPtrLabeler) {
+		if rel != nil {
+			var cTypeDef = contenttypes.DefinitionForObject(rel.Model())
+			if cTypeDef != nil {
+				conf.Label = cTypeDef.Label
+			}
+		}
+
+		if conf.Label == nil {
+			conf.Label = attrs.NiceName(fieldName)
+		}
+	}
+
+	opts.Config = conf.Config
 
 	return opts
-}
-
-type ptrField[MODEL attrs.Definer, VALUE any] struct {
-	obj       MODEL
-	val       *VALUE
-	dst       reflect.Value
-	defs      attrs.Definitions
-	fieldName string
-	opts      *ptrFieldOpts[MODEL, VALUE]
-	optsKey   []string
-	confFunc  func() PtrFieldConfig[MODEL, VALUE]
 }
 
 func ConfPrimary[MODEL attrs.Definer, VALUE any]() PtrFieldConfig[MODEL, VALUE] {
@@ -333,16 +385,17 @@ func Field[MODEL attrs.Definer, VALUE any](obj MODEL, name string, ptr *VALUE, c
 	}
 
 	var f = &ptrField[MODEL, VALUE]{
-		obj:       obj,
-		val:       ptr,
-		fieldName: name,
-		opts:      opts,
-		dst:       reflect.ValueOf(ptr),
+		obj:  obj,
+		val:  ptr,
+		opts: opts,
 	}
 
 	if !ok {
-		f.confFunc = cnf
-		f.optsKey = optionsKey
+		f.pending = &pendingFieldConf[MODEL, VALUE]{
+			confFunc:  cnf,
+			fieldName: name,
+			optsKey:   optionsKey,
+		}
 	}
 
 	return f
@@ -353,31 +406,33 @@ func (r *ptrField[M, V]) useOpts() *ptrFieldOpts[M, V] {
 		return r.opts
 	}
 
-	if r.confFunc != nil {
-		r.opts = ptrFieldConfigToOptions(r, r.confFunc())
+	if r.pending != nil {
+		r.opts = ptrFieldConfigToOptions(r, r.pending.confFunc())
 	}
 
 	return r.opts
 }
 
 func (f *ptrField[M, V]) Check(ctx context.Context) []checks.Message {
-	return f.useOpts().FieldDef.Check(ctx)
+	return f.useOpts().ConfigCheck(ctx, f, f.obj)
 }
 
 func (r *ptrField[M, V]) OnModelRegister(model attrs.Definer, outer attrs.FieldDefinition) error {
-	if r.confFunc != nil {
+	if r.pending != nil {
+		r.opts = ptrFieldConfigToOptions(r, r.pending.confFunc())
 		AddOptions(
 			reflect.TypeOf(r.obj),
-			r.fieldName,
-			ptrFieldConfigToOptions(r, r.confFunc()),
-			r.optsKey...,
+			r.pending.fieldName,
+			r.opts,
+			r.pending.optsKey...,
 		)
+		r.pending = nil
 	}
 	return nil
 }
 
 func (r *ptrField[M, V]) Embedded() bool {
-	return r.useOpts().FieldDef.Embedded()
+	return r.useOpts().Config.Embedded()
 }
 
 func (r *ptrField[M, V]) ForSelectAll() bool {
@@ -392,7 +447,7 @@ func (r *ptrField[M, V]) CanMigrate() bool {
 }
 
 func (r *ptrField[M, V]) AllowDBEdit() bool {
-	return bitcheck.Is(r.opts.flags, flagHasColumn) && !bitcheck.Is(r.opts.flags, F_IS_REVERSE_FLD)
+	return !bitcheck.Isnt(r.opts.flags, flagHasColumn|F_IS_REVERSE_FLD)
 }
 
 func (r *ptrField[M, V]) IsReverse() bool {
@@ -409,57 +464,107 @@ func (r *ptrField[M, V]) StructField() *reflect.StructField {
 		rv = rv.Elem()
 	}
 
-	var fld, _ = attrutils.GetStructField(rv, r.fieldName)
+	var fld, _ = attrutils.GetStructField(rv, r.Name())
 	return fld
 }
 
-func (r *ptrField[M, V]) Name() string                                    { return r.fieldName }
+func (r *ptrField[M, V]) Name() string {
+	if r.opts != nil {
+		return r.opts.fieldName
+	}
+	return r.pending.fieldName
+}
+
 func (r *ptrField[M, V]) FieldDefinitions() attrs.Definitions             { return r.defs }
 func (r *ptrField[M, V]) BindToDefinitions(definitions attrs.Definitions) { r.defs = definitions }
-func (r *ptrField[M, V]) HelpText(ctx context.Context) string             { return r.useOpts().HelpText(ctx) }
-func (r *ptrField[M, V]) Label(ctx context.Context) string                { return r.useOpts().Label(ctx) }
-func (r *ptrField[M, V]) Instance() attrs.Definer                         { return r.obj }
 
-type relWithField struct {
-	attrs.RelationTarget
-	fld attrs.FieldDefinition
-}
+func (r *ptrField[M, V]) Label(ctx context.Context) string {
+	f := r.useOpts()
 
-func (r *relWithField) Field() attrs.FieldDefinition {
-	return r.fld
-}
-
-type relWithFromField struct {
-	attrs.Relation
-	fld attrs.FieldDefinition
-}
-
-func (r *relWithFromField) ModelKey() string {
-	if lz, ok := r.Relation.(attrs.LazyRelation); ok {
-		return lz.ModelKey()
+	if f.Config.Label != nil {
+		var text, ok = trans.GetText(ctx, f.Config.Label)
+		if ok {
+			return text
+		}
 	}
+
+	if !bitcheck.Isnt(f.flags, flagIsLabeler|flagIsPtrLabeler) && !f.isNil(r.val) {
+		var val any
+		if bitcheck.Is(f.flags, flagIsLabeler) {
+			val = *r.val
+		} else {
+			val = r.val
+		}
+
+		labeler := val.(attrs.Labeler)
+		label := labeler.Label(ctx)
+		if label != "" {
+			return label
+		}
+	}
+
+	return trans.T(ctx, attrs.NiceName(r.Name()))
+}
+
+func (r *ptrField[M, V]) HelpText(ctx context.Context) string {
+	f := r.useOpts()
+
+	if f.Config.HelpText != nil {
+		t, ok := trans.GetText(ctx, f.Config.HelpText)
+		if !ok {
+			panic(fmt.Sprintf(
+				"HelpText for field %q (%T) is not a `string` or `function(context) string`, got %T",
+				r.Name(), r.val, f.Config.HelpText,
+			))
+		}
+		return t
+	}
+
+	if !bitcheck.Isnt(f.flags, flagIsHelper|flagIsPtrHelper) && !f.isNil(r.val) {
+		var val any
+		if bitcheck.Is(f.flags, flagIsHelper) {
+			val = *r.val
+		} else {
+			val = r.val
+		}
+
+		labeler := val.(attrs.Helper)
+		label := labeler.HelpText(ctx)
+		if label != "" {
+			return label
+		}
+	}
+
 	return ""
 }
 
-func (r *relWithFromField) From() attrs.RelationTarget {
-	return &relWithField{
-		RelationTarget: r.Relation.From(),
-		fld:            r.fld,
-	}
-}
+func (r *ptrField[M, V]) Instance() attrs.Definer { return r.obj }
 
-func (r *ptrField[M, V]) Rel() attrs.Relation {
-	rel := r.useOpts().Rel()
-	if rel != nil {
-		return &relWithFromField{Relation: rel, fld: r}
+func (r *ptrField[M, V]) Rel() (rel attrs.Relation) {
+	f := r.useOpts()
+
+	if f.Config.RelForeignKey == nil &&
+		f.Config.RelManyToMany == nil &&
+		f.Config.RelOneToOne == nil &&
+		f.Config.RelForeignKeyReverse == nil {
+		return nil
 	}
-	return nil
+
+	if r.defs == nil || attrs.ContextHasFlag(r.defs.Context(), attrs.CtxFlagRegistering) {
+		rel = f.Config.RelFromConfig(nil, r)
+	} else {
+		rel = f.Config.RelFromConfig(reflect.TypeOf(r.obj), r)
+	}
+
+	return rel
 }
 
 func (r *ptrField[M, V]) ColumnName() string {
 
 	if bitcheck.Is(r.useOpts().flags, flagHasColumnName) {
-		return r.opts.ColumnName()
+		if r.useOpts().Config.Column != "" {
+			return r.useOpts().Config.Column
+		}
 	}
 
 	var rel = r.Rel()
@@ -480,12 +585,16 @@ func (r *ptrField[M, V]) ColumnName() string {
 
 	return attrs.ColumnName(r.Name())
 }
-func (r *ptrField[M, V]) Type() reflect.Type    { return r.useOpts().Type() }
-func (r *ptrField[M, V]) Attrs() map[string]any { return r.useOpts().Attrs() }
-func (r *ptrField[M, V]) IsPrimary() bool       { return r.useOpts().IsPrimary() }
-func (r *ptrField[M, V]) AllowNull() bool       { return r.useOpts().AllowNull() }
-func (r *ptrField[M, V]) AllowBlank() bool      { return r.useOpts().AllowBlank() }
-func (r *ptrField[M, V]) AllowEdit() bool       { return r.useOpts().AllowEdit() }
+func (r *ptrField[M, V]) Type() reflect.Type { return reflect.TypeFor[V]() }
+func (r *ptrField[M, V]) Attrs() map[string]any {
+	atts := r.useOpts().Attrs()
+	atts[attrs.AttrNameKey] = r.Name()
+	return atts
+}
+func (r *ptrField[M, V]) IsPrimary() bool  { return r.useOpts().IsPrimary() }
+func (r *ptrField[M, V]) AllowNull() bool  { return r.useOpts().AllowNull() }
+func (r *ptrField[M, V]) AllowBlank() bool { return r.useOpts().AllowBlank() }
+func (r *ptrField[M, V]) AllowEdit() bool  { return r.useOpts().AllowEdit() }
 func (r *ptrField[M, V]) Options(ctx context.Context) ([]attrs.Option, error) {
 	opts, _, err := attrs.TryOptions(ctx, r.useOpts().Config.Options, r.obj)
 	return opts, err
@@ -496,9 +605,9 @@ func (r *ptrField[M, V]) Options(ctx context.Context) ([]attrs.Option, error) {
 // impact of this is negligible, but utility is great for spaghetti code, allowing
 // for deep dependencies on instance values to determine which formfield to use
 func (r *ptrField[M, V]) FormField() fields.Field {
-	conf := r.useOpts().FieldDef.Config
+	conf := r.useOpts().Config
 	opts := conf.FormOptions(r)
-	return conf.GetFormField(r, r.dst, opts...)
+	return conf.GetFormField(r, reflect.ValueOf(r.val), opts...)
 }
 
 func (r *ptrField[M, V]) ToString() string { return attrs.ToString(r.GetValue()) }
@@ -621,7 +730,7 @@ func (r *ptrField[M, V]) Scan(v any) error {
 		if (!newModel.IsValid() || newModel.IsNil()) && r.opts.typ.Kind() == reflect.Interface {
 			rel := r.Rel()
 			if rel != nil && (rel.Type() != attrs.RelManyToOne && rel.Type() != attrs.RelOneToOne) {
-				return fmt.Errorf("%s is not valid for field %q", newModel, r.fieldName)
+				return fmt.Errorf("%s is not valid for field %q", newModel, r.Name())
 			}
 
 			newModel = reflect.New(reflect.TypeOf(rel.Model()).Elem())
@@ -629,7 +738,7 @@ func (r *ptrField[M, V]) Scan(v any) error {
 		}
 
 		if !newModel.IsValid() || newModel.IsNil() {
-			return fmt.Errorf("%s is not valid for field %q", newModel, r.fieldName)
+			return fmt.Errorf("%s is not valid for field %q", newModel, r.Name())
 		}
 
 		if err := attrs.SetPrimaryKey(r.defs.Context(), newModelV.(attrs.Definer), v); err != nil {
@@ -683,7 +792,7 @@ func (r *ptrField[K, V]) newValue() (v V) {
 }
 
 func (r *ptrField[M, V]) set(rv reflect.Value) error {
-	r.dst.Elem().Set(rv)
+	reflect.ValueOf(r.val).Elem().Set(rv)
 	return r.wasSet(nil)
 }
 
@@ -705,13 +814,13 @@ func (r *ptrField[M, V]) get(val *V) V {
 
 	if bitcheck.Is(r.opts.flags, flagIsPtrBinder) {
 		if err := any(val).(attrs.Binder).BindToModel(r.obj, r); err != nil {
-			r.opts.bindError(err)
+			r.opts.errorBound(err)
 		}
 	}
 
 	if bitcheck.Is(r.opts.flags, flagIsBinder) && !r.opts.isNil(r.val) {
 		if err := any(*val).(attrs.Binder).BindToModel(r.obj, r); err != nil {
-			r.opts.bindError(err)
+			r.opts.errorBound(err)
 		}
 	}
 

@@ -3,7 +3,7 @@ package drivers
 import (
 	"database/sql"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/mail"
 	"reflect"
 	"strconv"
@@ -187,6 +187,7 @@ type (
 	JSON[T any] struct {
 		Data T
 		Null bool
+		// Raw  jsontext.Value
 	}
 	UUID  uuid.UUID
 	ULID  ulid.ULID
@@ -531,8 +532,29 @@ func (t JSON[T]) IsZero() bool {
 	return isZero(val)
 }
 
+//	func (t JSON[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
+//		if t.Null {
+//			return json.MarshalEncode(enc, nil)
+//		}
+//
+//		buf := new(bytes.Buffer)
+//		sub := jsontext.NewEncoder(buf, enc.Options())
+//		err := json.MarshalEncode(sub, t.Data)
+//		if err != nil {
+//			t.Raw = buf.Bytes()
+//			enc.WriteValue(t.Raw)
+//		}
+//
+//		return err
+//	}
+//
+//	func (t JSON[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+//		var newT T
+//		return json.UnmarshalDecode(dec, &newT)
+//	}
+
 func (t JSON[T]) Value() (driver.Value, error) {
-	var bytes, err = json.Marshal(t.Data)
+	var bytes, err = t.MarshalJSON()
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to marshal Text value")
 	}
@@ -559,11 +581,14 @@ func (j *JSON[T]) Scan(value any) error {
 		j.Data = newT
 		return nil
 	}
+
 	if err := json.Unmarshal(bytes, &newT); err != nil {
 		return errors.Wrap(err, "failed to unmarshal JSON value")
 	}
+
 	j.Null = false
 	j.Data = newT
+	// j.Raw = bytes
 	return nil
 }
 
@@ -571,7 +596,9 @@ func (t JSON[T]) MarshalJSON() ([]byte, error) {
 	if t.Null {
 		return json.Marshal(nil)
 	}
-	return json.Marshal(t.Data)
+	raw, err := json.Marshal(t.Data)
+	// t.Raw = raw
+	return raw, err
 }
 
 func (t *JSON[T]) UnmarshalJSON(data []byte) error {

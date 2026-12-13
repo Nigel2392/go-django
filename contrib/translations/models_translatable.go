@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"reflect"
 
+	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
@@ -119,6 +120,16 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 //	func (t *TranslatableMixin[T]) AdminTranslatableMixinBulkActions(r *http.Request, model T, items *[]admin.BulkAction[T]) {
 //
 //	}
+
+// %sLogEntryTitle
+func (t *TranslatableMixin[T]) TranslatableMixinLogEntryTitle(r *http.Request, def auditlogs.Definition, log auditlogs.LogEntry, title *[]string) {
+
+	if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
+		return
+	}
+
+	*title = append(*title, fmt.Sprintf("(%s)", t.Locale.LanguageTag.String()))
+}
 
 // DjangoRequestParameters_For_%s
 func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *http.Request, model attrs.Definer, params httputils.RequestParameters) {

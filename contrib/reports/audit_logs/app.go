@@ -68,8 +68,10 @@ func NewAppConfig() django.AppConfig {
 		"reports",
 	}
 
+	MODEL := registry.defaultEntry
+
 	Logs.ModelObjects = []attrs.Definer{
-		&Entry{},
+		MODEL,
 	}
 
 	Logs.Init = func(settings django.Settings, db drivers.Database) error {
@@ -80,7 +82,7 @@ func NewAppConfig() django.AppConfig {
 				return fmt.Errorf("failed to get schema editor: %w", err)
 			}
 
-			var table = migrator.NewModelTable(&Entry{})
+			var table = migrator.NewModelTable(MODEL)
 			if err := schemaEditor.CreateTable(context.Background(), table, true); err != nil {
 				return fmt.Errorf("failed to create pages table: %w", err)
 			}
@@ -94,7 +96,7 @@ func NewAppConfig() django.AppConfig {
 
 		reports.RegisterMenuItem(func(r *http.Request) []menu.MenuItem {
 			var auditLogItem = &menu.Item{
-				Label:  trans.T(r.Context(), "Audit Logs"),
+				Label: trans.T(r.Context(), "Audit Logs"),
 				// Hide the Audit Logs menu entry when the user lacks auditlogs:list permission.
 				Hidden: !permissions.HasPermission(r, "auditlogs:list"),
 				Link: func() string {
@@ -115,7 +117,7 @@ func NewAppConfig() django.AppConfig {
 					return trans.P(ctx, "Event", "Events", count)
 				},
 				QuerySet: func(r *http.Request) *queries.QuerySet[attrs.Definer] {
-					return queries.GetQuerySet[attrs.Definer](&Entry{})
+					return queries.GetQuerySet[attrs.Definer](MODEL)
 				},
 				URL: func(r *http.Request) string {
 					return a.Reverse(Logs.AppName)
@@ -286,16 +288,18 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 
 	var adminCtx = adminSite.NewContext(r, nil)
 
-	var filter = filters.NewFilters[*Entry](
+	var filter = filters.NewFilters[LogEntry](
 		r.Context(), "filters",
 	)
 
-	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[*Entry]]{
+	var MODEL = registry.defaultEntry
+
+	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[LogEntry]]{
 		SpecName: "type",
 		FormField: fields.CharField(fields.Widget(
 			options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
 				var vals, err = queries.
-					GetQuerySet(&Entry{}).
+					GetQuerySet(MODEL).
 					Filter("Type__isnull", false).
 					Distinct().
 					OrderBy("Type").
@@ -330,7 +334,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 				return opts
 			}, options.IncludeBlank(true)),
 		)),
-		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Entry]) (*queries.QuerySet[*Entry], error) {
+		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[LogEntry]) (*queries.QuerySet[LogEntry], error) {
 			if fields.IsZero(value) {
 				return object, nil
 			}
@@ -339,10 +343,10 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 		},
 	})
 
-	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[*Entry]]{
+	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[LogEntry]]{
 		SpecName:  "object_id",
 		FormField: fields.CharField(),
-		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Entry]) (*queries.QuerySet[*Entry], error) {
+		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[LogEntry]) (*queries.QuerySet[LogEntry], error) {
 			if fields.IsZero(value) {
 				return object, nil
 			}
@@ -355,12 +359,12 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 		},
 	})
 
-	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[*Entry]]{
+	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[LogEntry]]{
 		SpecName: "content_type",
 		FormField: fields.CharField(fields.Widget(
 			options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
 				var vals, err = queries.
-					GetQuerySet(&Entry{}).
+					GetQuerySet(MODEL).
 					Distinct().
 					Filter(expr.Q("ContentType", "").Not(true)).
 					ValuesList("ContentType")
@@ -385,7 +389,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 				return opts
 			}, options.IncludeBlank(true)),
 		)),
-		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Entry]) (*queries.QuerySet[*Entry], error) {
+		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[LogEntry]) (*queries.QuerySet[LogEntry], error) {
 			if fields.IsZero(value) {
 				return object, nil
 			}
@@ -394,7 +398,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 		},
 	})
 
-	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[*Entry]]{
+	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[LogEntry]]{
 		SpecName: "user",
 		FormField: fields.CharField(fields.Widget(
 			options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
@@ -411,7 +415,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 					GetQuerySet(userModel).
 					Filter(
 						fmt.Sprintf("%s__in", pkField.Name()),
-						queries.Objects(&Entry{}).
+						queries.Objects(MODEL).
 							Select("User").
 							Distinct(),
 					).
@@ -449,7 +453,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 				return opts
 			}, options.IncludeBlank(true)),
 		)),
-		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Entry]) (*queries.QuerySet[*Entry], error) {
+		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[LogEntry]) (*queries.QuerySet[LogEntry], error) {
 			if fields.IsZero(value) {
 				return object, nil
 			}
@@ -458,7 +462,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 		},
 	})
 
-	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[*Entry]]{
+	filter.Add(&filters.BaseFilterSpec[*queries.QuerySet[LogEntry]]{
 		SpecName: "level",
 		FormField: fields.CharField(fields.Widget(
 			options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
@@ -470,7 +474,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 				}
 			}, options.IncludeBlank(true)),
 		)),
-		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*Entry]) (*queries.QuerySet[*Entry], error) {
+		Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[LogEntry]) (*queries.QuerySet[LogEntry], error) {
 			if fields.IsZero(value) {
 				return object, nil
 			}
@@ -493,7 +497,7 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 
 	var err error
 	var qs = queries.
-		GetQuerySet(&Entry{}).
+		GetQuerySet[LogEntry](MODEL).
 		SelectRelated("User").
 		OrderBy("-Timestamp")
 
@@ -507,9 +511,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 		return
 	}
 
-	var exportMixin = &list.ListExportMixin[*Entry]{
-		Model:  &Entry{},
-		Export: list.ExportCSV[*Entry],
+	var exportMixin = &list.ListExportMixin[LogEntry]{
+		Model:  MODEL,
+		Export: list.ExportCSV[LogEntry],
 	}
 
 	w, r, err = exportMixin.Hijack(w, r, nil, qs, adminCtx)

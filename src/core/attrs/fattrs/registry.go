@@ -46,7 +46,13 @@ func optionsKey(name string, extra []string) string {
 		return name
 	}
 
-	var key strings.Builder
+	var l = len(name)
+	for _, n := range extra {
+		l += len(n) + 1
+	}
+
+	key := strings.Builder{}
+	key.Grow(l)
 	key.WriteString(name)
 	for _, part := range extra {
 		key.WriteByte(':')

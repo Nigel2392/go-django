@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -118,6 +119,29 @@ func TryOptions(ctx context.Context, optVal any, modelType Definer) (opts []Opti
 //
 // This defines the general behaviour of fields, albeit in forms or queries.
 type Config struct {
+	Column               string                                        `json:"column,omitempty"`        // The name of the column in the database
+	Default              any                                           `json:"default,omitempty"`       // The default value for the field (or a function that takes in the object type and returns the default value)
+	RelForeignKey        Relation                                      `json:"-"`                       // The related object for the field (foreign key)
+	RelManyToMany        Relation                                      `json:"-"`                       // The related objects for the field (many to many, not implemented
+	RelOneToOne          Relation                                      `json:"-"`                       // The related object for the field (one to one, not implemented)
+	RelForeignKeyReverse Relation                                      `json:"-"`                       // The reverse foreign key for the field (not implemented)
+	Label                any                                           `json:"-"`                       // The label for the field
+	HelpText             any                                           `json:"-"`                       // The help text for the field
+	Options              OptionsType                                   `json:"-"`                       // options for the field
+	NameOverride         string                                        `json:"name_override,omitempty"` // An optional override for the field name
+	ReverseAlias         string                                        `json:"reverse_alias,omitempty"` // The reverse alias for the field
+	Attributes           map[string]interface{}                        `json:"attributes,omitempty"`    // The attributes for the field
+	WidgetAttrs          map[string]string                             `json:"widgetAttrs,omitempty"`   // The attributes for the widget
+	FormField            func(opts ...func(fields.Field)) fields.Field `json:"-"`                       // The form field for the field
+	FormWidget           func(Config) widgets.Widget                   `json:"-"`                       // The form widget for the field
+	OnInit               func(Definer, *FieldDef, *Config) *Config     `json:"-"`                       // A function that is called when the field is initialized
+	Validators           []func(interface{}) error                     `json:"-"`                       // Validators for the field
+	Precision            int                                           `json:"precision,omitempty"`     // Decimal precision
+	Scale                int                                           `json:"scale,omitempty"`         // Decimal scale
+	MinLength            int64                                         `json:"min_length,omitempty"`    // The minimum length of the field
+	MaxLength            int64                                         `json:"max_length,omitempty"`    // The maximum length of the field
+	MinValue             float64                                       `json:"min_value,omitempty"`     // The minimum value of the field
+	MaxValue             float64                                       `json:"max_value,omitempty"`     // The maximum value of the field
 	AutoInit             bool                                          `json:"auto_init,omitempty"`     // Whether the parent struct should be initialized automatically if the field is an embedded field
 	Null                 bool                                          `json:"allow_null"`              // Whether the field allows null values
 	Blank                bool                                          `json:"allow_blank"`             // Whether the field allows blank values
@@ -126,29 +150,74 @@ type Config struct {
 	IsEmbedded           bool                                          `json:"is_embedded,omitempty"`   // Whether the field is an embedded field
 	AutoNowAdd           bool                                          `json:"auto_now_add,omitempty"`  // Wether a time value should be automatically populated with time.Now on model creation
 	AutoNow              bool                                          `json:"auto_now,omitempty"`      // Wether a time value should be automatically populated with time.Now on model update
-	Precision            int                                           `json:"precision,omitempty"`     // Decimal precision
-	Scale                int                                           `json:"scale,omitempty"`         // Decimal scale
-	NameOverride         string                                        `json:"name_override,omitempty"` // An optional override for the field name
-	Label                any                                           `json:"-"`                       // The label for the field
-	HelpText             any                                           `json:"-"`                       // The help text for the field
-	Column               string                                        `json:"column,omitempty"`        // The name of the column in the database
-	MinLength            int64                                         `json:"min_length,omitempty"`    // The minimum length of the field
-	MaxLength            int64                                         `json:"max_length,omitempty"`    // The maximum length of the field
-	MinValue             float64                                       `json:"min_value,omitempty"`     // The minimum value of the field
-	MaxValue             float64                                       `json:"max_value,omitempty"`     // The maximum value of the field
-	Attributes           map[string]interface{}                        `json:"attributes,omitempty"`    // The attributes for the field
-	ReverseAlias         string                                        `json:"reverse_alias,omitempty"` // The reverse alias for the field
-	RelForeignKey        Relation                                      `json:"-"`                       // The related object for the field (foreign key)
-	RelManyToMany        Relation                                      `json:"-"`                       // The related objects for the field (many to many, not implemented
-	RelOneToOne          Relation                                      `json:"-"`                       // The related object for the field (one to one, not implemented)
-	RelForeignKeyReverse Relation                                      `json:"-"`                       // The reverse foreign key for the field (not implemented)
-	Default              any                                           `json:"default,omitempty"`       // The default value for the field (or a function that takes in the object type and returns the default value)
-	Options              OptionsType                                   `json:"-"`                       // options for the field
-	WidgetAttrs          map[string]string                             `json:"widgetAttrs,omitempty"`   // The attributes for the widget
-	Validators           []func(interface{}) error                     `json:"-"`                       // Validators for the field
-	FormField            func(opts ...func(fields.Field)) fields.Field `json:"-"`                       // The form field for the field
-	FormWidget           func(Config) widgets.Widget                   `json:"-"`                       // The form widget for the field
-	OnInit               func(Definer, *FieldDef, *Config) *Config     `json:"-"`                       // A function that is called when the field is initialized
+}
+
+func (f *Config) RelFromConfig(modelTyp reflect.Type, field FieldDefinition) Relation {
+
+	if f.RelForeignKey == nil &&
+		f.RelManyToMany == nil &&
+		f.RelOneToOne == nil &&
+		f.RelForeignKeyReverse == nil {
+		return nil
+	}
+
+	if modelTyp == nil {
+		return f.relFromConfig(field)
+	}
+
+	fieldName := field.Name()
+	mdl, ok := modelReg[modelTyp]
+	if !ok {
+		return f.relFromConfig(field)
+	}
+
+	rel, ok := mdl.forward.Get(fieldName)
+	if ok {
+		return rel
+	}
+
+	rel, ok = mdl.reverse.Get(fieldName)
+	if ok {
+		return rel
+	}
+
+	return f.relFromConfig(field)
+
+}
+
+func (f *Config) relFromConfig(field FieldDefinition) Relation {
+	var (
+		rel Relation
+		typ RelationType
+	)
+
+	switch {
+	case f.RelForeignKey != nil:
+		rel = f.RelForeignKey
+		typ = RelManyToOne
+	case f.RelManyToMany != nil:
+		rel = f.RelManyToMany
+		typ = RelManyToMany
+	case f.RelOneToOne != nil:
+		rel = f.RelOneToOne
+		typ = RelOneToOne
+	case f.RelForeignKeyReverse != nil:
+		rel = f.RelForeignKeyReverse
+		typ = RelOneToMany
+	}
+
+	if rel == nil {
+		return nil
+	}
+
+	return &typedRelation{
+		typ: typ,
+		from: &relationTarget{
+			model: field.Instance(),
+			field: field,
+		},
+		Relation: rel,
+	}
 }
 
 func (f *Config) FormOptions[FIELD Field](field FIELD) []func(fields.Field) {
@@ -390,4 +459,58 @@ func (f *Config) AllowEdit() bool {
 
 func (f *Config) Embedded() bool {
 	return f.IsEmbedded
+}
+
+func (f *Config) ConfigCheck(ctx context.Context, field FieldDefinition, model Definer) []checks.Message {
+	var messages []checks.Message
+
+	if f.MaxLength < 0 || f.MaxLength < f.MinLength && f.MaxLength > 0 {
+		var messageText = fmt.Sprintf(
+			"Field \"%s\" in model \"%T\" has an invalid max_length (%d)",
+			field.Name(), model, f.MaxLength,
+		)
+		messages = append(messages, checks.Error(
+			"field.invalid_max_length",
+			messageText,
+			field, "",
+		))
+	}
+
+	if f.MinLength < 0 {
+		var messageText = fmt.Sprintf(
+			"Field \"%s\" in model \"%T\" has an invalid min_length (%d).",
+			field.Name(), model, f.MinLength,
+		)
+		messages = append(messages, checks.Error(
+			"field.invalid_min_length",
+			messageText,
+			field, "",
+		))
+	}
+
+	if f.MaxLength > 0 && f.MinLength > 0 && f.MaxLength < f.MinLength {
+		var messageText = fmt.Sprintf(
+			"Field \"%s\" in model \"%T\" has an invalid max_length (%d) less than min_length (%d).",
+			field.Name(), model, f.MaxLength, f.MinLength,
+		)
+		messages = append(messages, checks.Error(
+			"field.invalid_length",
+			messageText,
+			field, "",
+		))
+	}
+
+	if f.MaxValue < f.MinValue && f.MaxValue > 0 {
+		var messageText = fmt.Sprintf(
+			"Field \"%s\" in model \"%T\" has an invalid max_value (%f) less than min_value (%f).",
+			field.Name(), model, f.MaxValue, f.MinValue,
+		)
+		messages = append(messages, checks.Error(
+			"field.invalid_value",
+			messageText,
+			field, "",
+		))
+	}
+
+	return messages
 }

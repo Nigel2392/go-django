@@ -35,41 +35,6 @@ var (
 	_modelFields = make(map[reflect.Type]map[string][]func(*Config))
 )
 
-func relFromConfig(f FieldDefinition, cnf *Config) Relation {
-	var (
-		rel Relation
-		typ RelationType
-	)
-
-	switch {
-	case cnf.RelForeignKey != nil:
-		rel = cnf.RelForeignKey
-		typ = RelManyToOne
-	case cnf.RelManyToMany != nil:
-		rel = cnf.RelManyToMany
-		typ = RelManyToMany
-	case cnf.RelOneToOne != nil:
-		rel = cnf.RelOneToOne
-		typ = RelOneToOne
-	case cnf.RelForeignKeyReverse != nil:
-		rel = cnf.RelForeignKeyReverse
-		typ = RelOneToMany
-	}
-
-	if rel != nil {
-		return &typedRelation{
-			typ: typ,
-			from: &relationTarget{
-				model: f.Instance(),
-				field: f,
-			},
-			Relation: rel,
-		}
-	}
-
-	return nil
-}
-
 func RegisterConfigChange(model Definer, field string, change func(*Config)) {
 	rt := reflect.TypeOf(model)
 	fm, ok := _modelFields[rt]
@@ -269,57 +234,7 @@ func (f *FieldDef) StructField() *reflect.StructField {
 }
 
 func (f *FieldDef) Check(ctx context.Context) []checks.Message {
-	var messages []checks.Message
-
-	if f.Config.MaxLength < 0 || f.Config.MaxLength < f.Config.MinLength && f.Config.MaxLength > 0 {
-		var messageText = fmt.Sprintf(
-			"Field \"%s\" in model \"%T\" has an invalid max_length (%d)",
-			f.Name(), f.instance_v_ptr.Interface(), f.Config.MaxLength,
-		)
-		messages = append(messages, checks.Error(
-			"field.invalid_max_length",
-			messageText,
-			f, "",
-		))
-	}
-
-	if f.Config.MinLength < 0 {
-		var messageText = fmt.Sprintf(
-			"Field \"%s\" in model \"%T\" has an invalid min_length (%d).",
-			f.Name(), f.instance_v_ptr.Interface(), f.Config.MinLength,
-		)
-		messages = append(messages, checks.Error(
-			"field.invalid_min_length",
-			messageText,
-			f, "",
-		))
-	}
-
-	if f.Config.MaxLength > 0 && f.Config.MinLength > 0 && f.Config.MaxLength < f.Config.MinLength {
-		var messageText = fmt.Sprintf(
-			"Field \"%s\" in model \"%T\" has an invalid max_length (%d) less than min_length (%d).",
-			f.Name(), f.instance_v_ptr.Interface(), f.Config.MaxLength, f.Config.MinLength,
-		)
-		messages = append(messages, checks.Error(
-			"field.invalid_length",
-			messageText,
-			f, "",
-		))
-	}
-
-	if f.Config.MaxValue < f.Config.MinValue && f.Config.MaxValue > 0 {
-		var messageText = fmt.Sprintf(
-			"Field \"%s\" in model \"%T\" has an invalid max_value (%f) less than min_value (%f).",
-			f.Name(), f.instance_v_ptr.Interface(), f.Config.MaxValue, f.Config.MinValue,
-		)
-		messages = append(messages, checks.Error(
-			"field.invalid_value",
-			messageText,
-			f, "",
-		))
-	}
-
-	return messages
+	return f.ConfigCheck(ctx, f, f.instance_v_ptr.Interface().(Definer))
 }
 
 // model is equal to instance_t
@@ -491,25 +406,10 @@ func (f *FieldDef) Rel() Relation {
 	}
 
 	if f.defs == nil || ContextHasFlag(f.defs.Context(), CtxFlagRegistering) {
-		return relFromConfig(f, f.Config)
+		return f.Config.RelFromConfig(nil, f)
 	}
 
-	mdl, ok := modelReg[f.instance_v_ptr.Type()]
-	if !ok {
-		return relFromConfig(f, f.Config)
-	}
-
-	rel, ok := mdl.forward.Get(f.Name())
-	if ok {
-		return rel
-	}
-
-	rel, ok = mdl.reverse.Get(f.Name())
-	if !ok {
-		return relFromConfig(f, f.Config)
-	}
-
-	return rel
+	return f.Config.RelFromConfig(f.instance_v_ptr.Type(), f)
 }
 
 func (f *FieldDef) Options(ctx context.Context) ([]Option, error) {

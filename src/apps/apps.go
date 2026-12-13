@@ -186,10 +186,12 @@ func (a *AppConfig) Check(ctx context.Context, settings django.Settings) []check
 
 			var _, ok = drivers.DBType(field)
 			if !ok {
-				messages = append(messages, checks.Warning(
+				messages = append(messages, checks.Warningf(
 					"field.invalid_db_type",
-					"Field does not have a valid database type",
+					"Field does not have a valid database type for %s",
 					field,
+					"",
+					field.Type(),
 				))
 				continue
 			}

@@ -21,7 +21,19 @@ type BoundDefinition struct {
 }
 
 func (bd BoundDefinition) Label() string {
-	return bd.Definition.GetLabel(bd.Request, bd.LogEntry)
+	var titleList = []string{
+		bd.Definition.GetLabel(bd.Request, bd.LogEntry),
+	}
+
+	TitleEmbedders.Call(
+		bd.LogEntry,
+		bd.Request,
+		bd.Definition,
+		bd.LogEntry,
+		&titleList,
+	)
+
+	return strings.Join(titleList, " ")
 }
 
 func (bd BoundDefinition) Message() any {
@@ -43,6 +55,14 @@ func (bd BoundDefinition) Actions() []LogEntryAction {
 		typ   = bd.LogEntry.Type()
 		cType = bd.LogEntry.ContentType()
 		objId = bd.LogEntry.ObjectID()
+	)
+
+	ActionEmbedders.Call(
+		bd.LogEntry,
+		bd.Request,
+		bd.Definition,
+		bd.LogEntry,
+		&actions,
 	)
 
 	actions = append(actions, &BaseAction{
