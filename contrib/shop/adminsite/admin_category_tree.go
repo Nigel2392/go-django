@@ -20,6 +20,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 )
@@ -235,14 +236,17 @@ func (v categoryAddChildView) Bind(_ http.ResponseWriter, r *http.Request) (view
 			c.Set("parent_node", parent)
 			if req.URL.Query().Get("_next") == "" {
 				if childrenURL, impl, err := adminSite.ModelURL(v.Model, treenode.URL_CHILDREN, parent.ID); impl && err == nil {
-					c.Set("BackURL", childrenURL)
+					params, _ := httputils.RequestParametersFromContext(r.Context())
+					c.Set("BackURL", params.EncodeForURL(childrenURL))
 				}
 			}
+
 			if ps, ok := c.(interface{ SetPage(admin.PageOptions) }); ok {
 				breadcrumbs, err := categoryBreadcrumbs(req, adminSite, v.Model, parent, true)
 				if err != nil {
 					return nil, err
 				}
+
 				ps.SetPage(admin.PageOptions{
 					TitleFn:     trans.S("Add Child %s to %q", v.Model.GetLabel(req.Context()), parent.Name),
 					BreadCrumbs: breadcrumbs,
@@ -277,8 +281,10 @@ func categoryBreadcrumbs(r *http.Request, adminSite *admin.Admin, model admin.Mo
 	rootCrumb := admin.BreadCrumb{
 		Title: trans.T(r.Context(), "Root %s", model.GetPluralLabel(r.Context())),
 	}
+
+	params, _ := httputils.RequestParametersFromContext(r.Context())
 	if rootURL, impl, err := adminSite.ModelURL(model, admin.URL_INDEX); err == nil && impl {
-		rootCrumb.URL = rootURL
+		rootCrumb.URL = params.EncodeForURL(rootURL)
 	}
 	breadcrumbs = append(breadcrumbs, rootCrumb)
 
@@ -307,7 +313,7 @@ func categoryBreadcrumbs(r *http.Request, adminSite *admin.Admin, model admin.Mo
 			}
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: attrs.ToString(anc),
-				URL:   ancURL,
+				URL:   params.EncodeForURL(ancURL),
 			})
 		}
 	}
@@ -317,7 +323,7 @@ func categoryBreadcrumbs(r *http.Request, adminSite *admin.Admin, model admin.Mo
 	}
 	if urlForLast && parent.ID != 0 {
 		if nodeURL, impl, err := adminSite.ModelURL(model, treenode.URL_CHILDREN, parent.ID); err == nil && impl {
-			last.URL = nodeURL
+			last.URL = params.EncodeForURL(nodeURL)
 		}
 	}
 	breadcrumbs = append(breadcrumbs, last)

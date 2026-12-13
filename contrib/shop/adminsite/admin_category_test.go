@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
+	"github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/session"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
@@ -1163,5 +1166,232 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 	packed, _ := filterForm.Attr("data-treemenu-filters-filters-value")
 	if !strings.Contains(packed, "django.translations.MenuLocaleFilter") || !strings.Contains(packed, "__loc") {
 		t.Fatalf("unexpected telepath packed menu filters: %s", packed)
+	}
+}
+
+func registerCategoryChooserTemplates(t *testing.T) {
+	t.Helper()
+	chooserTplDir := filepath.Join("..", "..", "chooser", "assets", "templates")
+	tpl.Add(tpl.Config{
+		AppName: "chooser",
+		FS:      os.DirFS(chooserTplDir),
+	})
+	treenodeTplDir := filepath.Join("..", "..", "treenode", "assets", "templates")
+	tpl.Add(tpl.Config{
+		AppName: "treenode",
+		FS:      os.DirFS(treenodeTplDir),
+	})
+}
+
+func TestCategoryTreeLocaleSpecificCreation(t *testing.T) {
+	nlBE := trans.NewTag("nl", countries.BE)
+	deDE := trans.FromCountry(countries.DE)
+
+	env := newCategoryTestEnv(
+		t,
+		&testCategoryUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
+		newTestPermTester(true),
+	)
+	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, []trans.Tag{nlBE, deDE})
+	env.App.Settings.Set(trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE, nlBE)
+
+	registerCategoryChooserTemplates(t)
+
+	qs := categoryQS(t)
+
+	// 1. Root list view with ?__loc=DE renders locale switcher and propagates __loc=DE to Add Root link.
+	recListDE := env.get("/staff/apps/shop/category/?__loc=DE")
+	if recListDE.Code != http.StatusOK {
+		t.Fatalf("GET root list DE -> %d: %s", recListDE.Code, recListDE.Body.String())
+	}
+	assertNoAdminURLLeaks(t, recListDE.Body.String())
+	if !strings.Contains(recListDE.Body.String(), "translatable-mixin--locale-selector") {
+		t.Fatal("expected locale selector on root category list")
+	}
+	docListDE := env.parseHTML(recListDE)
+	addRootLinkDE, exists := docListDE.Find(`a[href^="/staff/apps/shop/category/add/"]`).Attr("href")
+	if !exists {
+		t.Fatalf("expected Add Root Category link on DE list; body:\n%s", recListDE.Body.String())
+	}
+	addRootParsed, err := url.Parse(addRootLinkDE)
+	if err != nil {
+		t.Fatalf("parse Add Root href %q: %v", addRootLinkDE, err)
+	}
+	if gotLoc := addRootParsed.Query().Get(translations.LOCALE_PARAM); gotLoc != "DE" {
+		t.Fatalf("Add Root href %q missing __loc=DE (got %q)", addRootLinkDE, gotLoc)
+	}
+
+	// 2. GET + POST Add Root with ?__loc=DE persists a German root category with non-zero TranslationKey.
+	recGetAddDE := env.get("/staff/apps/shop/category/add/?__loc=DE")
+	if recGetAddDE.Code != http.StatusOK {
+		t.Fatalf("GET add root DE -> %d: %s", recGetAddDE.Code, recGetAddDE.Body.String())
+	}
+	recPostDE := env.postForm("/staff/apps/shop/category/add/?__loc=DE", url.Values{
+		"Name": {"Elektronik"},
+		"Slug": {"elektronik"},
+	})
+	if recPostDE.Code != http.StatusSeeOther {
+		t.Fatalf("POST add root DE -> %d: %s", recPostDE.Code, recPostDE.Body.String())
+	}
+	deRootRow, err := qs.Filter("Slug", "elektronik").Get()
+	if err != nil {
+		t.Fatalf("query German root category: %v", err)
+	}
+	deRoot := deRootRow.Object
+	if deRoot.Locale == nil || deRoot.Locale.LanguageTag != deDE {
+		t.Fatalf("German root Locale = %v, want %v", deRoot.Locale, deDE)
+	}
+	if attrs.IsZero(deRoot.TranslationKey) {
+		t.Fatal("expected non-zero TranslationKey on German root category")
+	}
+
+	// 3. POST Add Root with ?__loc=nl-BE persists a Dutch root category with distinct TranslationKey.
+	recPostNL := env.postForm("/staff/apps/shop/category/add/?__loc=nl-BE", url.Values{
+		"Name": {"Elektronica"},
+		"Slug": {"elektronica"},
+	})
+	if recPostNL.Code != http.StatusSeeOther {
+		t.Fatalf("POST add root nl-BE -> %d: %s", recPostNL.Code, recPostNL.Body.String())
+	}
+	nlRootRow, err := qs.Filter("Slug", "elektronica").Get()
+	if err != nil {
+		t.Fatalf("query Dutch root category: %v", err)
+	}
+	nlRoot := nlRootRow.Object
+	if nlRoot.Locale == nil || nlRoot.Locale.LanguageTag != nlBE {
+		t.Fatalf("Dutch root Locale = %v, want %v", nlRoot.Locale, nlBE)
+	}
+	if attrs.IsZero(nlRoot.TranslationKey) || nlRoot.TranslationKey == deRoot.TranslationKey {
+		t.Fatalf("Dutch root TranslationKey = %q (deRoot = %q), want distinct non-zero ULID", nlRoot.TranslationKey, deRoot.TranslationKey)
+	}
+
+	// 4. POST Add Root without ?__loc= falls back to configured default locale (nl-BE).
+	recPostDefault := env.postForm("/staff/apps/shop/category/add/", url.Values{
+		"Name": {"Boeken"},
+		"Slug": {"boeken"},
+	})
+	if recPostDefault.Code != http.StatusSeeOther {
+		t.Fatalf("POST add root default -> %d: %s", recPostDefault.Code, recPostDefault.Body.String())
+	}
+	defaultRootRow, err := qs.Filter("Slug", "boeken").Get()
+	if err != nil {
+		t.Fatalf("query default root category: %v", err)
+	}
+	if defaultRootRow.Object.Locale == nil || defaultRootRow.Object.Locale.LanguageTag != nlBE {
+		t.Fatalf("default root Locale = %v, want %v", defaultRootRow.Object.Locale, nlBE)
+	}
+
+	// 5. Root list filters strictly by ?__loc= after creation.
+	recFilteredDE := env.get("/staff/apps/shop/category/?__loc=DE")
+	if recFilteredDE.Code != http.StatusOK {
+		t.Fatalf("GET filtered DE list -> %d", recFilteredDE.Code)
+	}
+	if !strings.Contains(recFilteredDE.Body.String(), "Elektronik") ||
+		strings.Contains(recFilteredDE.Body.String(), "Elektronica") ||
+		strings.Contains(recFilteredDE.Body.String(), "Boeken") {
+		t.Fatalf("DE root list should contain only Elektronik; body:\n%s", recFilteredDE.Body.String())
+	}
+
+	recFilteredNL := env.get("/staff/apps/shop/category/?__loc=nl-BE")
+	if recFilteredNL.Code != http.StatusOK {
+		t.Fatalf("GET filtered nl-BE list -> %d", recFilteredNL.Code)
+	}
+	if !strings.Contains(recFilteredNL.Body.String(), "Elektronica") ||
+		!strings.Contains(recFilteredNL.Body.String(), "Boeken") ||
+		strings.Contains(recFilteredNL.Body.String(), "Elektronik") {
+		t.Fatalf("nl-BE root list should contain Elektronica & Boeken only; body:\n%s", recFilteredNL.Body.String())
+	}
+
+	// 6. Children list of German root propagates __loc=DE onto the Add Child action link.
+	recDEChildren := env.get(fmt.Sprintf("/staff/apps/shop/category/%d/", deRoot.ID))
+	if recDEChildren.Code != http.StatusOK {
+		t.Fatalf("GET German children list -> %d: %s", recDEChildren.Code, recDEChildren.Body.String())
+	}
+	docDEChildren := env.parseHTML(recDEChildren)
+	addChildHref, ok := docDEChildren.Find(fmt.Sprintf(`.page-actions a[href^="/staff/apps/shop/category/add/%d/"]`, deRoot.ID)).Attr("href")
+	if !ok {
+		t.Fatalf("expected Add Child header action for German root %d", deRoot.ID)
+	}
+	addChildParsed, err := url.Parse(addChildHref)
+	if err != nil {
+		t.Fatalf("parse Add Child href %q: %v", addChildHref, err)
+	}
+	if gotLoc := addChildParsed.Query().Get(translations.LOCALE_PARAM); gotLoc != deDE.String() {
+		t.Fatalf("Add Child href %q __loc = %q, want %q", addChildHref, gotLoc, deDE.String())
+	}
+
+	// 7. POST Add Child under German root with matching ?__loc=DE persists a German child.
+	recChildDE := env.postForm(fmt.Sprintf("/staff/apps/shop/category/add/%d/?__loc=DE", deRoot.ID), url.Values{
+		"Name": {"Handys"},
+		"Slug": {"handys"},
+	})
+	if recChildDE.Code != http.StatusSeeOther {
+		t.Fatalf("POST German child -> %d: %s", recChildDE.Code, recChildDE.Body.String())
+	}
+	deChildRow, err := qs.Filter("Slug", "handys").Get()
+	if err != nil {
+		t.Fatalf("query German child category: %v", err)
+	}
+	if deChildRow.Object.Locale == nil || deChildRow.Object.Locale.LanguageTag != deDE {
+		t.Fatalf("German child Locale = %v, want %v", deChildRow.Object.Locale, deDE)
+	}
+	if deChildRow.Object.Depth != 1 || attrs.IsZero(deChildRow.Object.TranslationKey) {
+		t.Fatalf("unexpected German child tree/translation fields: %+v", deChildRow.Object)
+	}
+
+	// 8. POST Add Child under Dutch root with mismatched ?__loc=DE is rejected without persisting.
+	recMismatch := env.postForm(fmt.Sprintf("/staff/apps/shop/category/add/%d/?__loc=DE", nlRoot.ID), url.Values{
+		"Name": {"Falsch"},
+		"Slug": {"falsch"},
+	})
+	if recMismatch.Code != http.StatusOK {
+		t.Fatalf("POST mismatched child -> %d, want 200 form error re-render", recMismatch.Code)
+	}
+	if cnt, err := qs.Filter("Slug", "falsch").Count(); err != nil || cnt != 0 {
+		t.Fatalf("mismatched child should not be persisted (count=%d, err=%v)", cnt, err)
+	}
+	if reloadedNL := mustReloadCategory(t, nlRoot.ID); reloadedNL.Numchild != 0 {
+		t.Fatalf("nlRoot.Numchild = %d after rejected child POST, want 0", reloadedNL.Numchild)
+	}
+
+	// 9. Category chooser create & list honor ?__loc=DE.
+	recChooserCreate := env.postForm("/staff/apps/shop/category/chooser/create/?__loc=DE", url.Values{
+		"chooser_form-Name": {"Audio DE"},
+		"chooser_form-Slug": {"audio-de"},
+	})
+	if recChooserCreate.Code != http.StatusOK {
+		t.Fatalf("POST chooser create DE -> %d: %s", recChooserCreate.Code, recChooserCreate.Body.String())
+	}
+	var chooserCreateResp chooser.ChooserResponse
+	if err := json.Unmarshal(recChooserCreate.Body.Bytes(), &chooserCreateResp); err != nil {
+		t.Fatalf("decode chooser create JSON: %v (body=%s)", err, recChooserCreate.Body.String())
+	}
+	if chooserCreateResp.PK == nil {
+		t.Fatalf("expected chooser create response PK, got %+v", chooserCreateResp)
+	}
+	chooserCatRow, err := qs.Filter("Slug", "audio-de").Get()
+	if err != nil {
+		t.Fatalf("query chooser-created German category: %v", err)
+	}
+	if chooserCatRow.Object.Locale == nil || chooserCatRow.Object.Locale.LanguageTag != deDE {
+		t.Fatalf("chooser-created category Locale = %v, want %v", chooserCatRow.Object.Locale, deDE)
+	}
+	if attrs.IsZero(chooserCatRow.Object.TranslationKey) {
+		t.Fatal("expected non-zero TranslationKey on chooser-created category")
+	}
+
+	recChooserListDE := env.get("/staff/apps/shop/category/chooser/list/?__loc=DE")
+	if recChooserListDE.Code != http.StatusOK {
+		t.Fatalf("GET chooser list DE -> %d: %s", recChooserListDE.Code, recChooserListDE.Body.String())
+	}
+	var chooserListResp chooser.ChooserResponse
+	if err := json.Unmarshal(recChooserListDE.Body.Bytes(), &chooserListResp); err != nil {
+		t.Fatalf("decode chooser list JSON: %v", err)
+	}
+	if !strings.Contains(chooserListResp.HTML, "Elektronik") || !strings.Contains(chooserListResp.HTML, "Audio DE") {
+		t.Fatalf("expected German categories in DE chooser list:\n%s", chooserListResp.HTML)
+	}
+	if strings.Contains(chooserListResp.HTML, "Elektronica") || strings.Contains(chooserListResp.HTML, "Boeken") {
+		t.Fatalf("DE chooser list leaked Dutch categories:\n%s", chooserListResp.HTML)
 	}
 }

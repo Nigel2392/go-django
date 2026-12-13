@@ -125,7 +125,9 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 	}
 
 	currentURL := v.currentURL(req, parent)
-	listCols, sortBuilder, err := v.getListColumns(req, currentURL)
+	// Preserve model request parameters (such as __loc) in row action _next links, title links, and bulk-action redirects.
+	nextURL := v.mutateURL(req, currentURL)
+	listCols, sortBuilder, err := v.getListColumns(req, nextURL)
 	if err != nil {
 		logger.Errorf("Failed to retrieve treenode list columns: %v", err)
 		return nil, nil, nil, except.Fail(
@@ -177,7 +179,7 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
-			return v.mixinsForView(r, lv, currentURL)
+			return v.mixinsForView(r, lv, nextURL)
 		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
@@ -189,7 +191,7 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 			return nil, nil
 		},
 		TitleFieldColumn: func(lc list.ListColumn[T]) list.ListColumn[T] {
-			return v.titleFieldColumn(lc, currentURL)
+			return v.titleFieldColumn(lc, nextURL)
 		},
 		ChangeContextFn: func(r *http.Request, qs *queries.QuerySet[T], baseCtx ctx.Context) (ctx.Context, error) {
 			var paginator = list.PaginatorFromContext[T](r.Context())
@@ -265,8 +267,8 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 			context.Set("app", v.Model.App())
 			context.Set("model", v.Model.self())
 			context.Set("actions", actions)
-			if currentURL != "" {
-				context.Set("form_action", currentURL)
+			if nextURL != "" {
+				context.Set("form_action", nextURL)
 			}
 
 			var boundBulkActions = admin.BulkActionsFromContext[T](r.Context())

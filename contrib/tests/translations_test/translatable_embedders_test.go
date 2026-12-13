@@ -541,6 +541,90 @@ func TestTranslatableMixin_TreeNodeBeforeAddChildAndMoveNodeEmbedders(t *testing
 		if err := qs.MoveNode(reloaded.Object, nlRoot2); err != nil {
 			t.Fatalf("MoveNode(same-locale) failed: %v", err)
 		}
+
+		// Adding a depth-2 child under a valid depth-1 node whose locale agrees with its root succeeds.
+		nlGrandChild := &embedTestTreeNode{Name: "NL GrandChild", Slug: "nl-grandchild"}
+		if err := nlChild2.AddChild(t.Context(), nlGrandChild); err != nil {
+			t.Fatalf("AddChild(depth-2 valid) failed: %v", err)
+		}
+		if nlGrandChild.Locale == nil || nlGrandChild.Locale.LanguageTag != nlBE {
+			t.Fatalf("depth-2 child locale = %v, want %s", nlGrandChild.Locale, nlBE)
+		}
+	})
+
+	t.Run("rejects adding child or moving node under parent whose locale disagrees with root ancestor", func(t *testing.T) {
+		_ = newEmbedTestEnv(t, true, []trans.Tag{nlBE, deDE}, &embedTestTreeNode{})
+		qs := treenode.NewTreeQuerySet(&embedTestTreeNode{}).WithContext(t.Context())
+
+		deRoot := &embedTestTreeNode{
+			Name: "DE Root", Slug: "de-root",
+			TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+				Locale: &translations.Locale{LanguageTag: deDE},
+			},
+		}
+		nlRoot := &embedTestTreeNode{
+			Name: "NL Root", Slug: "nl-root",
+			TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+				Locale: &translations.Locale{LanguageTag: nlBE},
+			},
+		}
+		if err := qs.AddRoots(deRoot, nlRoot); err != nil {
+			t.Fatalf("AddRoots failed: %v", err)
+		}
+
+		corruptChild := &embedTestTreeNode{
+			Name: "Corrupt Child", Slug: "corrupt-child",
+			TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+				Locale: &translations.Locale{LanguageTag: deDE},
+			},
+		}
+		if err := deRoot.AddChild(t.Context(), corruptChild); err != nil {
+			t.Fatalf("AddChild corruptChild failed: %v", err)
+		}
+
+		// Corrupt the child's locale directly in DB so it disagrees with its German root.
+		if _, err := queries.GetQuerySetWithContext(t.Context(), &embedTestTreeNode{}).
+			Select("Locale").
+			Filter("ID", corruptChild.ID).
+			ExplicitSave().
+			Update(&embedTestTreeNode{
+				TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+					Locale: &translations.Locale{LanguageTag: nlBE},
+				},
+			}); err != nil {
+			t.Fatalf("corrupt child locale failed: %v", err)
+		}
+
+		// Adding a child matching the corrupt parent's locale must fail because the root is DE.
+		grandChildExplicit := &embedTestTreeNode{
+			Name: "GrandChild Explicit", Slug: "grandchild-explicit",
+			TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+				Locale: &translations.Locale{LanguageTag: nlBE},
+			},
+		}
+		if err := corruptChild.AddChild(t.Context(), grandChildExplicit); err == nil || !strings.Contains(err.Error(), "whose root ancestor has locale") {
+			t.Fatalf("AddChild(explicit locale under corrupt parent) err = %v, want root ancestor mismatch error", err)
+		}
+
+		// Adding a child with nil locale under the corrupt parent must also fail.
+		grandChildNil := &embedTestTreeNode{Name: "GrandChild Nil", Slug: "grandchild-nil"}
+		if err := corruptChild.AddChild(t.Context(), grandChildNil); err == nil || !strings.Contains(err.Error(), "whose root ancestor has locale") {
+			t.Fatalf("AddChild(nil locale under corrupt parent) err = %v, want root ancestor mismatch error", err)
+		}
+
+		// Moving a valid NL child under the corrupt NL child of a DE root must fail.
+		nlMover := &embedTestTreeNode{
+			Name: "NL Mover", Slug: "nl-mover",
+			TranslatableMixin: translations.TranslatableMixin[*embedTestTreeNode]{
+				Locale: &translations.Locale{LanguageTag: nlBE},
+			},
+		}
+		if err := nlRoot.AddChild(t.Context(), nlMover); err != nil {
+			t.Fatalf("AddChild nlMover failed: %v", err)
+		}
+		if err := qs.MoveNode(nlMover, corruptChild); err == nil || !strings.Contains(err.Error(), "whose root ancestor has locale") {
+			t.Fatalf("MoveNode(under corrupt parent) err = %v, want root ancestor mismatch error", err)
+		}
 	})
 
 	t.Run("disabled makes BeforeAddChild and BeforeMoveNode no-ops", func(t *testing.T) {

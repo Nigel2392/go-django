@@ -2,16 +2,25 @@ package treenode
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"html"
 	"net/http"
+	"strconv"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/chooser"
 	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
+	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/views"
 )
 
 type TreeNodeChooserList[T attrs.Definer] struct {
@@ -176,5 +185,66 @@ func TreeNodeChooser[T TypedModel[T]](c *chooser.ChooserDefinition[T]) *chooser.
 		c.ListPage.QuerySet = TreeNodeChooserQuerySet[T]()
 	}
 
+	if c.CreatePage != nil && c.CreatePage.CreateView != nil {
+		c.CreatePage.CreateView = wrapTreeNodeChooserCreateView(c.CreatePage.CreateView)
+	}
+
 	return c
+}
+
+// wrapTreeNodeChooserCreateView handles ?parent=<id> in chooser create requests so child nodes save via parent.AddChild without altering root CreateView.
+func wrapTreeNodeChooserCreateView[T TypedModel[T]](
+	orig func(r *http.Request, d *chooser.ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]],
+) func(r *http.Request, d *chooser.ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]] {
+	return func(r *http.Request, d *chooser.ChooserDefinition[T]) *views.FormView[modelforms.ModelForm[T]] {
+		fv := orig(r, d)
+		if fv == nil {
+			return nil
+		}
+
+		parentID := r.URL.Query().Get("parent")
+		if parentID == "" {
+			return fv
+		}
+
+		parent, err := NewTreeQuerySet(d.Model).WithContext(r.Context()).GetNodeByID(parentID)
+		if err != nil {
+			if errors.Is(err, errors.NoRows) ||
+				errors.Is(err, sql.ErrNoRows) ||
+				errors.Is(err, errors.ValueError) ||
+				errors.Is(err, errors.FieldNull) ||
+				errors.Is(err, strconv.ErrSyntax) {
+				except.Fail(http.StatusNotFound, trans.T(r.Context(), "parent node %q not found", parentID))
+				return nil
+			}
+			except.Fail(http.StatusInternalServerError, err)
+			return nil
+		}
+
+		if adminSite := admin.AdminFromContext(r.Context()); adminSite != nil {
+			if adminModel := adminSite.FindDefinition(d.Model); adminModel != nil {
+				if !adminSite.CanModelURL(adminModel.GetObject(), URL_ADD_CHILD) {
+					except.Fail(http.StatusForbidden, "Adding child nodes is not allowed for this model")
+					return nil
+				}
+			}
+			if !permissions.HasObjectPermission(r, parent, adminSite.Permission(admin.PERM_ADD)) {
+				except.Fail(http.StatusForbidden, "User does not have permission to add under this parent")
+				return nil
+			}
+		}
+
+		origGetForm := fv.GetFormFn
+		fv.GetFormFn = func(req *http.Request) modelforms.ModelForm[T] {
+			form := origGetForm(req)
+			if setter, ok := any(form).(modelforms.SaveInstanceSetter[T]); ok {
+				setter.SetSaveInstance(func(ctx context.Context, instance T) error {
+					return parent.AddChild(ctx, instance)
+				})
+			}
+			return form
+		}
+
+		return fv
+	}
 }

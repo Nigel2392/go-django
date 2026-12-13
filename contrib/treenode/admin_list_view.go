@@ -64,7 +64,9 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 	}
 
 	currentURL := v.currentURL(req)
-	listCols, sortBuilder, err := v.getListColumns(req, currentURL)
+	// Preserve model request parameters (such as __loc) in row action _next links and bulk-action redirects.
+	nextURL := v.mutateURL(req, currentURL)
+	listCols, sortBuilder, err := v.getListColumns(req, nextURL)
 	if err != nil {
 		logger.Errorf("Failed to retrieve treenode list columns: %v", err)
 		return nil, nil, nil, except.Fail(
@@ -105,7 +107,7 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
-			return v.mixinsForView(r, lv, currentURL)
+			return v.mixinsForView(r, lv, nextURL)
 		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
@@ -182,8 +184,8 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 			context.Set("app", v.Model.App())
 			context.Set("model", v.Model.self())
 			context.Set("actions", actions)
-			if currentURL != "" {
-				context.Set("form_action", currentURL)
+			if nextURL != "" {
+				context.Set("form_action", nextURL)
 			}
 
 			var boundBulkActions = admin.BulkActionsFromContext[T](r.Context())

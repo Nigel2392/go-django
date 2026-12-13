@@ -245,6 +245,10 @@ func (v BaseTreeNodeView[T]) titleFieldColumn(lc list.ListColumn[T], currentURL 
 }
 
 func (v BaseTreeNodeView[T]) mutateURL(r *http.Request, urlVal string) string {
+	// Keep empty URLs empty so callers testing for a non-empty URL do not receive a bare query string.
+	if urlVal == "" {
+		return ""
+	}
 	newURL := url.URL{Path: urlVal, RawPath: urlVal}
 	params, ok := httputils.RequestParametersFromContext(r.Context())
 	if ok {

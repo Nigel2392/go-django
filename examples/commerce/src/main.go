@@ -156,6 +156,8 @@ func main() {
 		logger.DBG,
 	)
 
+	// categories.CategoryQueryset().Base().FixTree()
+
 	qs := queries.GetQuerySet(&carts.Cart{})
 	_, _, _ = queries.
 		GetQuerySet(&coupons.Redemption{}).

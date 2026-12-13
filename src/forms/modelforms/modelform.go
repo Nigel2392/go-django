@@ -32,6 +32,11 @@ type ModelForm[T any] interface {
 	SetInstance(model T)
 }
 
+// SaveInstanceSetter is optionally implemented by model forms that allow overriding instance persistence.
+type SaveInstanceSetter[T any] interface {
+	SetSaveInstance(fn func(context.Context, T) error)
+}
+
 type ModelFieldSaver interface {
 	SaveField(ctx context.Context, field attrs.Field, value interface{}) error
 }
@@ -90,6 +95,11 @@ func NewBaseModelForm[T attrs.Definer](ctx context.Context, model T, opts ...fun
 
 func (w *BaseModelForm[T]) SetOnLoad(fn func(model T, initialData map[string]interface{})) {
 	w.OnLoad = fn
+}
+
+// SetSaveInstance overrides the persistence callback used when saving this model form.
+func (f *BaseModelForm[T]) SetSaveInstance(fn func(context.Context, T) error) {
+	f.SaveInstance = fn
 }
 
 func (f *BaseModelForm[T]) modelIsNil(model T) bool {

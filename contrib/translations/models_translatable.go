@@ -7,6 +7,7 @@ import (
 	"reflect"
 
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
+	"github.com/Nigel2392/go-django/contrib/treenode"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
@@ -74,6 +75,47 @@ func isPersistedModel(ctx context.Context, model attrs.Definer) bool {
 	return !attrs.IsZero(attrs.PrimaryKey(ctx, model))
 }
 
+// treeRootLocale loads the root ancestor's locale for non-root tree nodes to prevent locale drift within a subtree.
+func treeRootLocale[E Model](ctx context.Context, node attrs.Definer) (*Locale, error) {
+	treeNode, ok := node.(treenode.Model)
+	if !ok {
+		return nil, nil
+	}
+
+	tn := treeNode.TreeNodeObject()
+	if tn == nil || tn.Path == "" {
+		return nil, nil
+	}
+
+	cfg := treenode.TreePathConfig(treeNode)
+	if len(tn.Path) <= cfg.StepLen {
+		return nil, nil
+	}
+
+	rootPath, err := cfg.AncestorPath(tn.Path, int64(len(tn.Path)/cfg.StepLen)-1)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve root ancestor path for %q: %w", tn.Path, err)
+	}
+
+	typedNode, ok := node.(E)
+	if !ok {
+		return nil, nil
+	}
+
+	row, err := queries.GetQuerySetWithContext(ctx, typedNode).
+		Filter("Path", rootPath).
+		Get()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load root ancestor %q: %w", rootPath, err)
+	}
+
+	rootLocale := row.Object.TranslatableModelObject().Locale
+	if rootLocale == nil || rootLocale.LanguageTag == trans.Und {
+		return nil, nil
+	}
+	return rootLocale, nil
+}
+
 func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Context, parent attrs.Definer, child attrs.Definer) error {
 	if !trans.Enabled(ctx) {
 		return nil
@@ -85,18 +127,35 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeAddChild(ctx context.Conte
 	}
 
 	pMixin := p.TranslatableModelObject()
-	if pMixin.Locale == nil {
+	rootLocale, err := treeRootLocale[E](ctx, parent)
+	if err != nil {
+		return err
+	}
+
+	targetLocale := pMixin.Locale
+	if rootLocale != nil {
+		// Reject child creation when the immediate parent's locale already disagrees with its root ancestor.
+		if pMixin.Locale != nil && pMixin.Locale.LanguageTag != trans.Und && pMixin.Locale.LanguageTag != rootLocale.LanguageTag {
+			return fmt.Errorf(
+				"cannot add child under parent with locale %q whose root ancestor has locale %q",
+				pMixin.Locale.LanguageTag, rootLocale.LanguageTag,
+			)
+		}
+		targetLocale = rootLocale
+	}
+
+	if targetLocale == nil || targetLocale.LanguageTag == trans.Und {
 		return nil
 	}
 
-	if n.Locale != nil && n.Locale.LanguageTag != pMixin.Locale.LanguageTag {
+	if n.Locale != nil && n.Locale.LanguageTag != targetLocale.LanguageTag {
 		return fmt.Errorf(
 			"cannot add child with locale %q under parent with locale %q",
-			n.Locale.LanguageTag, pMixin.Locale.LanguageTag,
+			n.Locale.LanguageTag, targetLocale.LanguageTag,
 		)
 	}
 
-	n.Locale = &Locale{LanguageTag: pMixin.Locale.LanguageTag}
+	n.Locale = &Locale{LanguageTag: targetLocale.LanguageTag}
 	return nil
 }
 
@@ -109,11 +168,29 @@ func (n *TranslatableMixin[E]) TranslatableMixinBeforeMoveNode(ctx context.Conte
 	if !ok {
 		return nil
 	}
+
 	pMixin := p.TranslatableModelObject()
-	if n.Locale != nil && pMixin.Locale != nil && n.Locale.LanguageTag != pMixin.Locale.LanguageTag {
+	rootLocale, err := treeRootLocale[E](ctx, newParent)
+	if err != nil {
+		return err
+	}
+
+	targetLocale := pMixin.Locale
+	if rootLocale != nil {
+		// Reject moving a node under a target parent whose locale disagrees with its root ancestor.
+		if pMixin.Locale != nil && pMixin.Locale.LanguageTag != trans.Und && pMixin.Locale.LanguageTag != rootLocale.LanguageTag {
+			return fmt.Errorf(
+				"cannot move node under parent with locale %q whose root ancestor has locale %q",
+				pMixin.Locale.LanguageTag, rootLocale.LanguageTag,
+			)
+		}
+		targetLocale = rootLocale
+	}
+
+	if n.Locale != nil && targetLocale != nil && targetLocale.LanguageTag != trans.Und && n.Locale.LanguageTag != targetLocale.LanguageTag {
 		return fmt.Errorf(
 			"cannot move node with locale %q under parent with locale %q",
-			n.Locale.LanguageTag, pMixin.Locale.LanguageTag,
+			n.Locale.LanguageTag, targetLocale.LanguageTag,
 		)
 	}
 	return nil

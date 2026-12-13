@@ -94,6 +94,13 @@ func (a *PanelForm[T1, T2]) SetPrefix(prefix string) {
 		a.FormSet().SetPrefix(prefix)
 	}
 }
+
+// SetSaveInstance forwards a custom instance save callback to the underlying model form when supported.
+func (a *PanelForm[T1, T2]) SetSaveInstance(fn func(context.Context, T2) error) {
+	if setter, ok := any(a.Form).(modelforms.SaveInstanceSetter[T2]); ok {
+		setter.SetSaveInstance(fn)
+	}
+}
 func (a *PanelForm[T1, T2]) Renderer() forms.FormRenderer {
 	return a.Form.Renderer()
 }

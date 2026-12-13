@@ -229,7 +229,8 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 		},
 		GetInitialFn: func(req *http.Request) map[string]interface{} {
 			var initial = make(map[string]interface{})
-			if attrs.IsZero(instance) {
+			// Check for a nil pointer rather than zero struct fields so freshly allocated models still run defaults and InitialDataEmbedders.
+			if isNilValue(instance) {
 				return initial
 			}
 
@@ -244,14 +245,14 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 			}
 
 			err := InitialDataEmbedders.Call(
-				instance, r, instance, initial,
+				instance, req, instance, initial,
 			)
 
 			if err != nil {
 				logger.Errorf("failed to call initial data embedders: %v", err)
 				except.Fail(
 					http.StatusInternalServerError,
-					trans.T(r.Context(), "Failed to call initial data embedders"),
+					trans.T(req.Context(), "Failed to call initial data embedders"),
 				)
 				return initial
 			}
