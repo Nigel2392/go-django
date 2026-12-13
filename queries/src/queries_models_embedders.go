@@ -18,3 +18,15 @@ var QuerySetEmbedders = bedmaking.Make[func(context.Context, attrs.Definer, Abst
 		embedders.Arg(false, reflect.TypeFor[AbstractBaseQuerySet]()),
 	},
 })
+
+func EmbeddersQuerySet[T attrs.Definer](ctx context.Context, model T, query ...*QuerySet[T]) *QuerySet[T] {
+	var qs *QuerySet[T]
+	if len(query) > 0 {
+		qs = query[0].WithContext(ctx)
+	} else {
+		qs = GetQuerySetWithContext(ctx, model)
+	}
+
+	QuerySetEmbedders.Call(model, ctx, model, qs)
+	return qs
+}

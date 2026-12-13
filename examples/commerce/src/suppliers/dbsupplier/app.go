@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"html/template"
 	"reflect"
+	"slices"
 
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/settings"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/internal/forms"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
@@ -20,6 +22,9 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/forms/widgets/options"
+	"github.com/gosimple/slug"
+	"github.com/oklog/ulid/v2"
+	"github.com/shopspring/decimal"
 )
 
 var _ orders.CatalogableSupplierBackend = (*DBSupplierAppConfig)(nil)
@@ -86,6 +91,7 @@ func (b BaseSetting) ValueFromDB(ctx context.Context, val json.RawMessage) (any,
 
 type DBSupplierAppConfig struct {
 	*apps.DBRequiredAppConfig
+	Fixtures []products.ProductModel
 }
 
 var CONFIG *DBSupplierAppConfig
@@ -126,6 +132,59 @@ func NewAppConfig() *DBSupplierAppConfig {
 			})))
 		},
 	})
+
+	var newProducts = func(title string, price decimal.Decimal, discountPrice decimal.Decimal) []products.ProductModel {
+		taxRate := decimal.NewFromInt(21)
+		translationKey := ulid.Make()
+		return []products.ProductModel{
+			&Product{
+				SupplierID: ulid.Make().String(),
+				Product: &products.Product{
+					Title:          title,
+					Slug:           slug.Make(title),
+					TranslationKey: drivers.ULID(translationKey),
+					Locale:         &translations.Locale{LanguageTag: trans.Dutch},
+					Price:          price,
+					TaxRate:        taxRate,
+					DiscountPrice:  discountPrice,
+				},
+			},
+			&Product{
+				SupplierID: ulid.Make().String(),
+				Product: &products.Product{
+					Title:          title,
+					Slug:           slug.Make(title),
+					TranslationKey: drivers.ULID(translationKey),
+					Locale:         &translations.Locale{LanguageTag: trans.CountryBelgium},
+					Price:          price,
+					TaxRate:        taxRate,
+					DiscountPrice:  discountPrice,
+				},
+			},
+			&Product{
+				SupplierID: ulid.Make().String(),
+				Product: &products.Product{
+					Title:          title,
+					Slug:           slug.Make(title),
+					TranslationKey: drivers.ULID(translationKey),
+					Locale:         &translations.Locale{LanguageTag: trans.German},
+					Price:          price,
+					TaxRate:        taxRate,
+					DiscountPrice:  discountPrice,
+				},
+			},
+		}
+	}
+
+	fixP := func(l ...[]products.ProductModel) []products.ProductModel { return slices.Concat(l...) }
+
+	CONFIG.Fixtures = fixP(
+		newProducts("Steam Gift Card", decimal.NewFromInt(10), decimal.Zero),
+		newProducts("PaysafeCard", decimal.NewFromInt(10), decimal.Zero),
+		newProducts("CryptoVoucher", decimal.NewFromInt(10), decimal.Zero),
+		newProducts("Boekenbon", decimal.NewFromInt(10), decimal.Zero),
+	)
+
 	return CONFIG
 }
 
@@ -137,11 +196,11 @@ func (s *DBSupplierAppConfig) InternalName() string {
 }
 
 func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, error) {
-	return 1, nil
+	return len(s.Fixtures), nil
 }
 
 func (s *DBSupplierAppConfig) Catalog(ctx context.Context) ([]products.ProductModel, error) {
-	return []products.ProductModel{&Product{SupplierID: "TEST"}}, nil
+	return s.Fixtures, nil
 }
 
 func (s *DBSupplierAppConfig) Countries() []trans.Tag {

@@ -58,7 +58,7 @@ func (v BaseTreeNodeView[T]) embedderTarget(r *http.Request) T {
 	return v.Model.GetObject().(T)
 }
 
-func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], currentURL string) []views.View {
+func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], currentURL string, exportDefaults ...*list.ListExportMixin[T]) []views.View {
 	var target = v.embedderTarget(r)
 	var modelBulkActions = v.Model.Options.List.BulkActions
 	if v.BulkActionsEmbedders != nil {
@@ -112,10 +112,22 @@ func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], cu
 	}
 
 	if currentURL != "" && permissions.HasObjectPermission(r, v.Model.GetObject(), v.Admin.Permission(admin.PERM_EXPORT)) {
-		mixins = append(mixins, &list.ListExportMixin[T]{
-			Model:  v.Model.modelObj(),
-			Export: list.ExportText[T],
-		})
+		var _default *list.ListExportMixin[T]
+		if len(exportDefaults) > 0 {
+			_default = exportDefaults[0]
+		}
+
+		if _default == nil {
+			_default = &list.ListExportMixin[T]{}
+		}
+
+		_default.Model = v.Model.modelObj()
+
+		if _default.Export == nil {
+			_default.Export = list.ExportCSV[T]
+		}
+
+		mixins = append(mixins, _default)
 	}
 
 	return mixins

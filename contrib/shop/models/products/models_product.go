@@ -3,6 +3,7 @@ package products
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
@@ -136,6 +137,35 @@ func (m *Product) ActualPrice() decimal.Decimal {
 	return price.Add(price.
 		Mul(m.TaxRate).
 		Div(decimal.NewFromInt(100)))
+}
+
+func (m *Product) ToString() string {
+	if m == nil {
+		return "<product:nil>"
+	}
+
+	var sb strings.Builder
+	if m.Title != "" {
+		sb.WriteString(m.Title)
+		sb.WriteRune(' ')
+	}
+
+	sb.WriteString(m.
+		ActualPrice().
+		StringFixed(2),
+	)
+
+	sb.WriteRune(' ')
+
+	sb.WriteRune('(')
+	sb.WriteString(string(m.Supplier))
+	if m.Locale != nil && m.Locale.LanguageTag != trans.Und {
+		sb.WriteString(" / ")
+		sb.WriteString(m.Locale.LanguageTag.String())
+	}
+	sb.WriteRune(')')
+
+	return sb.String()
 }
 
 func (m *Product) AddPanels(ctx context.Context) []panels.Panel {

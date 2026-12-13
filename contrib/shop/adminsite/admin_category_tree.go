@@ -59,7 +59,36 @@ var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
 	URLBuilders: []any{
 		categories.CategoryChooser,
 	},
+	GetMenuTitle: func(ctx context.Context, model admin.Model, node *categories.Category, numChild int, isParent bool) string {
+		if isParent {
+			return trans.P(
+				ctx,
+				"%s %q (%d child)",
+				"%s %q (%d children)",
+				numChild,
+				model.GetLabel(ctx),
+				node.Name,
+				numChild,
+			)
+		}
+		return node.Name
+	},
 	List: treenode.TreeNodeListOptions[*categories.Category]{
+		GetListTitle: func(ctx context.Context, model admin.Model, node *categories.Category, numChild int) string {
+			if node == nil {
+				return ""
+			}
+
+			return trans.P(
+				ctx,
+				"%s %q (%d child)",
+				"%s %q (%d children)",
+				numChild,
+				model.GetLabel(ctx),
+				node.Name,
+				numChild,
+			)
+		},
 		FieldsView: admin.FieldsView{
 			Fields: []string{"Name", "Slug", "Children"},
 		},

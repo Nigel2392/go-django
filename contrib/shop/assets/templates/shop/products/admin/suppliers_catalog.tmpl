@@ -26,7 +26,15 @@
                 <h2>{{ T "There are no products available to import into the catalog" }}</h2>
             </div>
         {{ else }}
-            <form class="supplier-import-form" action="{{ admin_url "shop:products:import_from_supplier" .Data.supplier.InternalName }}" method="post">
+
+            <ul>
+                {{ $ctx := . }}
+                {{ range $import := .Data.imports }}
+                    <li>{{ toString $import }}</li>
+                {{ end }}
+            </ul>
+
+            <form class="supplier-import-form" action="{{ .Data.queryParams.EncodeForURL (admin_url "shop:products:import_from_supplier" .Data.supplier.InternalName) }}" method="post">
                 <button class="button lg secondary">
                     {{ P "Import %d product" "Import %d products" .Data.needsCreate .Data.needsCreate }}
                 </button>

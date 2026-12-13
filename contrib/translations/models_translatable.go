@@ -226,9 +226,9 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 		return
 	}
 
-	locale := r.URL.Query().Get(LOCALE_PARAM)
-	if locale != "" {
-		params[LOCALE_PARAM] = []string{locale}
+	locale, _ := TagFromRequest(LOCALE_PARAM, r)
+	if locale != trans.Und {
+		params[LOCALE_PARAM] = []string{locale.String()}
 		return
 	}
 
@@ -318,6 +318,12 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Reque
 	}
 
 	if isPersistedModel(r.Context(), model) {
+		t := model.TranslatableModelObject()
+		if t.Locale == nil || t.Locale.LanguageTag == trans.Und {
+			return
+		}
+
+		*items = append(*items, TranslatableAdminHeaderDisplay{Language: t.Locale.LanguageTag})
 		return
 	}
 

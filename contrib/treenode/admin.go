@@ -93,6 +93,7 @@ type TreeNodeListOptions[T Model] struct {
 	Format              map[string]func(v any) any
 	Filters             []filters.FilterSpec[T]
 	BulkActions         []admin.BulkAction[T]
+	GetListTitle        func(ctx context.Context, model admin.Model, node T, numChild int) string
 	GetQuerySet         func(r *http.Request, adminSite *admin.Admin, model admin.Model) *queries.QuerySet[T]
 	GetChildrenQuerySet func(r *http.Request, adminSite *admin.Admin, model admin.Model, parent T) *queries.QuerySet[T]
 	GetList             func(r *http.Request, adminSite *admin.Admin, model admin.Model, results []T) (list.StringRenderer, error)
@@ -114,6 +115,7 @@ type TreeNodeModelOptions[T Model] struct {
 	admin.ModelOptions[T]
 
 	List               TreeNodeListOptions[T]
+	GetMenuTitle       func(ctx context.Context, model admin.Model, node T, numChild int, isParent bool) string
 	BindModel          func(adminSite *admin.Admin, app admin.App, base *TreeNodeModel[T]) (admin.Model, error)
 	ListViewFn         func(*admin.Admin, *TreeNodeModel[T]) admin.ListView
 	ChildrenListViewFn func(*admin.Admin, *TreeNodeModel[T]) admin.ListView

@@ -37,21 +37,17 @@ func ToString(v any) string {
 		return s
 	}
 
-	var r = reflect.ValueOf(v)
-	if r.Kind() == reflect.Ptr {
-		r = r.Elem()
-	}
+	//
+	//	if r.Kind() == reflect.Struct {
+	//		var cType = contenttypes.DefinitionForObject(
+	//			v,
+	//		)
+	//		if cType != nil {
+	//			return cType.InstanceLabel(v)
+	//		}
+	//	}
 
-	if r.Kind() == reflect.Struct {
-		var cType = contenttypes.DefinitionForObject(
-			v,
-		)
-		if cType != nil {
-			return cType.InstanceLabel(v)
-		}
-	}
-
-	return toString(r, v)
+	return toString(reflect.ValueOf(v), v)
 }
 
 func toString(r reflect.Value, v any) string {

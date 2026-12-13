@@ -21,11 +21,11 @@ var ProductAdmin = admin.LegacyModelOptions[*products.Product]{
 	URLBuilders: []any{
 		&products.ProductChooser,
 		httputils.HandlerBuilder[mux.Multiplexer](
-			"/add/supplier/<<supplier>>", http.HandlerFunc(adminviews.ViewAddProduct), "new_with_supplier",
+			"/add/<<supplier>>", http.HandlerFunc(adminviews.ViewAddProduct), "new_with_supplier",
 			http.MethodGet, http.MethodPost,
 		),
 		httputils.HandlerBuilder[mux.Multiplexer](
-			"/import/supplier/<<supplier>>", http.HandlerFunc(adminviews.ViewImportProductFromSupplier), "import_from_supplier",
+			"/import/<<supplier>>", adminviews.ViewImportProductFromSupplier, "import_from_supplier",
 			http.MethodGet, http.MethodPost,
 		),
 	},

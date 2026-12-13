@@ -41,6 +41,25 @@ func TagFromRequest(param string, r *http.Request) (trans.Tag, error) {
 	return tag, nil
 }
 
+type TranslatableAdminHeaderDisplay struct {
+	Language trans.Tag
+}
+
+templ (t TranslatableAdminHeaderDisplay) Component() {
+	{{ option := FlagForLocale(t.Language) }}
+	<div class="translatable-mixin--locale-selector" data-locale={ t.Language.String() }>
+		<div class="translatable-mixin--locale-selector--locale">
+			<span class="translatable-mixin--locale-selector--icon translatable-mixin--locale-selector--selected">
+				@templ.Raw(option.HTML())
+			</span>
+		</div>
+	</div>
+}
+
+func (t TranslatableAdminHeaderDisplay) Render(ctx context.Context, w io.Writer) error {
+	return t.Component().Render(ctx, w)
+}
+
 type TranslatableAdminHeaderComponent struct {
 	QueryParam string
 	Request *http.Request

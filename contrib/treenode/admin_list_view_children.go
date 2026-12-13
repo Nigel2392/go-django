@@ -233,23 +233,31 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 				})
 			}
 
-			var titleFn = trans.SP(
-				"%s %q (%d child)",
-				"%s %q (%d children)",
-				count,
-				v.Model.GetLabel(r.Context()),
-				attrs.ToString(parent),
-				count,
-			)
-
 			breadCrumbs, err := v.nodeBreadcrumbs(r, parent, false)
 			if err != nil {
 				return nil, err
 			}
 
-			var context = v.Admin.NewContext(r, baseCtx)
-			context.SetPage(admin.PageOptions{
-				TitleFn:       titleFn,
+			var c = v.Admin.NewContext(r, baseCtx)
+			c.SetPage(admin.PageOptions{
+				TitleFn: func(ctx context.Context) string {
+					if opts.GetListTitle != nil {
+						var title = opts.GetListTitle(r.Context(), v.Model, parent, count)
+						if title != "" {
+							return title
+						}
+					}
+
+					return trans.P(
+						ctx,
+						"%s %q (%d child)",
+						"%s %q (%d children)",
+						count,
+						v.Model.GetLabel(r.Context()),
+						attrs.ToString(parent),
+						count,
+					)
+				},
 				BreadCrumbs:   breadCrumbs,
 				HeaderActions: buttons,
 				Actions:       actions,
@@ -264,29 +272,29 @@ func (v TreeNodeChildrenListView[T]) Bind(w http.ResponseWriter, req *http.Reque
 				},
 			})
 
-			context.Set("app", v.Model.App())
-			context.Set("model", v.Model.self())
-			context.Set("actions", actions)
+			c.Set("app", v.Model.App())
+			c.Set("model", v.Model.self())
+			c.Set("actions", actions)
 			if nextURL != "" {
-				context.Set("form_action", nextURL)
+				c.Set("form_action", nextURL)
 			}
 
 			var boundBulkActions = admin.BulkActionsFromContext[T](r.Context())
 			if boundBulkActions != nil && len(boundBulkActions.Actions) > 0 {
-				context.Set("bulk_actions", boundBulkActions.Actions)
+				c.Set("bulk_actions", boundBulkActions.Actions)
 			}
 
-			context.Set("node", parent)
-			context.Set("model_name", v.Model.GetLabel(r.Context()))
+			c.Set("node", parent)
+			c.Set("model_name", v.Model.GetLabel(r.Context()))
 			if hasParentNode {
-				context.Set("parent_node", parentNode)
+				c.Set("parent_node", parentNode)
 			}
 
 			if filterForm != nil {
-				context.Set("filter", filterForm)
+				c.Set("filter", filterForm)
 			}
 
-			return context, nil
+			return c, nil
 		},
 	}
 

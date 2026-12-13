@@ -43,16 +43,31 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 		err        error
 	)
 
+	var titleFunc func(T, bool) string
+	if m.Options.GetMenuTitle != nil {
+		titleFunc = func(pbj T, isParent bool) string {
+			title := m.Options.GetMenuTitle(ctx, m, pbj, int(pbj.TreeNodeObject().Numchild), isParent)
+			if title == "" {
+				return attrs.ToString(pbj)
+			}
+			return title
+		}
+	} else {
+		titleFunc = func(pbj T, _ bool) string {
+			return attrs.ToString(pbj)
+		}
+	}
+
 	if !permissions.HasObjectPermission(r, m.GetObject(), viewPerm) {
 		except.Fail(http.StatusForbidden, nil)
 		return
 	}
 
 	qs := NewTreeQuerySet(m.modelObj()).WithContext(ctx)
-	menuItem := func(node T) treeMenuItem {
+	menuItem := func(node T, isParent bool) treeMenuItem {
 		return treeMenuItem{
 			ID:       attrs.ToString(attrs.PrimaryKey(ctx, node)),
-			Title:    attrs.ToString(node),
+			Title:    titleFunc(node, isParent),
 			Numchild: node.TreeNodeObject().Numchild,
 		}
 	}
@@ -119,7 +134,7 @@ func (m *TreeNodeModel[T]) menuHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parentItem = menuItem(mainItem)
+	parentItem = menuItem(mainItem, true)
 	response.ParentItem = &parentItem
 
 renderJSON:
@@ -129,7 +144,7 @@ renderJSON:
 		if !permissions.HasObjectPermission(r, item, viewPerm) {
 			continue
 		}
-		response.Items = append(response.Items, menuItem(item))
+		response.Items = append(response.Items, menuItem(item, false))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)

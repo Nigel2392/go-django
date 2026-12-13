@@ -2,6 +2,8 @@ package categories
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
@@ -58,6 +60,40 @@ type Category struct {
 
 func (c *Category) String() string {
 	return c.Name
+}
+
+func (m *Category) ToString() string {
+	if m == nil {
+		return "<category:nil>"
+	}
+
+	if m.Name == "" {
+		return fmt.Sprintf("<Category:%d>", m.ID)
+	}
+
+	var sb strings.Builder
+	sb.WriteString(m.Name)
+
+	switch {
+	case m.Slug != "" && m.Locale != nil && m.Locale.LanguageTag != trans.Und:
+		sb.WriteString(" (")
+		sb.WriteString(m.Slug)
+		sb.WriteString(" / ")
+		sb.WriteString(m.Locale.LanguageTag.String())
+		sb.WriteRune(')')
+
+	case m.Locale != nil && m.Locale.LanguageTag != trans.Und:
+		sb.WriteString(" (")
+		sb.WriteString(m.Locale.LanguageTag.String())
+		sb.WriteRune(')')
+
+	case m.Slug != "":
+		sb.WriteString(" (")
+		sb.WriteString(m.Slug)
+		sb.WriteRune(')')
+	}
+
+	return sb.String()
 }
 
 func (c *Category) FieldDefs(ctx context.Context) attrs.Definitions {

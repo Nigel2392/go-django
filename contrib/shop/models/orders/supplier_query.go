@@ -78,7 +78,6 @@ func (qs *SupplierQuery) BoundSuppliers(r *http.Request) ([]BoundSupplierBackend
 
 			matcher := trans.NewMatcher([]trans.Tag{trans.Tag(tag)})
 			countries := countriesObj.Countries()
-			logger.Warnf("Country: %v", countries)
 			matched, _, ok := matcher.Match(countries...)
 			if matched == trans.Und || !ok {
 				continue

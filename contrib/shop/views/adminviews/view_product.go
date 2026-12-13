@@ -317,7 +317,7 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 	}
 
 	data.Set("definitions", bound)
-	data.Set("queryParams", queryParams.Encode())
+	data.Set("queryParams", queryParams)
 	data.Set("BackURL", backURL)
 	data.SetPage(admin.PageOptions{
 		TitleFn:    trans.S("Choose product supplier"),
@@ -334,112 +334,6 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 		except.Fail(
 			http.StatusInternalServerError,
 			"failed to render suppliers: %v", err,
-		)
-	}
-}
-
-func ViewImportProductFromSupplier(w http.ResponseWriter, r *http.Request) {
-	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add", "products:import") {
-		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
-		return
-	}
-
-	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
-	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
-		except.Fail(
-			http.StatusInternalServerError,
-			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
-		)
-		return
-	}
-
-	var supplierInternalName = mux.Vars(r).Get("supplier")
-	var supplierVal, ok = orders.RetrieveSupplier(supplierInternalName)
-	if !ok {
-		except.Fail(
-			http.StatusNotFound,
-			"supplier %q not found in registry",
-			supplierInternalName,
-		)
-	}
-
-	supplierModels, err := orders.
-		SuppliersQuery().
-		Filter("InternalName", supplierInternalName).
-		ForCapabilities(orders.CAPABILITY_CATALOGABLE).
-		BoundSuppliers(r)
-
-	if len(supplierModels) == 0 || errors.Is(err, errors.NoRows) {
-		except.RaiseNotFound("No suppliers found.")
-		return
-	}
-
-	if err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to retrieve suppliers: %v", err,
-		)
-	}
-
-	supplierModel := supplierModels[0]
-	catalog, ok := supplierModel.SupplierBackend.(orders.CatalogableSupplierBackend)
-	if !ok {
-		except.Fail(
-			http.StatusNotFound,
-			"cannot catalog %q",
-			supplierVal.InternalName(),
-		)
-	}
-
-	transactionCtx, tx, err := queries.StartTransaction(r.Context())
-	if err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to start transaction",
-		)
-	}
-
-	defer tx.Rollback(transactionCtx)
-
-	needsCreate, err := catalog.RequiresCataloging(transactionCtx)
-	if err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to fetch catalog status of %q",
-			supplierVal.InternalName(),
-		)
-	}
-
-	var (
-		backURL string
-		data    = admin.AdminSite.NewContext(r, nil)
-	)
-
-	if q := r.URL.Query().Get("_next"); q == "" {
-		backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
-	} else {
-		backURL = q
-	}
-
-	data.Set("supplier", supplierModel)
-	data.Set("needsCreate", needsCreate)
-	data.Set("BackURL", backURL)
-	data.SetPage(admin.PageOptions{
-		TitleFn:    trans.S("Import products from supplier %q", supplierModel.Label()),
-		SubtitleFn: trans.S("Import new products from the suppliers' catalog."),
-		BreadCrumbs: []admin.BreadCrumb{
-			{
-				Title: trans.T(r.Context(), "Products"),
-				URL:   queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products")),
-			},
-		},
-	})
-
-	if err := tpl.FRender(w, data, "shop", "shop/products/admin/suppliers_catalog.tmpl"); err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to render suppliers catalog: %v", err,
 		)
 	}
 }

@@ -1,6 +1,7 @@
 package treenode
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/filters"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/logger"
@@ -107,7 +109,53 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 		AmountParam:     "amount",
 		PageParam:       "page",
 		Mixins: func(r *http.Request, lv *list.View[T]) []views.View {
-			return v.mixinsForView(r, lv, nextURL)
+			return v.mixinsForView(r, lv, nextURL, &list.ListExportMixin[T]{
+				ChangeQuerySet: func(r *http.Request, qs *queries.QuerySet[T]) (*queries.QuerySet[T], error) {
+					qs = qs.Scope(func(qs *queries.QuerySet[T], qsi *queries.QuerySetInternals) *queries.QuerySet[T] {
+						var del int = -1
+						for i, f := range qsi.Where {
+							uw, ok := f.(interface{ Unwrap() []expr.Expression })
+							if !ok {
+								continue
+							}
+
+							unwrapped := uw.Unwrap()
+							if len(unwrapped) != 1 {
+								// this is NOT the root node filter (expr.Q("Depth", 0))
+								continue
+							}
+
+							exp := unwrapped[0]
+							named, ok := exp.(expr.NamedExpression)
+							if !ok {
+								continue
+							}
+
+							name := named.FieldName()
+							if name == "Depth" {
+								del = i
+								break
+							}
+						}
+
+						if del == -1 {
+							return nil
+						}
+
+						where := make([]expr.ClauseExpression, 0, len(qsi.Where)-1)
+						for i, e := range qsi.Where {
+							if i == del {
+								continue
+							}
+							where = append(where, e)
+						}
+
+						qsi.Where = where
+						return qs
+					})
+					return qs, nil
+				},
+			})
 		},
 		QuerySet: func(r *http.Request) *queries.QuerySet[T] {
 			return qs
@@ -161,13 +209,23 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 				})
 			}
 
-			var context = v.Admin.NewContext(r, baseCtx)
-			context.SetPage(admin.PageOptions{
-				TitleFn: trans.S(
-					"Root %s (%d)",
-					v.Model.GetPluralLabel(r.Context()),
-					count,
-				),
+			var c = v.Admin.NewContext(r, baseCtx)
+			c.SetPage(admin.PageOptions{
+				TitleFn: func(ctx context.Context) string {
+					if opts.GetListTitle != nil {
+						var zero T
+						var title = opts.GetListTitle(r.Context(), v.Model, zero, count)
+						if title != "" {
+							return title
+						}
+					}
+
+					return trans.T(
+						ctx, "Root %s (%d)",
+						v.Model.GetPluralLabel(r.Context()),
+						count,
+					)
+				},
 				HeaderActions: buttons,
 				Actions:       actions,
 				SidePanels: &menu.SidePanels{
@@ -181,23 +239,23 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 				},
 			})
 
-			context.Set("app", v.Model.App())
-			context.Set("model", v.Model.self())
-			context.Set("actions", actions)
+			c.Set("app", v.Model.App())
+			c.Set("model", v.Model.self())
+			c.Set("actions", actions)
 			if nextURL != "" {
-				context.Set("form_action", nextURL)
+				c.Set("form_action", nextURL)
 			}
 
 			var boundBulkActions = admin.BulkActionsFromContext[T](r.Context())
 			if boundBulkActions != nil && len(boundBulkActions.Actions) > 0 {
-				context.Set("bulk_actions", boundBulkActions.Actions)
+				c.Set("bulk_actions", boundBulkActions.Actions)
 			}
 
 			if filterForm != nil {
-				context.Set("filter", filterForm)
+				c.Set("filter", filterForm)
 			}
 
-			return context, nil
+			return c, nil
 		},
 	}
 

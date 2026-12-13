@@ -174,6 +174,10 @@ func (e *ExprNode) SQL(sb builder.Builder) {
 
 }
 
+func (e *ExprNode) Unwrap() []Expression {
+	return []Expression{e.field}
+}
+
 func (e *ExprNode) Not(not bool) ClauseExpression {
 	e.not = not
 	return e
