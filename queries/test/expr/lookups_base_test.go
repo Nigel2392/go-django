@@ -76,7 +76,7 @@ func TestLookupIsNullSQL(t *testing.T) {
 	resolved := q.Resolve(info)
 	var sb builder.BaseBuilder
 	resolved.SQL(&sb)
-	if !strings.Contains(sb.String(), fixSQL(info, "`test_model`.`name` IS NULL")) {
+	if !strings.Contains(sb.String(), fixSQL(info, "`test_model`.`age` IS NULL")) {
 		t.Errorf("Unexpected IsNull Lookup SQL: %s", sb.String())
 	}
 }
