@@ -192,7 +192,6 @@ func (l *IsNullLookup) Resolve(inf *ExpressionInfo, resolvedExpression ResolvedE
 			} else {
 				sb.WriteString(fmt.Sprintf(" != %s", inf.Quote("")))
 			}
-			sb.AddVar("")
 			return
 		}
 
