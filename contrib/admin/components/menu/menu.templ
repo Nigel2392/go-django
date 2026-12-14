@@ -141,7 +141,8 @@ templ (i *BaseItem) getLogo() {
 templ (i *BaseItem) Inner(hideLogo bool) {
 	{{ var depthStr = strconv.FormatInt(GetMenuDepthValue(ctx), 10) }}
 	<div class="menu-item-logo" data-depth={ depthStr }>
-		if !hideLogo {
+		// if logo exists, it is safe to include as it was explicitly provided
+		if !hideLogo || i.Logo != nil {
 			@i.getLogo()
 		}
 	</div>

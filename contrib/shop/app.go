@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
+	"github.com/Nigel2392/go-django/contrib/reports"
 	"github.com/Nigel2392/go-django/contrib/shop/adminsite"
 	"github.com/Nigel2392/go-django/contrib/shop/core/handlers"
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger/sqledger"
@@ -38,6 +39,7 @@ import (
 	_ "github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/fs"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -117,7 +119,7 @@ func NewAppConfig() (django.AppConfig, error) {
 
 	SHOP.Deps = []string{
 		"session", admin.AdminSite.Name(), "editor",
-		"blocks", "revisions", "settings",
+		"blocks", "revisions", "settings", "reports",
 	}
 
 	SHOP.Cmd = []command.Command{
@@ -189,6 +191,8 @@ func NewAppConfig() (django.AppConfig, error) {
 	//
 	//		return fmt.Errorf("Enough testing now.")
 	//	})
+
+	reports.ReportsMenuHook.RegisterHook(0, SHOP.reportsMenu)
 
 	SHOP.TemplateConfig = tpl.MergeConfig(
 		&tpl.Config{
@@ -505,6 +509,45 @@ func NewAppConfig() (django.AppConfig, error) {
 	}
 
 	return SHOP, nil
+}
+
+func (a *ShopAppConfig) reportsMenu(r *http.Request) []menu.MenuItem {
+	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add", "products:import") {
+		return []menu.MenuItem{}
+	}
+
+	hasNeededImports, err := imports.
+		GetQuerySet(r.Context()).
+		Imported(false).
+		Exists()
+
+	if err != nil {
+		logger.Errorf("failed to query if unfinished imports exist")
+		return []menu.MenuItem{}
+	}
+
+	if !hasNeededImports {
+		return []menu.MenuItem{}
+	}
+
+	adminSite := admin.AdminFromContext(r.Context())
+	if adminSite == nil {
+		return []menu.MenuItem{}
+	}
+
+	importsItem := &menu.Item{
+		ID:       "products_import",
+		ItemName: "products_import",
+		Ordering: 1000,
+		Label:    trans.T(r.Context(), "Import Products"),
+		Logo: icons.Icon("icon-download", map[string]string{
+			"width":  "16",
+			"height": "16",
+		}),
+		Link: func() string { return adminSite.Reverse("shop:products:imported") },
+	}
+
+	return []menu.MenuItem{importsItem}
 }
 
 func (a *ShopAppConfig) Check(ctx context.Context, djangosettings django.Settings) []checks.Message {

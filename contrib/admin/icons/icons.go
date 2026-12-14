@@ -113,6 +113,13 @@ func Load(name string) template.HTML {
 	return icon.HTML()
 }
 
+func RenderedIcon[STRINGTYPE ~string](ctx context.Context, name string, attrs map[string]string) (STRINGTYPE, error) {
+	var sb strings.Builder
+	var icon = Icon(name, attrs)
+	var err = icon.Render(ctx, &sb)
+	return STRINGTYPE(sb.String()), err
+}
+
 func Icon(name string, attrs map[string]string) components.Component {
 	var attrString = new(strings.Builder)
 	var className string

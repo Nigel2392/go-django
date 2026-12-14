@@ -3,13 +3,12 @@ package reports
 import (
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
-	"github.com/Nigel2392/go-django/contrib/admin"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/a-h/templ"
 )
 
@@ -19,7 +18,7 @@ type ReportsApp struct {
 	*apps.AppConfig
 }
 
-const ReportsMenuHook = "reports:register_to_menu"
+const ReportsMenuHook admin.Hook[ReportsMenuHookFunc] = "reports:register_to_menu"
 
 var Reports *ReportsApp = &ReportsApp{
 	AppConfig: apps.NewAppConfig("reports"),
@@ -29,7 +28,7 @@ func NewAppConfig() django.AppConfig {
 	Reports.Init = func(settings django.Settings) error {
 
 		admin.HOOK_TPL_MAIN_MENU.RegisterHook(0, func(a *admin.Admin, r *http.Request, i components.Items[menu.MenuItem]) {
-			RegisterAdminMenuItem(r, a, i)
+			RegisterAdminReportsMenuItem(r, a, i)
 		})
 
 		return nil
@@ -38,10 +37,13 @@ func NewAppConfig() django.AppConfig {
 	return Reports
 }
 
-func RegisterAdminMenuItem[T any](r *http.Request, _ T, items components.Items[menu.MenuItem]) {
+func RegisterMenuItem(fn func(r *http.Request) []menu.MenuItem) {
+	ReportsMenuHook.RegisterHook(0, fn)
+}
+
+func RegisterAdminReportsMenuItem[T any](r *http.Request, _ T, items components.Items[menu.MenuItem]) {
 	var menuItems = make([]menu.MenuItem, 0)
-	var h = goldcrest.Get[ReportsMenuHookFunc](ReportsMenuHook)
-	for _, f := range h {
+	for f := range ReportsMenuHook.Iter {
 		if f == nil {
 			continue
 		}

@@ -15,6 +15,8 @@ import (
 	"github.com/Nigel2392/mux/v2"
 )
 
+type Hook[T any] = hook[T]
+
 type (
 	HookAdminInitialized      = func(*Admin)
 	HookAdminCheck            = func(*Admin) []checks.Message

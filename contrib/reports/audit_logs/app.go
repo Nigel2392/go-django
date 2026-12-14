@@ -15,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
+	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/reports"
@@ -99,6 +100,10 @@ func NewAppConfig() django.AppConfig {
 				Label: trans.T(r.Context(), "Audit Logs"),
 				// Hide the Audit Logs menu entry when the user lacks auditlogs:list permission.
 				Hidden: !permissions.HasPermission(r, "auditlogs:list"),
+				Logo: icons.Icon("icon-shield", map[string]string{
+					"width":  "16",
+					"height": "16",
+				}),
 				Link: func() string {
 					return admin.AdminSite.Reverse(Logs.AppName)
 				},

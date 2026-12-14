@@ -88,7 +88,12 @@ var firstInit = sync.OnceFunc(func() {
 		"admin/icons/calendar.svg",
 		"admin/icons/cake.svg",
 		"admin/icons/list.svg",
+		"admin/icons/shield.svg",
 		"admin/icons/toggles.svg",
+		"admin/icons/user.svg",
+		"admin/icons/user-change.svg",
+		"admin/icons/group.svg",
+		"admin/icons/permissions.svg",
 	); err != nil {
 		panic(err)
 	}
@@ -162,11 +167,10 @@ var firstInit = sync.OnceFunc(func() {
 					menuItem.Items = append(menuItem.Items, &menu.Item{
 						ItemName: "user_change",
 						Label:    trans.T(r.Context(), "Edit Account"),
-						Logo: templ.Raw(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-gear" viewBox="0 0 16 16">
-								<!-- The MIT License (MIT) -->
-								<!-- Copyright (c) 2011-2024 The Bootstrap Authors -->
-								<path d="M11 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m.256 7a4.5 4.5 0 0 1-.229-1.004H3c.001-.246.154-.986.832-1.664C4.484 10.68 5.711 10 8 10q.39 0 .74.025c.226-.341.496-.65.804-.918Q8.844 9.002 8 9c-5 0-6 3-6 4s1 1 1 1zm3.63-4.54c.18-.613 1.048-.613 1.229 0l.043.148a.64.64 0 0 0 .921.382l.136-.074c.561-.306 1.175.308.87.869l-.075.136a.64.64 0 0 0 .382.92l.149.045c.612.18.612 1.048 0 1.229l-.15.043a.64.64 0 0 0-.38.921l.074.136c.305.561-.309 1.175-.87.87l-.136-.075a.64.64 0 0 0-.92.382l-.045.149c-.18.612-1.048.612-1.229 0l-.043-.15a.64.64 0 0 0-.921-.38l-.136.074c-.561.305-1.175-.309-.87-.87l.075-.136a.64.64 0 0 0-.382-.92l-.148-.045c-.613-.18-.613-1.048 0-1.229l.148-.043a.64.64 0 0 0 .382-.921l-.074-.136c-.306-.561.308-1.175.869-.87l.136.075a.64.64 0 0 0 .92-.382zM14 12.5a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0"/>
-							</svg>`),
+						Logo: icons.Icon("icon-user-change", map[string]string{
+							"width":  "32",
+							"height": "32",
+						}),
 						Link: func() string {
 							return editUrl
 						},
@@ -192,11 +196,10 @@ var firstInit = sync.OnceFunc(func() {
 		items.Append(&menu.DropdownItem{
 			ItemName: "account_details",
 			Label:    trans.T(r.Context(), "Account Details"),
-			Logo: templ.Raw(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person" viewBox="0 0 16 16">
-							<!-- The MIT License (MIT) -->
-							<!-- Copyright (c) 2011-2024 The Bootstrap Authors -->
-							<path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z"/>
-						</svg>`),
+			Logo: icons.Icon("icon-user", map[string]string{
+				"width":  "32",
+				"height": "32",
+			}),
 			Menu: menuItem,
 		})
 	})

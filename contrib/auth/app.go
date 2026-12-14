@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
+	"github.com/Nigel2392/go-django/contrib/admin/searches"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
@@ -232,9 +233,19 @@ func NewAppConfig() django.AppConfig {
 			},
 			// Register the user model with the admin app.
 			admin.LegacyModelOptions[*User]{
-				Name:                "user",
-				Model:               &User{},
-				MenuLabel:           trans.S("Users"),
+				Name:      "user",
+				Model:     &User{},
+				MenuLabel: trans.S("Users"),
+				MenuIcon: func(ctx context.Context) string {
+					icon, err := icons.RenderedIcon[string](ctx, "icon-user", map[string]string{
+						"width":  "32",
+						"height": "32",
+					})
+					if err == nil {
+						return icon
+					}
+					return ""
+				},
 				RegisterToAdminMenu: true,
 				URLBuilders: []any{
 					ChooseUser,
@@ -255,7 +266,7 @@ func NewAppConfig() django.AppConfig {
 				// Customize the view / fields for the user models' create view.
 				AddView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
-						Exclude:     []string{"ID", "CreatedAt", "UpdatedAt"},
+						Exclude: []string{"ID", "CreatedAt", "UpdatedAt"},
 						// Require auth app access and add permission before allowing user creation.
 						Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_ADD)},
 					},
@@ -278,7 +289,7 @@ func NewAppConfig() django.AppConfig {
 				// Customize the view / fields for the user models' edit view.
 				EditView: admin.FormViewOptions[*User]{
 					ViewOptions: admin.ViewOptions{
-						Exclude:     []string{"ID"},
+						Exclude: []string{"ID"},
 						// Require auth app access and edit permission before allowing user edits.
 						Permissions: []string{admin.AdminSite.Permission(admin.PERM_VIEW_APP, "auth"), admin.AdminSite.Permission(admin.PERM_EDIT)},
 					},
@@ -397,6 +408,16 @@ func NewAppConfig() django.AppConfig {
 				Model:               &users.Group{},
 				RegisterToAdminMenu: true,
 				MenuOrder:           2,
+				MenuIcon: func(ctx context.Context) string {
+					icon, err := icons.RenderedIcon[string](ctx, "icon-group", map[string]string{
+						"width":  "32",
+						"height": "32",
+					})
+					if err == nil {
+						return icon
+					}
+					return ""
+				},
 			},
 			admin.LegacyModelOptions[*users.Permission]{
 				MenuLabel:           trans.S("Permissions"),
@@ -404,6 +425,16 @@ func NewAppConfig() django.AppConfig {
 				Model:               &users.Permission{},
 				RegisterToAdminMenu: true,
 				MenuOrder:           3,
+				MenuIcon: func(ctx context.Context) string {
+					icon, err := icons.RenderedIcon[string](ctx, "icon-permissions", map[string]string{
+						"width":  "32",
+						"height": "32",
+					})
+					if err == nil {
+						return icon
+					}
+					return ""
+				},
 			},
 		)
 
