@@ -2,10 +2,13 @@ package adminviews
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -71,8 +74,9 @@ func (s SupplierHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		except.Fail(
 			http.StatusNotFound,
-			"cannot catalog %q",
+			"cannot catalog %q: %T",
 			supplierVal.InternalName(),
+			supplierModel.SupplierBackend,
 		)
 	}
 
@@ -82,7 +86,7 @@ func (s SupplierHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, r *http.Request, supplierModel orders.BoundSupplierBackend) {
 	catalog := supplierModel.SupplierBackend.(orders.CatalogableSupplierBackend)
 
-	imports, err := catalog.Catalog(r.Context())
+	productImports, err := catalog.Catalog(r.Context())
 	if err != nil {
 		except.Fail(
 			http.StatusInternalServerError,
@@ -95,7 +99,7 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 		backURL          string
 		data             = admin.AdminSite.NewContext(r, nil)
 		queryParams, _   = httputils.RequestParametersFromContext(r.Context())
-		localizedImports = make([]products.ProductModel, 0, len(imports))
+		localizedImports = make([]products.ProductModel, 0, len(productImports))
 	)
 
 	if q := r.URL.Query().Get("_next"); q == "" {
@@ -105,8 +109,8 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 	}
 
 	var _, isLocalizedBackend = supplierModel.SupplierBackend.(orders.LocalizedSupplierBackend)
-	for i := range imports {
-		external := attrs.Setup[products.ProductModel](r.Context(), imports[i])
+	for i := range productImports {
+		external := attrs.Setup[products.ProductModel](r.Context(), productImports[i])
 		specific := external.SpecificObject()
 		product := specific.Embedder().(*products.Product)
 		product.Supplier = products.SupplierValue(supplierModel.InternalName())
@@ -143,56 +147,51 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 		localizedImports = append(localizedImports, external)
 	}
 
+	if r.Method == http.MethodPost {
+		if err := r.ParseForm(); err != nil {
+			except.Fail(
+				http.StatusInternalServerError,
+				"failed to parse POST form: %v", err,
+			)
+			return
+		}
+
+		confirmed, _ := strconv.ParseBool(r.PostForm.Get("confirm"))
+		if !confirmed {
+			messages.Warning(r, trans.T(r.Context(), "Confirmation of import was unsuccesful."))
+			http.Redirect(
+				w, r,
+				queryParams.EncodeForURL(admin.AdminFromContext(r.Context()).
+					Reverse("shop:products:import_from_supplier", supplierModel.InternalName())),
+				http.StatusFound,
+			)
+			return
+		}
+
+		_, err = imports.
+			GetQuerySet(r.Context()).
+			Create(localizedImports...)
+		if err != nil {
+			except.Fail(
+				http.StatusInternalServerError,
+				"failed to create product imports: %v", err,
+			)
+			return
+		}
+
+		messages.Success(r, trans.T(r.Context(), "Products succesfully imported"))
+		http.Redirect(
+			w, r,
+			queryParams.EncodeForURL(admin.AdminFromContext(r.Context()).
+				Reverse("shop:products:imported")),
+			http.StatusFound,
+		)
+		return
+	}
+
 	data.Set("supplier", supplierModel)
 	data.Set("needsCreate", len(localizedImports))
 	data.Set("imports", localizedImports)
-	data.Set("BackURL", backURL)
-	data.Set("queryParams", queryParams)
-	data.SetPage(admin.PageOptions{
-		TitleFn:    trans.S("Import products from supplier %q", supplierModel.Label()),
-		SubtitleFn: trans.S("Import new products from the suppliers' catalog."),
-		BreadCrumbs: []admin.BreadCrumb{
-			{
-				Title: trans.T(r.Context(), "Products"),
-				URL:   queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products")),
-			},
-		},
-	})
-
-	if err := tpl.FRender(w, data, "shop", "shop/products/admin/suppliers_catalog.tmpl"); err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to render suppliers catalog: %v", err,
-		)
-	}
-})
-
-var ViewPreviewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, r *http.Request, supplierModel orders.BoundSupplierBackend) {
-	catalog := supplierModel.SupplierBackend.(orders.CatalogableSupplierBackend)
-
-	needsCreate, err := catalog.RequiresCataloging(r.Context())
-	if err != nil {
-		except.Fail(
-			http.StatusInternalServerError,
-			"failed to fetch catalog status of %q",
-			supplierModel.InternalName(),
-		)
-	}
-
-	var (
-		backURL        string
-		data           = admin.AdminSite.NewContext(r, nil)
-		queryParams, _ = httputils.RequestParametersFromContext(r.Context())
-	)
-
-	if q := r.URL.Query().Get("_next"); q == "" {
-		backURL = queryParams.EncodeForURL(admin.AdminSite.Reverse("shop:products"))
-	} else {
-		backURL = q
-	}
-
-	data.Set("supplier", supplierModel)
-	data.Set("needsCreate", needsCreate)
 	data.Set("BackURL", backURL)
 	data.Set("queryParams", queryParams)
 	data.SetPage(admin.PageOptions{

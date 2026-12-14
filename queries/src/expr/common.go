@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
 	"github.com/Nigel2392/go-django/src/utils/builder"
 )
@@ -115,13 +116,30 @@ func (e String) Resolve(inf *ExpressionInfo) Expression { return e }
 //
 //	Field("MyModel.MyField")
 type field struct {
-	fieldName string
-	field     *ResolvedField
-	used      bool
+	fieldName  string
+	modelField attrs.FieldDefinition
+	field      *ResolvedField
+	used       bool
 }
 
 func Field(fld string) NamedExpression {
 	return &field{fieldName: fld}
+}
+
+func (e *field) LookupExpression(lookupName string, driver driver.Driver) (Lookup, bool) {
+	if e.modelField == nil {
+		return nil, false
+	}
+
+	if m, ok := e.modelField.(LookupExpressionMapper); ok {
+		return m.LookupExpression(lookupName, driver)
+	}
+
+	if lookupName == LOOKUP_ISNULL && e.modelField.Type().Kind() == reflect.String {
+		return &IsNullLookup{Identifier: LOOKUP_ISNULL, ForString: true}, true
+	}
+
+	return nil, false
 }
 
 func (e *field) Deconstruct() (string, []any, map[string]any) {
@@ -138,7 +156,7 @@ func (e *field) SQL(sb builder.Builder) {
 }
 
 func (e *field) Clone() Expression {
-	return &field{fieldName: e.fieldName, field: e.field, used: e.used}
+	return &field{fieldName: e.fieldName, modelField: e.modelField, field: e.field, used: e.used}
 }
 
 func (e *field) Resolve(inf *ExpressionInfo) Expression {
@@ -148,7 +166,7 @@ func (e *field) Resolve(inf *ExpressionInfo) Expression {
 
 	var nE = e.Clone().(*field)
 	nE.used = true
-	nE.field = inf.ResolveExpressionField(nE.fieldName)
+	nE.modelField, nE.field = inf.ResolveExpressionField(nE.fieldName)
 	return nE
 }
 
@@ -454,6 +472,13 @@ func (n *namedExpression) Clone() Expression {
 	}
 }
 
+func (e *namedExpression) LookupExpression(lookupName string, driver driver.Driver) (Lookup, bool) {
+	if m, ok := e.Expression.(LookupExpressionMapper); ok {
+		return m.LookupExpression(lookupName, driver)
+	}
+	return nil, false
+}
+
 func (n *namedExpression) Resolve(inf *ExpressionInfo) Expression {
 	if n.used {
 		return n
@@ -465,7 +490,7 @@ func (n *namedExpression) Resolve(inf *ExpressionInfo) Expression {
 	nE.fmtRhs = inf.Lookups.FormatLogicalOpRHS
 
 	if nE.fieldName != "" && nE.forUpdate {
-		nE.field = inf.ResolveExpressionField(nE.fieldName)
+		_, nE.field = inf.ResolveExpressionField(nE.fieldName)
 
 		if len(nE.field.SQLArgs) > 0 {
 			panic(fmt.Errorf(

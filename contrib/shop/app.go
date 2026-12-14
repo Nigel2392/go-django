@@ -22,6 +22,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/shop/views/adminviews"
 	"github.com/Nigel2392/go-django/contrib/shop/views/public"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -161,6 +162,9 @@ func NewAppConfig() (django.AppConfig, error) {
 
 		// Products
 		&products.Product{},
+
+		// Imports
+		&imports.Import{},
 
 		// Categories
 		&categories.Category{},

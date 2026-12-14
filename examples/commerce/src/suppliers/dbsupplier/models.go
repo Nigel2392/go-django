@@ -16,6 +16,10 @@ type Product struct {
 	SupplierID string
 }
 
+func (p *Product) ReferenceID() string {
+	return p.SupplierID
+}
+
 func (p *Product) ProductPrice(ctx context.Context) price.Money {
 	return price.Money{
 		Currency: currency.EUR,

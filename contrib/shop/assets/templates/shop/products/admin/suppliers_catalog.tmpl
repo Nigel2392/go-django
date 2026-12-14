@@ -35,7 +35,7 @@
             </ul>
 
             <form class="supplier-import-form" action="{{ .Data.queryParams.EncodeForURL (admin_url "shop:products:import_from_supplier" .Data.supplier.InternalName) }}" method="post">
-                <button class="button lg secondary">
+                <button class="button lg secondary" name="confirm" value="true">
                     {{ P "Import %d product" "Import %d products" .Data.needsCreate .Data.needsCreate }}
                 </button>
                 <a class="button lg warning hollow" href="{{ .Data.BackURL }}">{{ T "Back" }}</a>

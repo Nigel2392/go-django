@@ -3,25 +3,30 @@ package dbsupplier
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/settings"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
+	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/internal/forms"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
+	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/widgets"
 	"github.com/Nigel2392/go-django/src/forms/widgets/options"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/gosimple/slug"
 	"github.com/oklog/ulid/v2"
 	"github.com/shopspring/decimal"
@@ -138,7 +143,7 @@ func NewAppConfig() *DBSupplierAppConfig {
 		translationKey := ulid.Make()
 		return []products.ProductModel{
 			&Product{
-				SupplierID: ulid.Make().String(),
+				SupplierID: slug.Make(fmt.Sprintf("%s-%s-%d", title, trans.Dutch, time.Now().Year())),
 				Product: &products.Product{
 					Title:          title,
 					Slug:           slug.Make(title),
@@ -150,7 +155,7 @@ func NewAppConfig() *DBSupplierAppConfig {
 				},
 			},
 			&Product{
-				SupplierID: ulid.Make().String(),
+				SupplierID: slug.Make(fmt.Sprintf("%s-%s-%d", title, trans.CountryBelgium, time.Now().Year())),
 				Product: &products.Product{
 					Title:          title,
 					Slug:           slug.Make(title),
@@ -162,7 +167,7 @@ func NewAppConfig() *DBSupplierAppConfig {
 				},
 			},
 			&Product{
-				SupplierID: ulid.Make().String(),
+				SupplierID: slug.Make(fmt.Sprintf("%s-%s-%d", title, trans.German, time.Now().Year())),
 				Product: &products.Product{
 					Title:          title,
 					Slug:           slug.Make(title),
@@ -196,11 +201,60 @@ func (s *DBSupplierAppConfig) InternalName() string {
 }
 
 func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, error) {
-	return len(s.Fixtures), nil
+	refs, err := imports.
+		GetQuerySet(ctx).
+		Types(&Product{}).
+		ReferenceMap()
+	if err != nil && !errors.Is(err, errors.NoRows) {
+		return 0, err
+	}
+
+	var fixtures = make([]products.ProductModel, 0, len(s.Fixtures))
+	for _, obj := range s.Fixtures {
+		m := obj.(*Product)
+		if _, ok := refs[m.SupplierID]; ok {
+			continue
+		}
+
+		params, _ := httputils.RequestParametersFromContext(ctx)
+		loc, ok := params[translations.LOCALE_PARAM]
+		if !ok {
+			fixtures = append(fixtures, obj)
+			continue
+		}
+
+		if len(loc) == 0 {
+			continue
+		}
+
+		if loc[0] == m.Locale.LanguageTag.String() {
+			fixtures = append(fixtures, obj)
+		}
+	}
+
+	return len(fixtures), nil
 }
 
 func (s *DBSupplierAppConfig) Catalog(ctx context.Context) ([]products.ProductModel, error) {
-	return s.Fixtures, nil
+	refs, err := imports.
+		GetQuerySet(ctx).
+		Types(&Product{}).
+		ReferenceMap()
+	if err != nil && !errors.Is(err, errors.NoRows) {
+		return nil, err
+	}
+
+	var fixtures = make([]products.ProductModel, 0, len(s.Fixtures))
+	for _, obj := range s.Fixtures {
+		m := obj.(*Product)
+		if _, ok := refs[m.SupplierID]; ok {
+			continue
+		}
+
+		fixtures = append(fixtures, obj)
+	}
+
+	return fixtures, nil
 }
 
 func (s *DBSupplierAppConfig) Countries() []trans.Tag {

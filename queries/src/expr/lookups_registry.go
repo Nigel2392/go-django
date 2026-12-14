@@ -119,7 +119,41 @@ func (r *lookupRegistry) HasTransform(transformName string, driver driver.Driver
 }
 
 func (r *lookupRegistry) Lookup(inf *ExpressionInfo, transforms []string, lookupName string, lhs any, args []any) (func(sb builder.Builder), error) {
-	var lookup, ok = retrieveFromMap(r.lookupsLocal, r.lookupsGlobal, lookupName, inf.Driver)
+
+	var lhsExpr ResolvedExpression
+	switch lhs := lhs.(type) {
+	case string:
+		lhsExpr = String(lhs).Resolve(inf)
+	case Expression:
+		lhsExpr = lhs.Resolve(inf)
+	default:
+		return nil, fmt.Errorf("unsupported type for lhs: %T", lhs)
+	}
+
+	// allows for expressions or model fields to implement and/or override lookups
+	var ok bool
+	var lookup Lookup
+	var isSame = reflect.TypeOf(lhs) == reflect.TypeOf(lhsExpr)
+
+	// allows for unresolved expressions to provide lookups
+	if mapper, ok := lhs.(LookupExpressionMapper); ok && !isSame {
+		lookup, ok = mapper.LookupExpression(lookupName, inf.Driver)
+		if ok && lookup != nil {
+			goto checkArity
+		}
+	}
+
+	// allows for resolved expressions to provide lookups
+	// if isSame is true, only work on the resolved expression.
+	if mapper, ok := lhsExpr.(LookupExpressionMapper); ok {
+		lookup, ok = mapper.LookupExpression(lookupName, inf.Driver)
+		if ok && lookup != nil {
+			goto checkArity
+		}
+	}
+
+	// this is skipped if the LHS of the expression implements [LookupExpressionMapper]
+	lookup, ok = retrieveFromMap(r.lookupsLocal, r.lookupsGlobal, lookupName, inf.Driver)
 	if !ok || lookup == nil {
 		return nil, fmt.Errorf(
 			"no lookup %q found for driver %T: %w",
@@ -127,6 +161,7 @@ func (r *lookupRegistry) Lookup(inf *ExpressionInfo, transforms []string, lookup
 		)
 	}
 
+checkArity:
 	var min, max = lookup.Arity()
 	if len(args) < min || (max >= 0 && len(args) > max) {
 		return nil, fmt.Errorf(
@@ -141,16 +176,6 @@ func (r *lookupRegistry) Lookup(inf *ExpressionInfo, transforms []string, lookup
 			"error normalizing args for lookup %s: %w",
 			lookup.Name(), err,
 		)
-	}
-
-	var lhsExpr ResolvedExpression
-	switch lhs := lhs.(type) {
-	case string:
-		lhsExpr = String(lhs).Resolve(inf)
-	case Expression:
-		lhsExpr = lhs.Resolve(inf)
-	default:
-		return nil, fmt.Errorf("unsupported type for lhs: %T", lhs)
 	}
 
 	//var (

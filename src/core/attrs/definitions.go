@@ -8,17 +8,20 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/src/core/assert"
+	"github.com/Nigel2392/go-django/src/utils/bedmaking"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/versatile/embedders"
 )
 
-var FieldEmbedders = embedders.Registry[func(context.Context, *FieldsMap) error](
-	embedders.NamesFunc(embedderFieldsFunc),
-	embedders.OnlyDirectEmbedders(true),
-	embedders.ContextArg(true),
-	embedders.EmbedValue(false, embedders.Ascend[Definer](1)),
-	embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
-)
+var FieldEmbedders = bedmaking.Make[func(context.Context, *FieldsMap) error](bedmaking.Config{
+	NameFormat: "%sFields",
+	Options: []embedders.Option{
+		embedders.OnlyDirectEmbedders(true),
+		embedders.ContextArg(true),
+		embedders.EmbedValue(false, embedders.Ascend[Definer](1)),
+		embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
+	},
+})
 
 type ObjectDefinitions struct {
 	InitContext  context.Context
@@ -81,24 +84,6 @@ func (d *FieldsMap) Iter() iter.Seq2[string, Field] {
 			}
 		}
 	}
-}
-
-func embedderFieldsFunc(t reflect.Type) []string {
-	var name = t.Name()
-	if name == "" {
-		return nil
-	}
-
-	if strings.ToUpper(string(name[0])) != string(name[0]) {
-		return nil
-	}
-
-	var parts = strings.SplitN(name, "[", 2)
-	if len(parts) > 1 {
-		name = parts[0]
-	}
-
-	return []string{fmt.Sprintf("%sFields", name)}
 }
 
 // Make creates a new object definitions.

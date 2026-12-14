@@ -124,6 +124,10 @@ type Lookup interface {
 	Resolve(inf *ExpressionInfo, lhsResolved ResolvedExpression, args []any) LookupExpression
 }
 
+type LookupExpressionMapper interface {
+	LookupExpression(lookupName string, driver driver.Driver) (Lookup, bool)
+}
+
 type TableColumn struct {
 	// The table or alias to use in the join condition
 	// If this is set, the FieldColumn must be specified

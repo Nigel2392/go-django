@@ -1,6 +1,7 @@
 package expr
 
 import (
+	"database/sql/driver"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -139,6 +140,13 @@ func Expr(field any, operation string, value ...any) *ExprNode {
 		field:  exprs[0],
 		lookup: operation,
 	}
+}
+
+func (e *ExprNode) LookupExpression(lookupName string, driver driver.Driver) (Lookup, bool) {
+	if m, ok := e.field.(LookupExpressionMapper); ok {
+		return m.LookupExpression(lookupName, driver)
+	}
+	return nil, false
 }
 
 func (e *ExprNode) Resolve(inf *ExpressionInfo) Expression {
@@ -404,6 +412,35 @@ func (l *logicalChainExpr) FieldName() string {
 	return ""
 }
 
+func (e *logicalChainExpr) LookupExpression(lookupName string, driver driver.Driver) (Lookup, bool) {
+	if e.fieldName == "" || e.field == nil {
+		return nil, false
+	}
+
+	var fieldName = e.fieldName
+	if fieldName == "" {
+		fieldName = e.field.FieldPath
+	}
+
+	for _, expr := range e.inner {
+		named, ok := expr.(NamedExpression)
+		if !ok {
+			continue
+		}
+
+		namedExprName := named.FieldName()
+		if namedExprName == "" || namedExprName != fieldName {
+			continue
+		}
+
+		if m, ok := expr.(LookupExpressionMapper); ok {
+			return m.LookupExpression(lookupName, driver)
+		}
+	}
+
+	return nil, false
+}
+
 func (l *logicalChainExpr) SQL(sb builder.Builder) {
 	if len(l.inner) == 0 {
 		sb.AddError(fmt.Errorf("SQL logicalChainExpr has no inner expressions"))
@@ -446,7 +483,7 @@ func (l *logicalChainExpr) Resolve(inf *ExpressionInfo) Expression {
 	nE.forUpdate = inf.ForUpdate
 
 	if nE.fieldName != "" {
-		nE.field = inf.ResolveExpressionField(nE.fieldName)
+		_, nE.field = inf.ResolveExpressionField(nE.fieldName)
 	}
 
 	if len(nE.inner) > 0 {

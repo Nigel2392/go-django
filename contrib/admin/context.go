@@ -2,7 +2,6 @@ package admin
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/Nigel2392/go-django/src/core/attrs"
 )
@@ -10,9 +9,8 @@ import (
 type contextKey struct{ contextFor string }
 
 var (
-	contextKeyAdmin             = contextKey{"admin.Admin"}
-	contextKeyBulkActions       = contextKey{"admin.BulkActions"}
-	contextKeyRequestParameters = contextKey{"admin.ModelRequestParameters"}
+	contextKeyAdmin       = contextKey{"admin.Admin"}
+	contextKeyBulkActions = contextKey{"admin.BulkActions"}
 )
 
 func contextWith[T any](ctx context.Context, contextKey contextKey, val T) context.Context {
@@ -45,18 +43,4 @@ func BulkActionsFromContext[T attrs.Definer](ctx context.Context) *BoundBulkActi
 	}
 
 	return a
-}
-
-func RequestParametersFromContext(ctx context.Context) (url.Values, bool) {
-	v := ctx.Value(contextKeyRequestParameters)
-	if v == nil {
-		return nil, false
-	}
-
-	p, ok := v.(url.Values)
-	if !ok {
-		return nil, false
-	}
-
-	return p, true
 }

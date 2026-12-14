@@ -160,6 +160,7 @@ func (l *PatternLookup) Resolve(inf *ExpressionInfo, resolvedExpression Resolved
 
 type IsNullLookup struct {
 	BaseLookup
+	ForString bool
 }
 
 func (l *IsNullLookup) Arity() (min, max int) {
@@ -184,6 +185,16 @@ func (l *IsNullLookup) NormalizeArgs(inf *ExpressionInfo, values []any) ([]any, 
 func (l *IsNullLookup) Resolve(inf *ExpressionInfo, resolvedExpression ResolvedExpression, values []any) func(sb builder.Builder) {
 	return func(sb builder.Builder) {
 		inf.Lookups.FormatLookupExpr(sb, l.Identifier, resolvedExpression)
+
+		if l.ForString {
+			if values[0].(bool) {
+				sb.WriteString(" = ?")
+			} else {
+				sb.WriteString(" != ?")
+			}
+			sb.AddVar("")
+			return
+		}
 
 		if values[0].(bool) {
 			sb.WriteString(" IS NULL")

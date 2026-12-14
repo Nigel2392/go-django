@@ -291,7 +291,7 @@ func newResolvedField(fieldPath, sqlText string, field attrs.FieldDefinition, ar
 	}
 }
 
-func (inf *ExpressionInfo) ResolveExpressionField(fieldName string) *ResolvedField {
+func (inf *ExpressionInfo) ResolveExpressionField(fieldName string) (attrs.FieldDefinition, *ResolvedField) {
 	// A field can never be lowercase, so if the first part is lowercase,
 	// we assume it's an alias and the rest is the field name.
 	var alias string
@@ -323,5 +323,5 @@ func (inf *ExpressionInfo) ResolveExpressionField(fieldName string) *ResolvedFie
 
 	var aliasGen = inf.Resolver.Alias()
 	var sql, args = inf.FormatField(aliasGen, col)
-	return newResolvedField(fieldName, sql, field, args)
+	return field, newResolvedField(fieldName, sql, field, args)
 }

@@ -172,6 +172,10 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 					)
 				}
 
+				if cataloged == 0 {
+					continue
+				}
+
 				importable = append(importable, BoundCatalogableBackend{
 					RequiresCataloging: cataloged,
 					Backend:            supplier,

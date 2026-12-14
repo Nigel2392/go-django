@@ -142,7 +142,7 @@ var PARSER = &statement{
 			info.SupportsWhereAlias = false
 			info.SupportsAsExpr = false
 
-			var resolvedField = info.ResolveExpressionField(fieldName)
+			var _, resolvedField = info.ResolveExpressionField(fieldName)
 			sb.WriteString(resolvedField.SQLText)
 			sb.AddVar(resolvedField.SQLArgs...)
 			return nil
@@ -190,7 +190,7 @@ var PARSER = &statement{
 			info = info.CloneForModel(fmt.Sprintf("%s.%s", modelPkg, modelName), contentType.Object().(attrs.Definer))
 			info.SupportsWhereAlias = false
 			info.SupportsAsExpr = false
-			resolvedField := info.ResolveExpressionField(fieldName)
+			_, resolvedField := info.ResolveExpressionField(fieldName)
 			sb.WriteString(resolvedField.SQLText)
 			sb.AddVar(resolvedField.SQLArgs...)
 			return nil

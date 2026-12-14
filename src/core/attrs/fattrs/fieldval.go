@@ -51,6 +51,8 @@ type PtrFieldConfig[MODEL attrs.Definer, VALUE any] struct {
 	IsZero   func(VALUE) bool
 }
 
+type Config[MODEL attrs.Definer, VALUE any] = PtrFieldConfig[MODEL, VALUE]
+
 type pendingFieldConf[MODEL attrs.Definer, VALUE any] struct {
 	confFunc  func() PtrFieldConfig[MODEL, VALUE]
 	fieldName string
