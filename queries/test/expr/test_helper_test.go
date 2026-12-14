@@ -89,6 +89,7 @@ func fixSQL(info *expr.ExpressionInfo, sqlStr string) string {
 		"`nickname`", info.QuoteIdentifier("nickname"),
 		"`alias`", info.QuoteIdentifier("alias"),
 		"?", info.Placeholder,
+		"''", info.Quote(""),
 	)
 	return replacer.Replace(sqlStr)
 }

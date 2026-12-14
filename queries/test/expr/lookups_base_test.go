@@ -59,9 +59,20 @@ func TestLookupContainsSQL(t *testing.T) {
 }
 
 // Happy Path 2
-func TestLookupIsNullSQL(t *testing.T) {
+func TestLookupIsNullStringSQL(t *testing.T) {
 	info := getTestInfo()
 	q := expr.Q("Name__isnull", true)
+	resolved := q.Resolve(info)
+	var sb builder.BaseBuilder
+	resolved.SQL(&sb)
+	if !strings.Contains(sb.String(), fixSQL(info, "`test_model`.`name` = ''")) {
+		t.Errorf("Unexpected IsNull Lookup SQL: %s", sb.String())
+	}
+}
+
+func TestLookupIsNullSQL(t *testing.T) {
+	info := getTestInfo()
+	q := expr.Q("Age__isnull", true)
 	resolved := q.Resolve(info)
 	var sb builder.BaseBuilder
 	resolved.SQL(&sb)
