@@ -42,7 +42,10 @@ func (qs *QuerySet) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Import, *Que
 }
 
 func (qs *QuerySet) Imported(done bool) *QuerySet {
-	return qs.Filter("specificID__isnull", !done)
+	if done {
+		return qs.Filter("specificID__not", "")
+	}
+	return qs.Filter("specificID", "")
 }
 
 func (qs *QuerySet) References(refs ...string) *QuerySet {

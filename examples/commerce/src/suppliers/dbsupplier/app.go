@@ -204,6 +204,7 @@ func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, erro
 	refs, err := imports.
 		GetQuerySet(ctx).
 		Types(&Product{}).
+		// Imported(true).
 		ReferenceMap()
 	if err != nil && !errors.Is(err, errors.NoRows) {
 		return 0, err
@@ -213,6 +214,11 @@ func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, erro
 	for _, obj := range s.Fixtures {
 		m := obj.(*Product)
 		if _, ok := refs[m.SupplierID]; ok {
+			continue
+		}
+
+		if !trans.Enabled(ctx) {
+			fixtures = append(fixtures, obj)
 			continue
 		}
 
