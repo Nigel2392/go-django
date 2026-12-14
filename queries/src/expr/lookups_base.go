@@ -188,9 +188,9 @@ func (l *IsNullLookup) Resolve(inf *ExpressionInfo, resolvedExpression ResolvedE
 
 		if l.ForString {
 			if values[0].(bool) {
-				sb.WriteString(" = ?")
+				sb.WriteString(fmt.Sprintf(" = %s", inf.Quote("")))
 			} else {
-				sb.WriteString(" != ?")
+				sb.WriteString(fmt.Sprintf(" != %s", inf.Quote("")))
 			}
 			sb.AddVar("")
 			return
