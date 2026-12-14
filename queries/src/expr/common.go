@@ -135,7 +135,7 @@ func (e *field) LookupExpression(lookupName string, driver driver.Driver) (Looku
 		return m.LookupExpression(lookupName, driver)
 	}
 
-	if lookupName == LOOKUP_ISNULL && e.modelField.Type().Kind() == reflect.String {
+	if lookupName == LOOKUP_ISNULL && !e.modelField.AllowNull() && e.modelField.Type().Kind() == reflect.String {
 		return &IsNullLookup{Identifier: LOOKUP_ISNULL, ForString: true}, true
 	}
 
