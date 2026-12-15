@@ -11,7 +11,7 @@
 
 No affiliation with the official Django project.
 
-This is a non-AI rewrite of the Django framework in Golang. AI is only used to help with tests and finding causes of failures. Errors are fixed by hand.
+This is a non-AI rewrite of the Django framework in Golang. AI is only used to help with documentation, tests and finding causes of failures. Errors are fixed by hand.
 
 The goal is to provide a similar experience to Django, but with the performance of Golang.
 
