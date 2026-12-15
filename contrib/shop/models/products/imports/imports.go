@@ -10,6 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/revisions"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
@@ -24,6 +25,7 @@ type imported[IMPORTED attrs.Definer] struct {
 	id                  uint64
 	reference           string
 	data                string
+	step                string
 	specificID          string
 	specificContentType *contenttypes.BaseContentType[attrs.Definer]
 	createdAt           time.Time
@@ -64,6 +66,11 @@ func (r *imported[I]) ID() uint64 {
 func (r *imported[I]) Reference() string {
 	r.ensureCore()
 	return r.reference
+}
+
+func (r *imported[I]) Step() (Step, bool) {
+	r.ensureCore()
+	return r.core.stepForRef(r.step)
 }
 
 func (r *imported[I]) IsImported() bool {
@@ -161,6 +168,16 @@ func (m *imported[I]) FieldDefs(ctx context.Context) attrs.Definitions {
 				Null:     false,
 				Blank:    false,
 				ReadOnly: true,
+			}
+		}),
+		fattrs.Field(m, "step", &m.step, func() fattrs.Config[*imported[I], string] {
+			return fattrs.Config[*imported[I], string]{
+				Null:     false,
+				Blank:    false,
+				ReadOnly: true,
+				Attributes: map[string]any{
+					migrator.AttrUseInDBKey: m.core.finalStep != nil,
+				},
 			}
 		}),
 		fattrs.Field(m, "data", &m.data, func() fattrs.Config[*imported[I], string] {

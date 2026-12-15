@@ -51,10 +51,20 @@ func (qs *QuerySet[I]) CloneQuerySet(wrapped *queries.WrappedQuerySet[Import[I],
 }
 
 func (qs *QuerySet[I]) Imported(done bool) *QuerySet[I] {
+
+	if qs.core.finalStep != nil {
+		if done {
+			return qs.Filter("step", qs.core.finalStep.ID())
+		} else {
+			return qs.Filter("step__not", qs.core.finalStep.ID())
+		}
+	}
+
 	if done {
 		return qs.Filter("specificID__not", "")
+	} else {
+		return qs.Filter("specificID", "")
 	}
-	return qs.Filter("specificID", "")
 }
 
 func (qs *QuerySet[I]) References(refs ...string) *QuerySet[I] {

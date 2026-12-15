@@ -25,6 +25,10 @@ type ImportReferencer interface {
 	ReferenceID() string
 }
 
+type Step interface {
+	ID() string
+}
+
 type Import[IMPORTABLE attrs.Definer] interface {
 	attrs.Definer
 	ID() uint64
@@ -135,6 +139,8 @@ type importCore[IMPORTABLE attrs.Definer] struct {
 	tablePrefix string
 	tableName   string
 	reference   *importModelReference[IMPORTABLE]
+	finalStep   Step
+	steps       map[string]Step
 	route       *mux.Route
 }
 
@@ -146,6 +152,13 @@ func (i *importCore[I]) GetQuerySet(ctx context.Context) ImportsQuerySetQuerySet
 }
 func (i *importCore[I]) BuildRouting(rt mux.Multiplexer) error {
 	return nil
+}
+func (i *importCore[I]) stepForRef(stepName string) (Step, bool) {
+	if i.finalStep != nil && stepName == i.finalStep.ID() {
+		return i.finalStep, true
+	}
+	s, ok := i.steps[stepName]
+	return s, ok
 }
 func (i *importCore[I]) setTablePrefix(s string) {
 	i.tablePrefix = s
