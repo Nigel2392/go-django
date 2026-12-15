@@ -8,7 +8,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
-	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
@@ -27,7 +26,7 @@ type SupplierHandler func(w http.ResponseWriter, r *http.Request, b orders.Bound
 
 func (s SupplierHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add", "products:import") {
-		admin.AdminSite.Redirects.Login(w, r, r.URL.Path)
+		admin.AdminSite.Redirects.Login(w, r, r.URL.String())
 		return
 	}
 
@@ -168,7 +167,7 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 			return
 		}
 
-		_, err = imports.
+		_, err = products.ImportCore.
 			GetQuerySet(r.Context()).
 			Create(localizedImports...)
 		if err != nil {
@@ -212,3 +211,11 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 		)
 	}
 })
+
+func ViewImportProductList(w http.ResponseWriter, r *http.Request) {
+	if !permissions.HasObjectPermission(r, &products.Product{}, "products:add", "products:import") {
+		admin.AdminSite.Redirects.Login(w, r, r.URL.String())
+		return
+	}
+
+}

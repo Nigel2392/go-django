@@ -28,6 +28,8 @@ import (
 const (
 	MIGRATION_FILE_SUFFIX = ".mig"
 
+	MODEL_NAME_FILE = ".MODELNAME"
+
 	ErrNoChanges errs.Error = "migrations not created, no changes detected."
 )
 
@@ -608,10 +610,14 @@ func (m *MigrationEngine) NeedsToMigrate(ctx context.Context, apps ...string) ([
 		for _, model := range app.Models() {
 			var cType = contenttypes.NewContentType(model)
 			var modelName = cType.Model()
+			var idx = strings.IndexRune(modelName, '[')
+			if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
+				modelName = modelName[:idx]
+			}
 
 			var last = m.GetLastMigration(appName, modelName)
 			if last == nil {
-				logger.Debugf("No migrations found for %s.%s", appName, modelName)
+				logger.Debugf("No migrations found for %s.%s in %v", appName, modelName, m.Migrations)
 				continue
 			}
 
@@ -1327,8 +1333,32 @@ func constraintsEqual(a, b constraints.Constraint) bool {
 //
 // The migration file is used to apply the migrations to the database.
 func (e *MigrationEngine) WriteMigration(migration *MigrationFile) error {
-	var filePath = filepath.Join(e.BasePath, migration.AppName, migration.ModelName, migration.FileName())
 
+	var modelName = migration.ModelName
+	idx := strings.IndexRune(modelName, '[')
+	if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
+		modelName = modelName[:idx]
+	}
+
+	if migration.ModelName != modelName {
+		nameFilePath := filepath.Join(e.BasePath, migration.AppName, modelName, MODEL_NAME_FILE)
+		_, err := os.Stat(nameFilePath)
+		if err != nil {
+			if !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("failed to check if name file %q already exists", nameFilePath)
+			}
+
+			if err := os.MkdirAll(filepath.Dir(nameFilePath), 0755); err != nil {
+				return errors.Wrapf(err, "failed to create directory %q", filepath.Dir(nameFilePath))
+			}
+
+			if err := os.WriteFile(nameFilePath, []byte(migration.ModelName), 0644); err != nil {
+				return errors.Wrapf(err, "failed to write migration model file name %q", nameFilePath)
+			}
+		}
+	}
+
+	var filePath = filepath.Join(e.BasePath, migration.AppName, modelName, migration.FileName())
 	if _, err := os.Stat(filePath); err == nil {
 		return fmt.Errorf("migration file %q already exists", filePath)
 	}
@@ -1385,6 +1415,10 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 
 			var cType = contenttypes.NewContentType(model)
 			var modelMigrationPath = cType.Model()
+			var idx = strings.IndexRune(modelMigrationPath, '[')
+			if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
+				modelMigrationPath = modelMigrationPath[:idx]
+			}
 
 			modelMigrationPath = filepath.FromSlash(modelMigrationPath)
 			modelMigrationPath = filepath.ToSlash(modelMigrationPath)
@@ -1455,7 +1489,7 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 		}
 
 		if _, ok := e.apps.Get(appMigrationDir.Name()); !ok || !slices.Contains(apps, appMigrationDir.Name()) {
-			logger.Debugf(
+			logger.Warnf(
 				"Skip reading migrations for app %q, not found in migration engines' apps list", appMigrationDir.Name(),
 			)
 			// no actual issue, just means no migrations for this app, or the app is currently not registered
@@ -1469,19 +1503,32 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 				continue
 			}
 
-			var model, ok = getModelByApp(appMigrationDir.Name(), modelMigrationDir.Name())
+			modelName := modelMigrationDir.Name()
+			filesDir := filepath.Join(workingPath, modelMigrationDir.Name())
+			modelNameBytes, err := fs.ReadFile(mfs, filepath.ToSlash(filepath.Join(filesDir, MODEL_NAME_FILE)))
+			switch {
+			case errors.Is(err, fs.ErrNotExist):
+			case err != nil:
+				return nil, errors.Wrapf(
+					err, "failed to read migration model name file in directory %q for app %q", filesDir,
+					appMigrationDir.Name(),
+				)
+			default:
+				modelName = string(modelNameBytes)
+			}
+
+			var model, ok = getModelByApp(appMigrationDir.Name(), modelName)
 			if model == nil || !ok {
-				logger.Debugf(
+				logger.Warnf(
 					"Skip reading migrations for model %q.%q, not found in migration engines' apps list",
-					appMigrationDir.Name(), modelMigrationDir.Name(),
+					appMigrationDir.Name(), modelName,
 				)
 				continue
 			}
 
-			var filesDir = filepath.Join(workingPath, modelMigrationDir.Name())
 			migrationFiles, err := e.readMigrationDirFS(
 				mfs, filesDir,
-				appMigrationDir.Name(), modelMigrationDir.Name(),
+				appMigrationDir.Name(), modelName,
 				reflect.TypeOf(model),
 				lastMigMap, lastTableMap,
 			)

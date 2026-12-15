@@ -14,7 +14,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/settings"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
-	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	"github.com/Nigel2392/go-django/internal/forms"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -201,7 +200,7 @@ func (s *DBSupplierAppConfig) InternalName() string {
 }
 
 func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, error) {
-	refs, err := imports.
+	refs, err := products.ImportCore.
 		GetQuerySet(ctx).
 		Types(&Product{}).
 		// Imported(true).
@@ -242,7 +241,7 @@ func (s *DBSupplierAppConfig) RequiresCataloging(ctx context.Context) (int, erro
 }
 
 func (s *DBSupplierAppConfig) Catalog(ctx context.Context) ([]products.ProductModel, error) {
-	refs, err := imports.
+	refs, err := products.ImportCore.
 		GetQuerySet(ctx).
 		Types(&Product{}).
 		ReferenceMap()

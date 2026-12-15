@@ -12,6 +12,7 @@ import (
 	_ "github.com/Nigel2392/go-django/contrib/editor/features"
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/contrib/shop/models/categories"
+	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/translations"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
@@ -83,6 +84,10 @@ func (qs *ProductQuery) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Product,
 //	}
 
 type SupplierValue string
+
+var ImportCore = imports.CoreForModel[ProductModel](
+	imports.WithTableName("shop_imported"),
+)
 
 type Product struct {
 	specific.Specific[*Product]

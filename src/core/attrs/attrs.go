@@ -156,6 +156,10 @@ const (
 	AttrAutoNowKey = "field.auto_now"
 )
 
+type TableNameDefiner interface {
+	TableName() string
+}
+
 // Definer is the interface that wraps the FieldDefs method.
 //
 // FieldDefs retrieves the field definitions for the model.
@@ -204,6 +208,12 @@ func ColumnName(str string) string {
 	if col, ok := nameMap[str]; ok {
 		return col
 	}
+
+	idx := strings.IndexRune(str, '[')
+	if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
+		str = str[:idx]
+	}
+
 	snake := matchFirstCap.ReplaceAllString(str, "${1}_${2}")
 	snake = matchAllCap.ReplaceAllString(snake, "${1}_${2}")
 	col := strings.ToLower(snake)

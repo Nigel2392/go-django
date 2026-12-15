@@ -23,7 +23,6 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	"github.com/Nigel2392/go-django/contrib/shop/models/products"
-	"github.com/Nigel2392/go-django/contrib/shop/models/products/imports"
 	"github.com/Nigel2392/go-django/contrib/shop/views/adminviews"
 	"github.com/Nigel2392/go-django/contrib/shop/views/public"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -166,7 +165,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		&products.Product{},
 
 		// Imports
-		&imports.Import{},
+		products.ImportCore.Model().Zero(),
 
 		// Categories
 		&categories.Category{},
@@ -516,7 +515,7 @@ func (a *ShopAppConfig) reportsMenu(r *http.Request) []menu.MenuItem {
 		return []menu.MenuItem{}
 	}
 
-	hasNeededImports, err := imports.
+	hasNeededImports, err := products.ImportCore.
 		GetQuerySet(r.Context()).
 		Imported(false).
 		Exists()

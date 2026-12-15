@@ -2,61 +2,70 @@ package imports
 
 import (
 	"context"
-	"crypto/sha512"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"time"
 
-	"github.com/Nigel2392/go-django/contrib/revisions"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
-	"github.com/Nigel2392/versatile"
 )
 
-type ImportReferencer interface {
-	ReferenceID() string
+// An ImportsQuerySetQuerySet is a collection of queries that can be executed against a database.
+type ImportsQuerySetQuerySet[IMPORTED attrs.Definer, QS ImportsQuerySetQuerySet[IMPORTED, QS]] interface {
+	queries.BaseReadQuerySet[Import[IMPORTED], QS]
+	queries.BaseValuesQuerySet[Import[IMPORTED], QS]
+	queries.BaseRawQuerySet[Import[IMPORTED], QS]
+	queries.BaseValuesQuerySet[Import[IMPORTED], QS]
+	queries.BaseBulkQuerySet[Import[IMPORTED], QS]
+
+	Imported(done bool) QS
+	References(refs ...string) QS
+	Since(t time.Time) QS
+	Types(types ...any) QS
+	ReferenceMap() (map[string]Import[IMPORTED], error)
+	Create(objects ...IMPORTED) ([]Import[IMPORTED], error)
 }
 
-type wrappedQuerySet = queries.WrappedQuerySet[*Import, *QuerySet, *queries.QuerySet[*Import]]
+type wrappedQuerySet[IMPORTED attrs.Definer, QS ImportsQuerySetQuerySet[IMPORTED, QS]] = queries.WrappedQuerySet[Import[IMPORTED], QS, *queries.QuerySet[Import[IMPORTED]]]
 
-type QuerySet struct {
-	*wrappedQuerySet
+type QuerySet[IMPORTED attrs.Definer] struct {
+	core *importCore[IMPORTED]
+	*wrappedQuerySet[IMPORTED, *QuerySet[IMPORTED]]
 }
 
-func GetQuerySet(ctx context.Context) *QuerySet {
-	qs := &QuerySet{}
-	qs.wrappedQuerySet = queries.WrapQuerySet[*Import](
-		queries.GetQuerySet(&Import{}),
+func getQuerySet[IMPORTED attrs.Definer](ctx context.Context, core *importCore[IMPORTED]) ImportsQuerySetQuerySet[IMPORTED, *QuerySet[IMPORTED]] {
+	qs := &QuerySet[IMPORTED]{core: core}
+	qs.wrappedQuerySet = queries.WrapQuerySet[Import[IMPORTED]](
+		queries.GetQuerySet[Import[IMPORTED]](&imported[IMPORTED]{}),
 		qs,
 	)
 	return qs.WithContext(ctx)
 }
 
-func (qs *QuerySet) CloneQuerySet(wrapped *queries.WrappedQuerySet[*Import, *QuerySet, *queries.QuerySet[*Import]]) *QuerySet {
-	return &QuerySet{
+func (qs *QuerySet[I]) CloneQuerySet(wrapped *queries.WrappedQuerySet[Import[I], *QuerySet[I], *queries.QuerySet[Import[I]]]) *QuerySet[I] {
+	return &QuerySet[I]{
 		wrappedQuerySet: wrapped,
+		core:            qs.core,
 	}
 }
 
-func (qs *QuerySet) Imported(done bool) *QuerySet {
+func (qs *QuerySet[I]) Imported(done bool) *QuerySet[I] {
 	if done {
 		return qs.Filter("specificID__not", "")
 	}
 	return qs.Filter("specificID", "")
 }
 
-func (qs *QuerySet) References(refs ...string) *QuerySet {
+func (qs *QuerySet[I]) References(refs ...string) *QuerySet[I] {
 	return qs.Filter("reference__in", refs)
 }
 
-func (qs *QuerySet) Since(t time.Time) *QuerySet {
+func (qs *QuerySet[I]) Since(t time.Time) *QuerySet[I] {
 	return qs.Filter("createdAt__gte", t)
 }
 
-func (qs *QuerySet) Types(types ...any) *QuerySet {
+func (qs *QuerySet[I]) Types(types ...any) *QuerySet[I] {
 	if len(types) == 0 {
 		return qs
 	}
@@ -84,73 +93,41 @@ func (qs *QuerySet) Types(types ...any) *QuerySet {
 	return qs.Filter("specificContentType__in", typeNames)
 }
 
-func (qs *QuerySet) ReferenceMap() (map[string]*Import, error) {
+func (qs *QuerySet[I]) ReferenceMap() (map[string]Import[I], error) {
 	n, rowIter, err := qs.IterAll()
 	if err != nil {
-		return map[string]*Import{}, err
+		return map[string]Import[I]{}, err
 	}
 
-	var m = make(map[string]*Import, n)
+	var m = make(map[string]Import[I], n)
 	for row, err := range rowIter {
 		if err != nil {
-			return map[string]*Import{}, err
+			return map[string]Import[I]{}, err
 		}
 
-		m[row.Object.reference] = row.Object
+		m[row.Object.Reference()] = row.Object
 	}
 
 	return m, nil
 }
 
-func (qs *QuerySet) Create[IMPORTABLE attrs.Definer](objects ...IMPORTABLE) ([]*Import, error) {
-	var imports = make([]*Import, 0, len(objects))
+func (qs *QuerySet[I]) Create(objects ...I) ([]Import[I], error) {
+	var imports = make([]Import[I], 0, len(objects))
 	for _, object := range objects {
-		data, err := revisions.MarshalRevisionData(
-			object,
-			revisions.MarshallerSkipProxyFields(false),
-			revisions.MarshallerAllowReadOnlyFields(true),
-		)
+
+		newImport, err := qs.core.reference.Create(qs.Context(), object)
 		if err != nil {
-			return nil, errors.Wrapf(err, "failed to marshal revision data for object %T", object)
+			return nil, errors.Wrapf(err, "%T", qs)
 		}
 
-		defs := attrs.Define(qs.Context(), object)
-		prim := defs.Primary()
-
-		primaryValue, err := prim.Value()
-		if err != nil {
-			return nil, errors.Wrapf(err, "failed to retrieve primary field driver value for object %T", object)
-		}
-
-		var primaryEncoded []byte
-		if !versatile.IsZero(primaryValue) {
-			primaryEncoded, err = json.Marshal(primaryValue)
-			if err != nil {
-				return nil, errors.Wrapf(err, "failed to marshal primary field value for object %T", object)
-			}
-		}
-
-		var reference string
-		if ref, ok := any(object).(ImportReferencer); ok {
-			reference = ref.ReferenceID()
-		} else {
-			sum := sha512.Sum512(data)
-			reference = base64.RawURLEncoding.EncodeToString(sum[:])
-		}
-
-		imports = append(imports, &Import{
-			reference:           reference,
-			data:                string(data),
-			specificID:          string(primaryEncoded),
-			specificContentType: contenttypes.NewContentType[attrs.Definer](object),
-		})
+		imports = append(imports, newImport)
 	}
 
 	return qs.BulkCreate(imports)
 }
 
 // type ImportRow struct {
-// 	queries.Row[*Import]
+// 	queries.Row[Import]
 // 	Specific attrs.Definer
 // }
 

@@ -181,6 +181,13 @@ func (d *ObjectDefinitions) TableName() string {
 		return d.Table
 	}
 
+	if tableNameDef, ok := d.Object.(TableNameDefiner); ok {
+		tableName := tableNameDef.TableName()
+		if tableName != "" {
+			return tableName
+		}
+	}
+
 	var sb strings.Builder
 	app, ok := djangoapps.GetAppForModel(d.Object)
 	if ok {
