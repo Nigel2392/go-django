@@ -42,7 +42,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/justinas/nosurf"
 	"golang.org/x/text/currency"
@@ -500,7 +499,7 @@ func NewAppConfig() (django.AppConfig, error) {
 		pay.Post("/webhook/<<account>>", http.HandlerFunc(paymentsHandler), "webhook")
 		pay.Post("/webhook/<<account>>/<<payment>>", http.HandlerFunc(paymentsHandler), "webhook_payment")
 
-		goldcrest.Register(django.HOOK_SETUP_NOSURF, 0, django.NosurfSetupHook(func(_ *django.Application, h *nosurf.CSRFHandler) {
+		django.HOOK_SETUP_NOSURF.Register(0, django.NosurfSetupHook(func(_ *django.Application, h *nosurf.CSRFHandler) {
 			h.ExemptRegexp(`^/api/payments/webhook/[0-9A-HJKMNP-TV-Z]{26}(/[0-9A-HJKMNP-TV-Z]{26})?/?$`)
 		}))
 

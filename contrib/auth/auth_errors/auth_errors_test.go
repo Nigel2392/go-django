@@ -75,7 +75,7 @@ func TestAuthenticationError_AndFail(t *testing.T) {
 
 func TestRegisterHook_AndOnAuthenticationError(t *testing.T) {
 	t.Cleanup(func() {
-		goldcrest.Unregister(django.HOOK_SERVER_ERROR)
+		goldcrest.Unregister(django.HOOK_SERVER_ERROR.String())
 		goldcrest.Unregister(autherrors.AUTH_ERROR_HOOK)
 	})
 
@@ -85,7 +85,7 @@ func TestRegisterHook_AndOnAuthenticationError(t *testing.T) {
 	app := &django.Application{Mux: m}
 
 	autherrors.RegisterHook("test:login")
-	hooks := goldcrest.Get[django.ServerErrorHook](django.HOOK_SERVER_ERROR)
+	hooks := django.HOOK_SERVER_ERROR.Get()
 	if len(hooks) == 0 {
 		t.Fatalf("expected server error hook to be registered")
 	}

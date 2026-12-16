@@ -21,7 +21,7 @@ func Matcher() (*TagMatcher, error) {
 		return nil, err
 	}
 
-	accept, err := acceptLanguages()
+	accept, err := AcceptLanguagesErr()
 	if err != nil {
 		return nil, err
 	}

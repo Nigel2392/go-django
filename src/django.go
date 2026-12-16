@@ -39,7 +39,6 @@ import (
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	utils_text "github.com/Nigel2392/go-django/src/utils/text"
 	"github.com/Nigel2392/go-signals"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/hosts"
 	"github.com/Nigel2392/mux/v2/middleware"
@@ -321,8 +320,7 @@ func (a *Application) handleErrorCodePure(w http.ResponseWriter, r *http.Request
 		ResponseWriter: w,
 	}
 
-	var hooks = goldcrest.Get[ServerErrorHook](HOOK_SERVER_ERROR)
-	for _, hook := range hooks {
+	for hook := range HOOK_SERVER_ERROR.GetIter {
 		hook(markedWriter, r, a, err)
 	}
 
@@ -722,11 +720,35 @@ func (a *Application) Initialize() error {
 
 			return trans.T(c, rS.String(), args...)
 		},
+		"i18n": func() template.FuncMap {
+			return template.FuncMap{
+				"current_language": func(ctx any) (trans.Tag, error) {
+					var c context.Context
+					switch v := ctx.(type) {
+					case context.Context:
+						c = v
+					case *http.Request:
+						c = v.Context()
+					case nil:
+						c = context.Background()
+					default:
+						return trans.Und, fmt.Errorf("Invalid context type %T for current_language function", ctx)
+					}
+					return trans.LocaleFromContext(c), nil
+				},
+				"accept_languages": func() ([]trans.Tag, error) {
+					return trans.AcceptLanguagesErr()
+				},
+				"configured_locales": func() ([]trans.Tag, error) {
+					return trans.ConfiguredLocales()
+				},
+			}
+		},
 	})
 
 	// If the request is available it is possible to base some fuctions on said request.
 	tpl.RequestFuncs(func(req *http.Request) template.FuncMap {
-		return template.FuncMap{
+		base := template.FuncMap{
 			"csrf_token": func() template.HTML {
 				return template.HTML(nosurf.Token(req))
 			},
@@ -763,6 +785,19 @@ func (a *Application) Initialize() error {
 			"P": func(single, plural string, count int, args ...any) string {
 				return trans.P(req.Context(), single, plural, count, args...)
 			},
+			"i18n": func() template.FuncMap {
+				return template.FuncMap{
+					"current_language": func() trans.Tag {
+						return trans.LocaleFromContext(req.Context())
+					},
+					"accept_languages": func() ([]trans.Tag, error) {
+						return trans.AcceptLanguagesErr()
+					},
+					"configured_locales": func() ([]trans.Tag, error) {
+						return trans.ConfiguredLocales()
+					},
+				}
+			},
 			"component": func(name string, args ...interface{}) template.HTML {
 				var c = components.Render(name, args...)
 				var buf = new(bytes.Buffer)
@@ -770,6 +805,8 @@ func (a *Application) Initialize() error {
 				return template.HTML(buf.String())
 			},
 		}
+
+		return base
 	})
 
 	a.Commands.Register(sqlShellCommand)
@@ -992,8 +1029,7 @@ func (a *Application) middlewareBuiltins() []func(http.Handler) http.Handler {
 				csrfToken := r.Header.Get("X-CSRF-Token")
 				return nosurf.VerifyToken(nosurf.Token(r), csrfToken)
 			})
-			var hooks = goldcrest.Get[NosurfSetupHook](HOOK_SETUP_NOSURF)
-			for _, hook := range hooks {
+			for hook := range HOOK_SETUP_NOSURF.GetIter {
 				hook(a, hnd)
 			}
 			return hnd
@@ -1044,7 +1080,7 @@ func (a *Application) Serve() error {
 		listening_http  = PORT != "" && PORT != "0"
 	)
 
-	for _, h := range goldcrest.Get[DjangoHook](HOOK_SERVER_STARTUP) {
+	for h := range HOOK_SERVER_STARTUP.GetIter {
 		if err := h(a); err != nil {
 			return err
 		}
@@ -1079,7 +1115,7 @@ func (a *Application) Serve() error {
 			}
 		}
 
-		for _, hook := range goldcrest.Get[DjangoHook](HOOK_SERVER_SHUTDOWN) {
+		for hook := range HOOK_SERVER_SHUTDOWN.GetIter {
 			e := hook(a) // func(*Application) error
 			if e != nil {
 				if err != nil {

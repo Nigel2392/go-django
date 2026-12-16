@@ -49,7 +49,7 @@ func Enabled(ctx context.Context) bool {
 	return false
 }
 
-func acceptLanguages() (configured []Tag, err error) {
+func AcceptLanguagesErr() (configured []Tag, err error) {
 	switch allowed := djangoapps.CONFIG.Get[any](APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE).(type) {
 	case nil:
 	case []Tag:
@@ -81,7 +81,7 @@ func acceptLanguages() (configured []Tag, err error) {
 }
 
 func AcceptLanguages() []Tag {
-	configured, err := acceptLanguages()
+	configured, err := AcceptLanguagesErr()
 	if err != nil {
 		panic(err)
 	}

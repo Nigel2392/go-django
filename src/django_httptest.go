@@ -8,8 +8,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-
-	"github.com/Nigel2392/goldcrest"
 )
 
 type HTTPTestClient struct {
@@ -55,7 +53,7 @@ func (a *Application) TestServe(autoStart bool) (*HTTPTestServer, error) {
 		)
 	}
 
-	for _, h := range goldcrest.Get[DjangoHook](HOOK_SERVER_STARTUP) {
+	for h := range HOOK_SERVER_STARTUP.GetIter {
 		if err := h(a); err != nil {
 			return nil, err
 		}
@@ -63,7 +61,7 @@ func (a *Application) TestServe(autoStart bool) (*HTTPTestServer, error) {
 
 	a.quitter = func() (err error) {
 
-		for _, hook := range goldcrest.Get[DjangoHook](HOOK_SERVER_SHUTDOWN) {
+		for hook := range HOOK_SERVER_SHUTDOWN.GetIter {
 			e := hook(a) // func(*Application) error
 			if e != nil {
 				if err != nil {

@@ -20,9 +20,8 @@ import (
 //
 // It also allows for a more consistent way to handle auth errors.
 func RegisterHook(reversePath string) {
-	goldcrest.Register(
-		django.HOOK_SERVER_ERROR, 0,
-		func(w http.ResponseWriter, r *http.Request, app *django.Application, serverError except.ServerError) {
+	django.HOOK_SERVER_ERROR.Register(
+		0, func(w http.ResponseWriter, r *http.Request, app *django.Application, serverError except.ServerError) {
 			var (
 				authError *AuthenticationError
 				ok        bool

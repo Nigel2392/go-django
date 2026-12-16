@@ -33,7 +33,6 @@ import (
 	mediafs "github.com/Nigel2392/go-django/src/core/filesystem/mediafiles/fs"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/secrets"
-	"github.com/Nigel2392/goldcrest"
 	"github.com/justinas/nosurf"
 	"golang.org/x/text/currency"
 )
@@ -115,7 +114,7 @@ func run(port string) error {
 
 func newTutorialApp(db drivers.Database, port string) (*django.Application, error) {
 
-	goldcrest.Register(django.HOOK_SETUP_NOSURF, 0, django.NosurfSetupHook(func(_ *django.Application, h *nosurf.CSRFHandler) {
+	django.HOOK_SETUP_NOSURF.Register(0, django.NosurfSetupHook(func(_ *django.Application, h *nosurf.CSRFHandler) {
 		h.SetIsTLSFunc(func(r *http.Request) bool { return r.TLS != nil })
 	}))
 

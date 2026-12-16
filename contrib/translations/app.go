@@ -10,14 +10,17 @@ import (
 	"reflect"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/internal/omap"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
+	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
+	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -53,6 +56,17 @@ var translatorApp *TranslationsAppConfig
 
 func (c *TranslationsAppConfig) GetMigrationFS() fs.FS {
 	return filesystem.Sub(translationsMigrationFS, "migrations/translations")
+}
+
+type translationOptions struct {
+	Selected string
+	*omap.OrderedMap[string, map[string]any]
+}
+
+func newTranslationOptions(baseCap int) *translationOptions {
+	return new(translationOptions{
+		OrderedMap: omap.NewOrderedMap[string, map[string]any](false, baseCap),
+	})
 }
 
 func NewAppConfig() django.AppConfig {
@@ -106,6 +120,43 @@ func NewAppConfig() django.AppConfig {
 				django.Static("translations/css/translations.css"),
 			))
 			return m
+		})
+
+		tpl.RequestProcessors(func(data ctx.ContextWithRequest) {
+			r := data.Request()
+			if !trans.Enabled(r.Context()) {
+				return
+			}
+
+			locales, err := trans.ConfiguredLocales()
+			if err != nil || len(locales) <= 1 {
+				return
+			}
+
+			selectedTag, err := TagFromRequest(LOCALE_PARAM, r)
+			if err != nil {
+				selectedTag = trans.DefaultLocale()
+			}
+
+			choices := LanguageChoices(r.Context(), locales)
+			options := newTranslationOptions(len(choices))
+			for _, choice := range choices {
+				selected := selectedTag.String() == choice.Locale.String()
+
+				if selected {
+					options.Selected = choice.Locale.String()
+				}
+
+				options.Set(choice.Locale.String(), map[string]any{
+					"value":    choice.Locale.String(),
+					"label":    choice.Label,
+					"icon":     choice.Icon.HTML(),
+					"selected": selected,
+				})
+
+			}
+
+			data.Set("translations", options)
 		})
 
 		cfg.finders = []Finder{

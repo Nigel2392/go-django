@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/goldcrest"
 	"github.com/justinas/nosurf"
 )
 
@@ -36,9 +37,11 @@ type (
 	NosurfSetupHook func(app *Application, handler *nosurf.CSRFHandler)
 )
 
-const (
-	HOOK_SERVER_ERROR    = "django.ServerError" // ran when an exception is caught with err of type [except.ServerError]
-	HOOK_SERVER_STARTUP  = "django.ServerStart" // ran just before django's http(s) server(s) start listening.
-	HOOK_SERVER_SHUTDOWN = "django.ServerQuit"  // ran after django's http(s) server(s) shutdown.
-	HOOK_SETUP_NOSURF    = "django.SetupNosurf" // ran during http server startup, allows for changing CSRF handler options
+var (
+	HOOK_SERVER_ERROR    = goldcrest.Connect[ServerErrorHook]("django.ServerError") // ran when an exception is caught with err of type [except.ServerError]
+	HOOK_SERVER_STARTUP  = goldcrest.Connect[DjangoHook]("django.ServerStart")      // ran just before django's http(s) server(s) start listening.
+	HOOK_SERVER_SHUTDOWN = goldcrest.Connect[DjangoHook]("django.ServerQuit")       // ran after django's http(s) server(s) shutdown.
+	HOOK_SETUP_NOSURF    = goldcrest.Connect[NosurfSetupHook]("django.SetupNosurf") // ran during http server startup, allows for changing CSRF handler options
+	// HOOK_TEMPLATE_FUNCTIONS         = goldcrest.Connect[func(template.FuncMap)]("django.TemplateFuncs")
+	// HOOK_TEMPLATE_REQUEST_FUNCTIONS = goldcrest.Connect[func(*http.Request, template.FuncMap)]("django.TemplateRequestFuncs")
 )
