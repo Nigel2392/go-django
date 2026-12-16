@@ -8,6 +8,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 )
 
 // FixTree compacts paths and recalculates depth and child counts for the full tree.
@@ -43,10 +44,19 @@ func (qs *TreeQuerySet[E]) FixTree() error {
 	return transaction.Commit(base.Context())
 }
 
-type fixedTreeNode struct {
-	path     string
-	depth    int64
-	numchild int64
+type fixedTreeNode[E Model] struct {
+	node      E
+	parent    E
+	hasParent bool
+	path      string
+	depth     int64
+	numchild  int64
+}
+
+type changedTreeNode[E Model] struct {
+	node        E
+	parent      E
+	extraFields []string
 }
 
 func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
@@ -75,9 +85,9 @@ func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
 		return strings.Compare(a.TreeNodeObject().Path, b.TreeNodeObject().Path)
 	})
 
-	var planned = make([]fixedTreeNode, len(nodes))
-	var root = fixedTreeNode{depth: -1}
-	var byPath = make(map[string]*fixedTreeNode, len(nodes)+1)
+	var planned = make([]fixedTreeNode[E], len(nodes))
+	var root = fixedTreeNode[E]{depth: -1}
+	var byPath = make(map[string]*fixedTreeNode[E], len(nodes)+1)
 	byPath[""] = &root
 	for i, node := range nodes {
 		var path = node.TreeNodeObject().Path
@@ -99,27 +109,65 @@ func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
 			return errors.Wrapf(ErrTooManyAncestors, "too many children at path %q", parentPath)
 		}
 
-		planned[i] = fixedTreeNode{
-			path:  parent.path + qs.pathConfig.buildPathPart(parent.numchild),
-			depth: parent.depth + 1,
+		planned[i] = fixedTreeNode[E]{
+			node:      node,
+			parent:    parent.node,
+			hasParent: parent != &root,
+			path:      parent.path + qs.pathConfig.buildPathPart(parent.numchild),
+			depth:     parent.depth + 1,
 		}
 		byPath[path] = &planned[i]
 		parent.numchild++
 	}
 
 	var moved = make([]string, 0)
-	var changed = make([]E, 0)
+	var changed = make([]changedTreeNode[E], 0)
 	for i, fix := range planned {
 		var node = nodes[i]
 		var n = node.TreeNodeObject()
-		if n.Path == fix.path && n.Depth == fix.depth && n.Numchild == fix.numchild {
-			continue
-		}
+		var structChanged = n.Path != fix.path || n.Depth != fix.depth || n.Numchild != fix.numchild
 		if n.Path != fix.path {
 			moved = append(moved, n.Path)
 		}
 		n.Path, n.Depth, n.Numchild = fix.path, fix.depth, fix.numchild
-		changed = append(changed, node)
+		if fix.hasParent {
+			n._parent = fix.parent
+		} else {
+			n._parent = nil
+		}
+
+		var nodeCtx = ContextWithParent(contextWithFixTree(base.Context()), fix.parent)
+		var extraFields []string
+
+		var parentArg attrs.Definer
+		if fix.hasParent {
+			parentArg = fix.parent
+		}
+		FixTreeNodeEmbedders.Register(node)
+		for _, fn := range FixTreeNodeEmbedders.Collect(node) {
+			fields, hookErr := fn(nodeCtx, node, parentArg)
+			if hookErr != nil {
+				return hookErr
+			}
+			extraFields = append(extraFields, fields...)
+		}
+
+		if hook, ok := any(node).(ActsOnFixTree); ok {
+			fields, hookErr := hook.FixTreeNode(nodeCtx)
+			if hookErr != nil {
+				return hookErr
+			}
+			extraFields = append(extraFields, fields...)
+		}
+
+		if !structChanged && len(extraFields) == 0 {
+			continue
+		}
+		changed = append(changed, changedTreeNode[E]{
+			node:        node,
+			parent:      fix.parent,
+			extraFields: extraFields,
+		})
 	}
 	if len(changed) == 0 {
 		return errors.NoChanges.Wrapf("no changes found in tree structure for %d nodes", len(nodes))
@@ -140,9 +188,31 @@ func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
 	}
 
 	// Use one update per node so the affected-row count is reliable across drivers.
-	var updates = base.Select("Path", "Depth", "Numchild")
-	for _, node := range changed {
-		var updated, err = updates.BulkUpdate(node)
+	var fixCtx = contextWithFixTree(base.Context())
+	var baseUpdates = base.Select("Path", "Depth", "Numchild")
+	for _, entry := range changed {
+		var updates = baseUpdates
+		if len(entry.extraFields) > 0 {
+			var fields = make([]any, 0, 3+len(entry.extraFields))
+			fields = append(fields, "Path", "Depth", "Numchild")
+			var seen = map[string]struct{}{
+				"Path":     {},
+				"Depth":    {},
+				"Numchild": {},
+			}
+			for _, f := range entry.extraFields {
+				if f == "" {
+					continue
+				}
+				if _, ok := seen[f]; ok {
+					continue
+				}
+				seen[f] = struct{}{}
+				fields = append(fields, f)
+			}
+			updates = base.Select(fields...)
+		}
+		var updated, err = updates.WithContext(ContextWithParent(fixCtx, entry.parent)).BulkUpdate(entry.node)
 		if err != nil {
 			return errors.Wrap(err, "failed to update nodes")
 		}

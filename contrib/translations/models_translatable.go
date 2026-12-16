@@ -226,14 +226,22 @@ func (t *TranslatableMixin[T]) DjangoRequestParameters_For_TranslatableMixin(r *
 		return
 	}
 
-	locale, _ := TagFromRequest(LOCALE_PARAM, r)
-	if locale != trans.Und {
-		params[LOCALE_PARAM] = []string{locale.String()}
-		return
+	if r.URL.Query().Get(LOCALE_PARAM) != "" {
+		locale, _ := TagFromRequest(LOCALE_PARAM, r)
+		if locale != trans.Und {
+			params[LOCALE_PARAM] = []string{locale.String()}
+			return
+		}
 	}
 
 	if t.Locale != nil && t.Locale.LanguageTag != trans.Und {
 		params[LOCALE_PARAM] = []string{t.Locale.LanguageTag.String()}
+		return
+	}
+
+	locale, _ := TagFromRequest(LOCALE_PARAM, r)
+	if locale != trans.Und {
+		params[LOCALE_PARAM] = []string{locale.String()}
 	}
 
 }

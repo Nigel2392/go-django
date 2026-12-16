@@ -43,6 +43,22 @@ var (
 		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
 		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
 	)
+
+	AfterMoveNodeEmbedders = embedders.Registry[func(context.Context, attrs.Definer, attrs.Definer) error](
+		embedders.NamesFunc(treeHookNameFunc("AfterMoveNode")),
+		embedders.OnlyDirectEmbedders(true),
+		embedders.ContextArg(true),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+	)
+
+	FixTreeNodeEmbedders = embedders.Registry[func(context.Context, attrs.Definer, attrs.Definer) ([]string, error)](
+		embedders.NamesFunc(treeHookNameFunc("FixTreeNode")),
+		embedders.OnlyDirectEmbedders(true),
+		embedders.ContextArg(true),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
+	)
 )
 
 var _ queries.QuerySetCanClone[Model, *TreeQuerySet[Model], *queries.QuerySet[Model]] = (*TreeQuerySet[Model])(nil)
@@ -245,6 +261,9 @@ func (qs *TreeQuerySet[E]) addNodes(parent E, nodes []E) (err error) {
 		var n = parentRow.TreeNodeObject()
 		path, depth, childCount = n.Path, n.Depth+1, n.Numchild
 		siblings = qs.Children(n.Path, n.Depth)
+		qs = qs.WithContext(ContextWithParent(qs.Context(), parentRow))
+	} else {
+		qs = qs.WithContext(ContextWithParent(qs.Context(), parentRow))
 	}
 
 	next, err := siblings.nextPathNumber()
@@ -540,9 +559,16 @@ func (qs *TreeQuerySet[E]) MoveNode(node E, newParent E) error {
 	if err != nil {
 		return errors.Wrap(err, "failed to get new parent node")
 	}
+	qs = qs.WithContext(ContextWithParent(qs.Context(), parentRow))
+
 	BeforeMoveNodeEmbedders.Register(current)
 	if err = BeforeMoveNodeEmbedders.Call(current, qs.Context(), current, parentRow); err != nil {
 		return err
+	}
+	if hook, ok := any(current).(ActsBeforeMoveNode); ok {
+		if err = hook.BeforeMoveNode(qs.Context()); err != nil {
+			return err
+		}
 	}
 	next, err := qs.ChildrenOf(parentRow).nextPathNumber()
 	if err != nil {
@@ -575,6 +601,21 @@ func (qs *TreeQuerySet[E]) MoveNode(node E, newParent E) error {
 	if err = qs.updateNumchild(parent.Path, 1); err != nil {
 		return err
 	}
+
+	current.TreeNodeObject().Path = newPath
+	current.TreeNodeObject().Depth = newDepth
+	current.TreeNodeObject()._parent = parentRow
+
+	AfterMoveNodeEmbedders.Register(current)
+	if err = AfterMoveNodeEmbedders.Call(current, qs.Context(), current, parentRow); err != nil {
+		return err
+	}
+	if hook, ok := any(current).(ActsAfterMoveNode); ok {
+		if err = hook.AfterMoveNode(qs.Context()); err != nil {
+			return err
+		}
+	}
+
 	if err = transaction.Commit(qs.Context()); err != nil {
 		return errors.Wrap(err, "failed to commit transaction")
 	}

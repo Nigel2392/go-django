@@ -123,6 +123,7 @@ func NewAppConfig() (django.AppConfig, error) {
 	SHOP.Cmd = []command.Command{
 		syncPSPCmd,
 		syncSuppliersCmd,
+		commandFixTree,
 	}
 
 	static.AddFS(staticFS, filesystem.MatchAnd(

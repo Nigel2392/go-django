@@ -90,7 +90,7 @@ var CategoryTreeAdmin = treenode.TreeNodeModelOptions[*categories.Category]{
 			)
 		},
 		FieldsView: admin.FieldsView{
-			Fields: []string{"Name", "Slug", "Children"},
+			Fields: []string{"Name", "Slug", "URLPath", "Children"},
 		},
 	},
 	BindModel: func(_ *admin.Admin, _ admin.App, base *treenode.TreeNodeModel[*categories.Category]) (admin.Model, error) {
@@ -341,14 +341,14 @@ func categoryBreadcrumbs(r *http.Request, adminSite *admin.Admin, model admin.Mo
 				ancURL = ""
 			}
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
-				Title: attrs.ToString(anc),
+				Title: anc.Name,
 				URL:   params.EncodeForURL(ancURL),
 			})
 		}
 	}
 
 	last := admin.BreadCrumb{
-		Title: attrs.ToString(parent),
+		Title: parent.Name,
 	}
 	if urlForLast && parent.ID != 0 {
 		if nodeURL, impl, err := adminSite.ModelURL(model, treenode.URL_CHILDREN, parent.ID); err == nil && impl {

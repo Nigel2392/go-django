@@ -373,16 +373,16 @@ func TestTreeNodeRootListViewSortingPaginationFiltersExportAndHooks(t *testing.T
 		t.Fatalf("expected export link to preserve filter query, got %q (exists=%v)", expHref, exists)
 	}
 
-	// Export ?_export=1 returns root rows only, not children
+	// Export ?_export=1 from the root list strips the Depth=0 root filter and exports the full tree as CSV
 	recExp := env.get("/staff/apps/content/section/?_export=1")
-	if recExp.Code != http.StatusOK || !strings.Contains(recExp.Header().Get("Content-Type"), "text/plain") {
+	if recExp.Code != http.StatusOK || !strings.Contains(recExp.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("export failed: code=%d ct=%q", recExp.Code, recExp.Header().Get("Content-Type"))
 	}
-	if !strings.Contains(recExp.Body.String(), rootA.Title) || strings.Contains(recExp.Body.String(), childA1.Title) {
+	if !strings.Contains(recExp.Body.String(), rootA.Title) || !strings.Contains(recExp.Body.String(), childA1.Title) {
 		t.Fatalf("export content mismatch: %s", recExp.Body.String())
 	}
 
-	// Export permission denied hides export button and ?_export=1 does not export text/plain
+	// Export permission denied hides export button and ?_export=1 does not export text/csv
 	nonAdmin := &testAdminUser{ID: 2, Username: "viewer", LoggedIn: true, IsAdministrator: false}
 	env.user = nonAdmin
 	perms.DefaultAllow = false
@@ -394,8 +394,8 @@ func TestTreeNodeRootListViewSortingPaginationFiltersExportAndHooks(t *testing.T
 		t.Fatal("expected export link hidden when staff:export is denied")
 	}
 	recNoExp := env.get("/staff/apps/content/section/?_export=1")
-	if strings.Contains(recNoExp.Header().Get("Content-Type"), "text/plain") {
-		t.Fatal("did not expect text/plain export when staff:export is denied")
+	if strings.Contains(recNoExp.Header().Get("Content-Type"), "text/csv") {
+		t.Fatal("did not expect text/csv export when staff:export is denied")
 	}
 }
 

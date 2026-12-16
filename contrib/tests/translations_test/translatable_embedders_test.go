@@ -784,23 +784,28 @@ func TestTranslatableMixin_RequestParameterEmbedders(t *testing.T) {
 			t.Errorf("unpersisted+query params = %v, want __loc=DE", params)
 		}
 
-		// 3. Unpersisted model with no query param falls back to its own Locale.
+		// 3. Unpersisted model with no query param falls back to its own Locale (over default locale).
 		reqNoQuery := httptest.NewRequest(http.MethodGet, "/articles/", nil)
-		_, params, err = httputils.RequestParametersForModel(reqNoQuery, unpersistedWithLoc)
+		unpersistedDE := &embedTestArticle{
+			TranslatableMixin: translations.TranslatableMixin[*embedTestArticle]{
+				Locale: &translations.Locale{LanguageTag: deDE},
+			},
+		}
+		_, params, err = httputils.RequestParametersForModel(reqNoQuery, unpersistedDE)
 		if err != nil {
 			t.Fatalf("RequestParametersForModel(fallback) error: %v", err)
 		}
-		if params.Get(translations.LOCALE_PARAM) != "nl-BE" {
-			t.Errorf("unpersisted fallback params = %v, want __loc=nl-BE", params)
+		if params.Get(translations.LOCALE_PARAM) != "DE" {
+			t.Errorf("unpersisted fallback params = %v, want __loc=DE", params)
 		}
 
-		// 4. Unpersisted model with nil Locale and no query param sets no params.
+		// 4. Unpersisted model with nil Locale and no query param falls back to default locale.
 		_, params, err = httputils.RequestParametersForModel(reqNoQuery, &embedTestArticle{})
 		if err != nil {
 			t.Fatalf("RequestParametersForModel(empty) error: %v", err)
 		}
-		if len(params) != 0 {
-			t.Errorf("empty params = %v, want empty", params)
+		if params.Get(translations.LOCALE_PARAM) != "nl-BE" {
+			t.Errorf("empty params = %v, want __loc=nl-BE", params)
 		}
 	})
 

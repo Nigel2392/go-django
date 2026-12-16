@@ -409,7 +409,8 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 		t.Fatalf("root list header = %q, want Root Categories (2)", h)
 	}
 	nextRootEsc := url.QueryEscape("/staff/apps/shop/category/")
-	if docRoot.Find(fmt.Sprintf(`a[href="/staff/apps/shop/category/add/?_next=%s"]`, nextRootEsc)).Length() == 0 {
+	nextRootLocEsc := url.QueryEscape("/staff/apps/shop/category/?__loc=en")
+	if docRoot.Find(fmt.Sprintf(`a[href="/staff/apps/shop/category/add/?__loc=en&_next=%s"]`, nextRootEsc)).Length() == 0 {
 		t.Fatal("expected Add Root Category link in root list header")
 	}
 	if rows := docRoot.Find("table tbody tr").Length(); rows != 2 {
@@ -420,9 +421,9 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	}
 
 	for _, wantHref := range []string{
-		fmt.Sprintf("/staff/apps/shop/category/%d/", electronics.ID),
-		fmt.Sprintf("/staff/apps/shop/category/add/%d/?_next=%s", electronics.ID, nextRootEsc),
-		fmt.Sprintf("/staff/apps/shop/category/delete/%d/?_next=%s", electronics.ID, nextRootEsc),
+		fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", electronics.ID),
+		fmt.Sprintf("/staff/apps/shop/category/add/%d/?__loc=en&_next=%s", electronics.ID, nextRootLocEsc),
+		fmt.Sprintf("/staff/apps/shop/category/delete/%d/?_next=%s", electronics.ID, nextRootLocEsc),
 	} {
 		if docRoot.Find(fmt.Sprintf(`a[href="%s"]`, wantHref)).Length() == 0 {
 			t.Fatalf("expected link %q in root list HTML", wantHref)
@@ -431,7 +432,7 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	if docRoot.Find(`a[href*="/edit/"]`).Length() != 0 {
 		t.Fatal("did not expect Edit links when EditableModel is not implemented")
 	}
-	if badge := strings.TrimSpace(docRoot.Find(fmt.Sprintf(`a.button.secondary.hollow[href="/staff/apps/shop/category/%d/"]`, electronics.ID)).Text()); badge != "2 children" {
+	if badge := strings.TrimSpace(docRoot.Find(fmt.Sprintf(`a.button.secondary.hollow[href="/staff/apps/shop/category/%d/?__loc=en"]`, electronics.ID)).Text()); badge != "2 children" {
 		t.Fatalf("expected '2 children' badge for Electronics, got %q", badge)
 	}
 
@@ -501,7 +502,7 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	if err := json.Unmarshal(recMenuChild.Body.Bytes(), &childMenu); err != nil {
 		t.Fatalf("unmarshal menu child JSON failed: %v", err)
 	}
-	if childMenu.ParentItem == nil || childMenu.ParentItem.Title != "Electronics" || len(childMenu.Items) != 2 {
+	if childMenu.ParentItem == nil || childMenu.ParentItem.Title != `Category "Electronics" (2 children)` || len(childMenu.Items) != 2 {
 		t.Fatalf("unexpected child menu JSON: %+v", childMenu)
 	}
 
@@ -1082,8 +1083,12 @@ func TestCategoryTreeLocaleInvariants(t *testing.T) {
 	if !strings.Contains(body, "Telefoons") {
 		t.Fatal("expected Dutch child 'Telefoons' to remain visible even with ?__loc=de")
 	}
-	if strings.Contains(body, "translatable-mixin--locale-selector") {
-		t.Fatal("did not expect locale selector header component on children list view")
+	docChildren := env.parseHTML(recChildren)
+	if docChildren.Find(`.translatable-mixin--locale-selector[data-locale="nl-BE"]`).Length() == 0 {
+		t.Fatal("expected read-only locale display badge for nl-BE on children list view")
+	}
+	if docChildren.Find(`a.translatable-mixin--locale-selector--locale`).Length() != 0 {
+		t.Fatal("did not expect interactive locale switcher links on children list view")
 	}
 
 	// 5. Admin POST AddChild without query param inherits Dutch parent locale

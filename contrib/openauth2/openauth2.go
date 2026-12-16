@@ -523,21 +523,7 @@ func NewAppConfig(cnf Config) django.AppConfig {
 		GetLabel:       trans.S("User"),
 		GetPluralLabel: trans.S("Users"),
 		GetInstanceLabel: func(a any) string {
-			var u = a.(*User)
-			var providerConfig, ok = App._cnfs[u.ProviderName]
-			if !ok {
-				return u.String()
-			}
-
-			if providerConfig.UserToString != nil {
-				var dataStruct, err = u.ContentObject()
-				if err != nil {
-					return u.String()
-				}
-				return providerConfig.UserToString(u, dataStruct)
-			}
-
-			return u.String()
+			return a.(*User).ToString()
 		},
 	})
 

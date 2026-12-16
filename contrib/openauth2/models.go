@@ -74,6 +74,20 @@ func (u *User) String() string {
 	)
 }
 
+func (u *User) ToString() string {
+	if u == nil {
+		return ""
+	}
+	if App != nil {
+		if providerConfig, ok := App._cnfs[u.ProviderName]; ok && providerConfig.UserToString != nil {
+			if dataStruct, err := u.ContentObject(); err == nil {
+				return providerConfig.UserToString(u, dataStruct)
+			}
+		}
+	}
+	return u.String()
+}
+
 func (u *User) SetContext(ctx context.Context) *User {
 	u.context = ctx
 	return u
