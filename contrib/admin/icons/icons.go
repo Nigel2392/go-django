@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -106,7 +107,7 @@ func Load(name string) template.HTML {
 
 	var icon, ok = registry.icons.Get(filename)
 	if !ok {
-		logger.Fatalf(500, "icons: %s is not a registered icon", name)
+		logger.Errorf("icons: %s is not a registered icon: %s", name, string(debug.Stack()))
 		return ""
 	}
 

@@ -22,6 +22,12 @@
                 label.className = "translatable-mixin--locale-selector--locale";
                 label.title = opt.label || opt.value;
 
+                //  data-controller="tooltip" data-tooltip-content-value={ strings.ToUpper(t.Language.String()) } data-tooltip-placement-value="bottom" data-tooltip-offset-value="[0, 0]"
+                label.dataset.controller = "tooltip";
+                label.dataset.tooltipContentValue = opt.value;
+                label.dataset.tooltipPlacementValue = "bottom";
+                label.dataset.tooltipOffsetValue = "[0, 0]";
+
                 const input = document.createElement("input");
                 input.type = "radio";
                 input.name = this.queryParam;
