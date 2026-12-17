@@ -1,6 +1,10 @@
 package treenode
 
-import "errors"
+import (
+	"errors"
+	"iter"
+	"slices"
+)
 
 var ErrStopTreeIter = errors.New("stop tree iteration")
 
@@ -86,6 +90,32 @@ func (qs *TreeQuerySet[E]) Tree(orderBy ...string) (*Tree[E], error) {
 	}
 
 	return root, nil
+}
+
+// DescendantsIter returns a pre-order iterator over all descendant nodes of t.
+// When inclusive is true, t itself is yielded first.
+func (t *Tree[E]) DescendantsIter(inclusive ...bool) iter.Seq[*Tree[E]] {
+	inc := len(inclusive) > 0 && inclusive[0]
+	return func(yield func(*Tree[E]) bool) {
+		if t == nil {
+			return
+		}
+		_, _ = t.Walk(func(node *Tree[E], depth int) (bool, error) {
+			if depth == 0 && !inc {
+				return true, nil
+			}
+			if !yield(node) {
+				return false, ErrStopTreeIter
+			}
+			return true, nil
+		})
+	}
+}
+
+// Descendants returns all descendant nodes of t in pre-order.
+// When inclusive is true, t itself is included as the first element.
+func (t *Tree[E]) Descendants(inclusive ...bool) []*Tree[E] {
+	return slices.Collect(t.DescendantsIter(inclusive...))
 }
 
 func (t *Tree[E]) Walk(walk func(node *Tree[E], depth int) (deeper bool, err error)) (*Tree[E], error) {

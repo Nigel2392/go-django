@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -65,6 +66,7 @@ type MigrationFile struct {
 	Prev *MigrationFile `json:"-"`
 
 	fileName string `json:"-"` // migration's file name
+	dirName  string `json:"-"` // migration directory name under the app dir
 
 	// The name of the application for this migration.
 	//
@@ -610,10 +612,6 @@ func (m *MigrationEngine) NeedsToMigrate(ctx context.Context, apps ...string) ([
 		for _, model := range app.Models() {
 			var cType = contenttypes.NewContentType(model)
 			var modelName = cType.Model()
-			var idx = strings.IndexRune(modelName, '[')
-			if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
-				modelName = modelName[:idx]
-			}
 
 			var last = m.GetLastMigration(appName, modelName)
 			if last == nil {
@@ -1333,32 +1331,86 @@ func constraintsEqual(a, b constraints.Constraint) bool {
 //
 // The migration file is used to apply the migrations to the database.
 func (e *MigrationEngine) WriteMigration(migration *MigrationFile) error {
-
-	var modelName = migration.ModelName
-	idx := strings.IndexRune(modelName, '[')
-	if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
-		modelName = modelName[:idx]
+	var dirName string
+	if migration.Prev != nil && migration.Prev.dirName != "" {
+		dirName = migration.Prev.dirName
+	} else if last := e.GetLastMigration(migration.AppName, migration.ModelName); last != nil && last.dirName != "" {
+		dirName = last.dirName
 	}
 
-	if migration.ModelName != modelName {
-		nameFilePath := filepath.Join(e.BasePath, migration.AppName, modelName, MODEL_NAME_FILE)
-		_, err := os.Stat(nameFilePath)
-		if err != nil {
-			if !errors.Is(err, os.ErrNotExist) {
-				return fmt.Errorf("failed to check if name file %q already exists", nameFilePath)
+	if dirName == "" {
+		dirName = migration.ModelName
+		if idx := strings.IndexByte(dirName, '['); idx > 0 {
+			var sb strings.Builder
+			sb.WriteString(dirName[:idx])
+			args := strings.TrimSuffix(dirName[idx+1:], "]")
+			for _, rawTok := range strings.FieldsFunc(args, func(r rune) bool {
+				return r == '[' || r == ']' || r == ',' || r == ';' || r == ' ' || r == '\t'
+			}) {
+				tok := strings.TrimLeft(rawTok, "*")
+				if slash := strings.LastIndexByte(tok, '/'); slash >= 0 {
+					tok = tok[slash+1:]
+				}
+				var cleaned strings.Builder
+				prevUnderscore := false
+				for _, r := range tok {
+					if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+						cleaned.WriteRune(r)
+						prevUnderscore = false
+					} else if !prevUnderscore && cleaned.Len() > 0 {
+						cleaned.WriteByte('_')
+						prevUnderscore = true
+					}
+				}
+				if s := strings.TrimRight(cleaned.String(), "_"); s != "" {
+					sb.WriteByte('_')
+					sb.WriteString(s)
+				}
 			}
+			dirName = sb.String()
+		}
+	}
 
+	if migration.ModelName != dirName {
+		canonicalName := migration.ModelName
+		if migration.ContentType != nil && migration.ContentType.TypeName() != "" {
+			canonicalName = migration.ContentType.TypeName()
+		}
+
+		nameFilePath := filepath.Join(e.BasePath, migration.AppName, dirName, MODEL_NAME_FILE)
+		existingBytes, err := os.ReadFile(nameFilePath)
+		switch {
+		case errors.Is(err, os.ErrNotExist):
 			if err := os.MkdirAll(filepath.Dir(nameFilePath), 0755); err != nil {
 				return errors.Wrapf(err, "failed to create directory %q", filepath.Dir(nameFilePath))
 			}
-
-			if err := os.WriteFile(nameFilePath, []byte(migration.ModelName), 0644); err != nil {
+			if err := os.WriteFile(nameFilePath, []byte(canonicalName), 0644); err != nil {
 				return errors.Wrapf(err, "failed to write migration model file name %q", nameFilePath)
+			}
+		case err != nil:
+			return errors.Wrapf(err, "failed to read migration model name file %q", nameFilePath)
+		default:
+			existing := strings.TrimSpace(string(existingBytes))
+			sameModel := existing == canonicalName || existing == migration.ModelName
+			if !sameModel {
+				def := contenttypes.DefinitionForType(existing)
+				if def == nil {
+					def = contenttypes.DefinitionForType(migration.AppName + "." + existing)
+				}
+				if def != nil {
+					sameModel = def.ContentType().TypeName() == canonicalName || def.ContentType().Model() == migration.ModelName
+				}
+			}
+			if !sameModel {
+				return fmt.Errorf(
+					"migration directory %q belongs to model %q, cannot write migration for %q",
+					filepath.Dir(nameFilePath), existing, canonicalName,
+				)
 			}
 		}
 	}
 
-	var filePath = filepath.Join(e.BasePath, migration.AppName, modelName, migration.FileName())
+	var filePath = filepath.Join(e.BasePath, migration.AppName, dirName, migration.FileName())
 	if _, err := os.Stat(filePath); err == nil {
 		return fmt.Errorf("migration file %q already exists", filePath)
 	}
@@ -1376,6 +1428,7 @@ func (e *MigrationEngine) WriteMigration(migration *MigrationFile) error {
 		return errors.Wrapf(err, "failed to write migration file %q", filePath)
 	}
 
+	migration.dirName = dirName
 	return nil
 }
 
@@ -1410,37 +1463,41 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 			continue
 		}
 
-		var models = app.Models()
-		for _, model := range models {
+		entries, err := fs.ReadDir(fSys, ".")
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, errors.Wrapf(
+				err, "failed to read migration filesystem for app %q", appName,
+			)
+		} else if err != nil {
+			continue
+		}
 
-			var cType = contenttypes.NewContentType(model)
-			var modelMigrationPath = cType.Model()
-			var idx = strings.IndexRune(modelMigrationPath, '[')
-			if idx > 0 { // > 0 is ok because a generic type name should never start with an opening bracket
-				modelMigrationPath = modelMigrationPath[:idx]
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
 			}
 
-			modelMigrationPath = filepath.FromSlash(modelMigrationPath)
-			modelMigrationPath = filepath.ToSlash(modelMigrationPath)
-
-			var modelMigrationDir, err = fs.ReadDir(fSys, modelMigrationPath)
-			if err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return nil, errors.Wrapf(
-					err, "failed to read migration directory %q", modelMigrationPath,
+			model, modelName, err := resolveModelMigrationDir(fSys, app, entry.Name(), entry.Name())
+			if err != nil {
+				return nil, err
+			}
+			if model == nil {
+				logger.Warnf(
+					"Skip reading migrations for model %q.%q, not found in migration engines' apps list",
+					appName, modelName,
 				)
-			} else if err != nil || len(modelMigrationDir) == 0 {
 				continue
 			}
 
 			migrationFiles, err := e.readMigrationDirFS(
-				fSys, modelMigrationPath,
-				appName, cType.Model(),
+				fSys, entry.Name(),
+				appName, modelName,
 				reflect.TypeOf(model),
 				lastMigMap, lastTableMap,
 			)
 			if err != nil {
 				return nil, errors.Wrapf(
-					err, "failed to read app's migration directory %q", modelMigrationPath,
+					err, "failed to read app's migration directory %q", entry.Name(),
 				)
 			}
 
@@ -1488,7 +1545,8 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 			)
 		}
 
-		if _, ok := e.apps.Get(appMigrationDir.Name()); !ok || !slices.Contains(apps, appMigrationDir.Name()) {
+		app, ok := e.apps.Get(appMigrationDir.Name())
+		if !ok || app == nil || !slices.Contains(apps, appMigrationDir.Name()) {
 			logger.Warnf(
 				"Skip reading migrations for app %q, not found in migration engines' apps list", appMigrationDir.Name(),
 			)
@@ -1503,22 +1561,12 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 				continue
 			}
 
-			modelName := modelMigrationDir.Name()
 			filesDir := filepath.Join(workingPath, modelMigrationDir.Name())
-			modelNameBytes, err := fs.ReadFile(mfs, filepath.ToSlash(filepath.Join(filesDir, MODEL_NAME_FILE)))
-			switch {
-			case errors.Is(err, fs.ErrNotExist):
-			case err != nil:
-				return nil, errors.Wrapf(
-					err, "failed to read migration model name file in directory %q for app %q", filesDir,
-					appMigrationDir.Name(),
-				)
-			default:
-				modelName = string(modelNameBytes)
+			model, modelName, err := resolveModelMigrationDir(mfs, app, filesDir, modelMigrationDir.Name())
+			if err != nil {
+				return nil, err
 			}
-
-			var model, ok = getModelByApp(appMigrationDir.Name(), modelName)
-			if model == nil || !ok {
+			if model == nil {
 				logger.Warnf(
 					"Skip reading migrations for model %q.%q, not found in migration engines' apps list",
 					appMigrationDir.Name(), modelName,
@@ -1554,6 +1602,52 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 	})
 
 	return migrations, nil
+}
+
+func resolveModelMigrationDir(mfs fs.FS, app django.AppConfig, dirPath, dirName string) (attrs.Definer, string, error) {
+	appName := app.Name()
+	rawName := dirName
+	modelNameBytes, err := fs.ReadFile(mfs, filepath.ToSlash(filepath.Join(dirPath, MODEL_NAME_FILE)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, "", errors.Wrapf(
+			err, "failed to read migration model name file in directory %q for app %q", dirPath, appName,
+		)
+	default:
+		if trimmed := strings.TrimSpace(string(modelNameBytes)); trimmed != "" {
+			rawName = trimmed
+		}
+	}
+
+	findModel := func(name string) (attrs.Definer, bool) {
+		if model, ok := getModelByApp(appName, name); ok && model != nil {
+			return model, true
+		}
+		for _, m := range app.Models() {
+			if contenttypes.NewContentType(m).Model() == name {
+				return m, true
+			}
+		}
+		return nil, false
+	}
+
+	if model, ok := findModel(rawName); ok {
+		return model, rawName, nil
+	}
+
+	def := contenttypes.DefinitionForType(rawName)
+	if def == nil {
+		def = contenttypes.DefinitionForType(appName + "." + rawName)
+	}
+	if def != nil {
+		canonicalModel := def.ContentType().Model()
+		if model, ok := findModel(canonicalModel); ok {
+			return model, canonicalModel, nil
+		}
+	}
+
+	return nil, rawName, nil
 }
 
 func (e *MigrationEngine) readMigrationDirFS(dir fs.FS, dirPath, appName, modelName string, typ reflect.Type, lastMigMap map[reflect.Type]*MigrationFile, lastTableMap map[reflect.Type]*ModelTable) ([]*MigrationFile, error) {
@@ -1595,6 +1689,7 @@ func (e *MigrationEngine) readMigrationDirFS(dir fs.FS, dirPath, appName, modelN
 		}
 
 		migrationFile.fileName = file.Name()
+		migrationFile.dirName = path.Base(dirPath)
 		migrationFile.Name = name
 		migrationFile.AppName = appName
 		migrationFile.ModelName = modelName

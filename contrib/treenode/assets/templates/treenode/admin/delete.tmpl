@@ -1,0 +1,76 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Delete %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
+
+{{ define "content" }}
+    {{ $model := (.Get "model") }}
+    {{ $nodes := .Data.Nodes }}
+    {{ $descendants := .Data.DescendantCount }}
+    {{ $targetPKs := .Data.TargetPKs }}
+    {{ $deleteURL := (.Get "DeleteURL") }}
+    {{ $canEdit := (can_model_url $model "edit") }}
+
+    <div class="alert danger content-width">
+        {{ if gt (len .Data.pk_list) 1 }}
+            <p class="alert-text">{{ T "Are you sure you want to delete %d %s?" (len .Data.pk_list) ($model.GetPluralLabel .Request.Context) }}</p>
+        {{ else }}
+            <p class="alert-text">{{ T "Are you sure you want to delete %q?" (toString .Data.instance) }}</p>
+        {{ end }}
+        <p class="alert-text">{{ T "This action cannot be reversed." }}</p>
+        {{ if gt $descendants 0 }}
+            <p class="alert-text">{{ P "If you delete this, %d child node will also be deleted." "If you delete this, %d child nodes will also be deleted." $descendants $descendants }}</p>
+        {{ end }}
+    </div>
+
+    <div class="model-list-display">
+        {{ range $node := $nodes }}
+            {{ $nodePK := pk $node }}
+            {{ $isTarget := index $targetPKs $nodePK }}
+            <div class="model-list-item">
+                {{ if (and $canEdit (has_object_perm $node (admin_perm "edit"))) }}
+                    <a class="model-list-item-link" href="{{ printf "%s?_next=%s" (model_url $model "edit" $nodePK) (urlquery $deleteURL) }}">
+                        {{ if $isTarget }}
+                            <strong>{{ toString $node }} ({{ $nodePK }})</strong>
+                        {{ else }}
+                            {{ toString $node }} ({{ $nodePK }})
+                        {{ end }}
+                    </a>
+                {{ else }}
+                    <span class="model-list-item-link">
+                        {{ if $isTarget }}
+                            <strong>{{ toString $node }} ({{ $nodePK }})</strong>
+                        {{ else }}
+                            {{ toString $node }} ({{ $nodePK }})
+                        {{ end }}
+                    </span>
+                {{ end }}
+            </div>
+        {{ end }}
+    </div>
+
+    <form method="post" class="admin-form" data-form-model-type-value="{{ typestring $model }}">
+        {{ csrf_field }}
+        {{ if .Data.NextURL }}
+            <input type="hidden" name="_next" value="{{ .Data.NextURL }}">
+        {{ end }}
+        <div class="form-buttons inline">
+            <button class="button danger" type="submit">
+                {{ if gt (len .Data.pk_list) 1 }}
+                    {{ if gt $descendants 0 }}
+                        {{ T "Delete these nodes and all their children" }}
+                    {{ else }}
+                        {{ T "Delete these nodes" }}
+                    {{ end }}
+                {{ else }}
+                    {{ P "Delete this node" "Delete this node and all its children" (len $nodes) }}
+                {{ end }}
+            </button>
+            {{ $BackURL := (.Get "BackURL") }}
+            {{ if $BackURL }}
+                <a class="button secondary" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
+            {{ else }}
+                <a class="button secondary" href="{{ model_url $model "index" }}">{{ T "Cancel" }}</a>
+            {{ end }}
+        </div>
+    </form>
+{{ end }}

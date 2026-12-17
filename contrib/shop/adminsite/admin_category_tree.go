@@ -29,7 +29,9 @@ var (
 	_ admin.Model                                 = (*CategoryTreeModel)(nil)
 	_ admin.ListableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
 	_ admin.CreateableModel                       = (*CategoryTreeModel)(nil)
+	_ admin.EditableModel[*categories.Category]   = (*CategoryTreeModel)(nil)
 	_ treenode.AddChildModel                      = (*CategoryTreeModel)(nil)
+	_ treenode.MoveableModel                      = (*CategoryTreeModel)(nil)
 	_ admin.DeleteableModel[*categories.Category] = (*CategoryTreeModel)(nil)
 	_ admin.BulkDeleteableModel                   = (*CategoryTreeModel)(nil)
 
@@ -45,6 +47,14 @@ var categoryFormPanels = []panels.Panel{
 		panels.FieldPanel("Name"),
 	).WithOutputFields("Slug"),
 	panels.FieldPanel("Slug"),
+}
+
+var categoryEditPanels = []panels.Panel{
+	panels.TitlePanel(
+		panels.FieldPanel("Name"),
+	).WithOutputFields("Slug"),
+	panels.FieldPanel("Slug"),
+	panels.FieldPanel("URLPath"),
 }
 
 // CategoryTreeAdmin configures the admin tree model admin for shop categories.
@@ -133,30 +143,106 @@ func (m *CategoryTreeModel) AddChildView(adminSite *admin.Admin, model admin.Mod
 	}
 }
 
+func (m *CategoryTreeModel) MoveView(adminSite *admin.Admin, model admin.Model) admin.AdminView {
+	return treenode.TreeNodeMoveView[*categories.Category]{
+		BaseAdminView: admin.BaseAdminView[admin.Model]{
+			Admin: adminSite,
+			Model: model,
+		},
+		Chooser: categories.CategoryChooser,
+	}
+}
+
+func (m *CategoryTreeModel) EditView(adminSite *admin.Admin, model admin.Model) admin.EditView {
+	return admin.AdminEditView[*categories.Category]{
+		Admin:  adminSite,
+		Model:  model.(admin.EditableModel[*categories.Category]),
+		Fields: []string{"Name", "Slug", "URLPath"},
+		Panels: categoryEditPanels,
+		SaveInstance: func(ctx context.Context, instance *categories.Category) error {
+			return treenode.NewTreeQuerySet(&categories.Category{}).
+				WithContext(ctx).
+				UpdateNode(instance)
+		},
+		ChangeContext: func(req *http.Request, instance *categories.Category, c ctx.Context) (ctx.Context, error) {
+			req, params, err := httputils.RequestParametersForModel(req, instance)
+			if err != nil {
+				return nil, err
+			}
+
+			if req.URL.Query().Get("_next") == "" {
+				if backURL := categoryReturnURL(req, adminSite, model, instance, params); backURL != "" {
+					c.Set("BackURL", backURL)
+				}
+			}
+
+			if ps, ok := c.(interface{ SetPage(admin.PageOptions) }); ok {
+				breadcrumbs, err := categoryBreadcrumbs(req, adminSite, model, instance, false)
+				if err != nil {
+					return nil, err
+				}
+				ps.SetPage(admin.PageOptions{
+					TitleFn:     trans.S("Edit %s %q", model.GetLabel(req.Context()), instance.Name),
+					BreadCrumbs: breadcrumbs,
+				})
+			}
+
+			return c, nil
+		},
+		OnSuccess: func(w http.ResponseWriter, req *http.Request, savedInstance *categories.Category, _ *panels.PanelForm[modelforms.ModelForm[*categories.Category], *categories.Category]) bool {
+			if req.FormValue("_next") != "" {
+				return false
+			}
+			req, params, _ := httputils.RequestParametersForModel(req, savedInstance)
+			redirectURL := categoryReturnURL(req, adminSite, model, savedInstance, params)
+			if redirectURL == "" {
+				return false
+			}
+			messages.Success(req,
+				trans.T(req.Context(),
+					"Successfully saved %s (%v)",
+					attrs.ToString(savedInstance),
+					attrs.PrimaryKey(req.Context(), savedInstance),
+				),
+			)
+			http.Redirect(w, req, redirectURL, http.StatusSeeOther)
+			return true
+		},
+	}
+}
+
+func categoryReturnURL(r *http.Request, adminSite *admin.Admin, model admin.Model, node *categories.Category, params httputils.RequestParameters) string {
+	if node != nil && node.Depth > 0 && node.Path != "" {
+		if parent, err := treenode.NewTreeQuerySet(&categories.Category{}).
+			WithContext(r.Context()).
+			ParentNode(node.Path, int(node.Depth)); err == nil && parent != nil {
+			if childrenURL, impl, err := adminSite.ModelURL(model, treenode.URL_CHILDREN, parent.ID); impl && err == nil {
+				return params.EncodeForURL(childrenURL)
+			}
+		}
+	}
+	if rootURL, impl, err := adminSite.ModelURL(model, admin.URL_INDEX); impl && err == nil {
+		return params.EncodeForURL(rootURL)
+	}
+	return ""
+}
+
 func (m *CategoryTreeModel) DeleteView(adminSite *admin.Admin, model admin.Model) admin.DeleteView {
-	return admin.AdminDeleteView[*categories.Category]{
-		Admin:           adminSite,
-		Model:           model.(admin.DeleteableModel[*categories.Category]),
-		DeleteInstances: deleteCategories,
+	return treenode.TreeNodeDeleteView[*categories.Category]{
+		BaseAdminView: admin.BaseAdminView[admin.DeleteableModel[*categories.Category]]{
+			Admin: adminSite,
+			Model: model.(admin.DeleteableModel[*categories.Category]),
+		},
 	}
 }
 
 func (m *CategoryTreeModel) BulkDeleteView(adminSite *admin.Admin, model admin.Model) admin.BulkDeleteView {
-	return admin.AdminBulkDeleteView[*categories.Category]{
-		Admin:           adminSite,
-		Model:           model.(admin.BulkDeleteableModel),
-		DeleteInstances: deleteCategories,
+	return treenode.TreeNodeBulkDeleteView[*categories.Category]{
+		BaseAdminView: admin.BaseAdminView[admin.BulkDeleteableModel]{
+			Admin: adminSite,
+			Model: model.(admin.BulkDeleteableModel),
+		},
 	}
-}
-
-func deleteCategories(ctx context.Context, instances []*categories.Category) error {
-	if len(instances) == 0 {
-		return nil
-	}
-	_, err := treenode.NewTreeQuerySet(&categories.Category{}).
-		WithContext(ctx).
-		Delete(instances...)
-	return err
 }
 
 type categoryParentContextKey struct{}

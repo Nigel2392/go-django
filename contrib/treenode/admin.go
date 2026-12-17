@@ -50,6 +50,13 @@ var (
 	registeredAdminHooks   sync.Map
 )
 
+func treeAdminTemplateKey(adminSite *admin.Admin) string {
+	if adminSite == nil {
+		return "treenode"
+	}
+	return "treenode:" + adminSite.Name()
+}
+
 func registerTreeAssets(adminSite *admin.Admin) {
 	registerTreeStaticOnce.Do(func() {
 		static.AddFS(
@@ -70,6 +77,14 @@ func registerTreeAssets(adminSite *admin.Admin) {
 
 	registeredAdmins.Store(adminSite, struct{}{})
 	if _, loaded := registeredAdminHooks.LoadOrStore(adminSite, struct{}{}); !loaded {
+		tpl.Add(*tpl.MergeConfig(
+			&tpl.Config{
+				AppName: treeAdminTemplateKey(adminSite),
+				FS:      filesystem.Sub(treeMenuAssets, "assets/templates"),
+				Matches: filesystem.MatchPrefix("treenode/"),
+			},
+			adminSite.Templates(),
+		))
 		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin.Admin) media.Media {
 			if a != adminSite {
 				return nil

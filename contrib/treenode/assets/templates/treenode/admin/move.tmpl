@@ -1,0 +1,53 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Move %s" ((.Get "model").GetLabel .Request.Context) }}{{ end }}
+
+{{ define "extra_css" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $css := $Media.CSS }}
+        {{ $css }}
+    {{ end }}
+{{ end }}
+
+{{ define "extra_js" }}
+    {{ $Media := (.Get "form").Media }}
+    {{ range $js := $Media.JS }}
+        {{ $js }}
+    {{ end }}
+{{ end }}
+
+{{ define "content" }}
+    {{ $model := (.Get "model") }}
+    {{ $Form := (.Get "form") }}
+    <form method="post" class="admin-form" data-form-model-type-value="{{ typestring $model }}">
+        <div class="alert info content-width">
+            <p class="alert-text">{{ T "Move this %s to a different position in the hierarchy." ($model.GetLabel .Request.Context) }}</p>
+            <p class="alert-text">{{ T "Moving a node will also move all of its children." }}</p>
+        </div>
+
+        {{ csrf_field }}
+
+        {{ if .Data.NextURL }}
+            <input type="hidden" name="_next" value="{{ .Data.NextURL }}">
+        {{ end }}
+
+        {{ include $Form.ErrorList "admin/shared/forms/error_list.tmpl" }}
+        {{ include $Form.UnpackErrors "admin/shared/forms/error_unpack.tmpl" }}
+
+        {{ range $field := $Form.Fields }}
+            {{ include $field "admin/shared/forms/form_panel.tmpl" }}
+        {{ end }}
+
+        <div class="form-buttons inline">
+            <button class="button secondary" type="submit">
+                {{ T "Move %s" ($model.GetLabel .Request.Context) }}
+            </button>
+            {{ $BackURL := (.Get "BackURL") }}
+            {{ if $BackURL }}
+                <a class="button warning" href="{{ $BackURL }}">{{ T "Cancel" }}</a>
+            {{ else }}
+                <a class="button warning" href="{{ model_url $model "index" }}">{{ T "Back" }}</a>
+            {{ end }}
+        </div>
+    </form>
+{{ end }}

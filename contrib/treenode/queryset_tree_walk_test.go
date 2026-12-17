@@ -561,3 +561,69 @@ func TestTreeWalkFromQuerySet(t *testing.T) {
 		t.Fatalf("bottom-up visited %v, want %v", bottomUp, want)
 	}
 }
+
+func TestTreeDescendants(t *testing.T) {
+	keysOf := func(nodes []*walkTree) []string {
+		out := make([]string, 0, len(nodes))
+		for _, n := range nodes {
+			if n.Model == nil {
+				out = append(out, "(root)")
+			} else {
+				out = append(out, n.Model.Key)
+			}
+		}
+		return out
+	}
+
+	t.Run("exclusive default omits receiver", func(t *testing.T) {
+		root, a, _, a1x, _, _, _ := newWalkTree()
+
+		if got := keysOf(root.Descendants()); !slices.Equal(got, []string{"a", "a1", "a1x", "a2", "b", "b1"}) {
+			t.Fatalf("root.Descendants() = %v", got)
+		}
+		if got := keysOf(a.Descendants()); !slices.Equal(got, []string{"a1", "a1x", "a2"}) {
+			t.Fatalf("a.Descendants() = %v", got)
+		}
+		if got := a1x.Descendants(); len(got) != 0 {
+			t.Fatalf("leaf.Descendants() = %v, want empty", keysOf(got))
+		}
+	})
+
+	t.Run("inclusive includes receiver first", func(t *testing.T) {
+		root, a, _, a1x, _, _, _ := newWalkTree()
+
+		if got := keysOf(root.Descendants(true)); !slices.Equal(got, []string{"(root)", "a", "a1", "a1x", "a2", "b", "b1"}) {
+			t.Fatalf("root.Descendants(true) = %v", got)
+		}
+		if got := keysOf(a.Descendants(true)); !slices.Equal(got, []string{"a", "a1", "a1x", "a2"}) {
+			t.Fatalf("a.Descendants(true) = %v", got)
+		}
+		if got := keysOf(a1x.Descendants(true)); !slices.Equal(got, []string{"a1x"}) {
+			t.Fatalf("leaf.Descendants(true) = %v", got)
+		}
+	})
+
+	t.Run("DescendantsIter stops early on break", func(t *testing.T) {
+		root, _, _, _, _, _, _ := newWalkTree()
+		var got []string
+		for n := range root.DescendantsIter() {
+			got = append(got, n.Model.Key)
+			if n.Model.Key == "a1" {
+				break
+			}
+		}
+		if !slices.Equal(got, []string{"a", "a1"}) {
+			t.Fatalf("early-stopped DescendantsIter = %v, want [a a1]", got)
+		}
+	})
+
+	t.Run("nil receiver", func(t *testing.T) {
+		var nilTree *walkTree
+		if got := nilTree.Descendants(); len(got) != 0 {
+			t.Fatalf("nil.Descendants() = %v, want empty", got)
+		}
+		if got := nilTree.Descendants(true); len(got) != 0 {
+			t.Fatalf("nil.Descendants(true) = %v, want empty", got)
+		}
+	})
+}

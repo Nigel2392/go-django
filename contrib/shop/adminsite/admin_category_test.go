@@ -217,6 +217,11 @@ func newCategoryTestEnv(t *testing.T, user authentication.User, perms *testPermT
 		t.Fatalf("App.Initialize failed: %v", err)
 	}
 
+	tpl.Add(tpl.Config{
+		AppName: "chooser",
+		FS:      os.DirFS(filepath.Join("..", "..", "chooser", "assets", "templates")),
+	})
+
 	env := &categoryTestEnv{
 		t:     t,
 		App:   app,
@@ -329,14 +334,14 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 	if _, ok := def.(*adminsite.CategoryTreeModel); !ok {
 		t.Fatalf("expected bound definition *adminsite.CategoryTreeModel, got %T", def)
 	}
-	if _, ok := def.(admin.EditableModel[*categories.Category]); ok {
-		t.Fatal("CategoryTreeModel must NOT implement admin.EditableModel")
+	if _, ok := def.(admin.EditableModel[*categories.Category]); !ok {
+		t.Fatal("CategoryTreeModel must implement admin.EditableModel")
 	}
 	if _, ok := def.(admin.SearchableModel); ok {
 		t.Fatal("CategoryTreeModel must NOT implement admin.SearchableModel")
 	}
-	if _, ok := def.(treenode.MoveableModel); ok {
-		t.Fatal("CategoryTreeModel must NOT implement treenode.MoveableModel")
+	if _, ok := def.(treenode.MoveableModel); !ok {
+		t.Fatal("CategoryTreeModel must implement treenode.MoveableModel")
 	}
 
 	expectedImplemented := []struct {
@@ -346,10 +351,12 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 	}{
 		{admin.URL_INDEX, nil, "/staff/apps/shop/category/"},
 		{admin.URL_ADD, nil, "/staff/apps/shop/category/add/"},
+		{admin.URL_EDIT, []any{7}, "/staff/apps/shop/category/edit/7/"},
 		{admin.URL_DELETE, []any{7}, "/staff/apps/shop/category/delete/7/"},
 		{admin.URL_BULK_DELETE, nil, "/staff/apps/shop/category/delete/"},
 		{treenode.URL_CHILDREN, []any{7}, "/staff/apps/shop/category/7/"},
 		{treenode.URL_ADD_CHILD, []any{7}, "/staff/apps/shop/category/add/7/"},
+		{treenode.URL_MOVE, []any{7}, "/staff/apps/shop/category/move/7/"},
 		{treenode.URL_MENU, nil, "/staff/apps/shop/category/menu/"},
 	}
 
@@ -362,15 +369,6 @@ func TestCategoryTreeAdminRegistrationAndURLs(t *testing.T) {
 			t.Fatalf("ModelURL(%q) = (%q, %v, %v), want %q", tc.viewName, got, impl, err, tc.wantURL)
 		}
 		assertNoAdminURLLeaks(t, got)
-	}
-
-	for _, unimpl := range []string{admin.URL_EDIT, treenode.URL_MOVE} {
-		if env.Admin.CanModelURL(&categories.Category{}, unimpl) {
-			t.Fatalf("expected CanModelURL(%q) = false", unimpl)
-		}
-		if _, impl, err := env.Admin.ModelURL(&categories.Category{}, unimpl, 7); impl || err != nil {
-			t.Fatalf("expected unimplemented URL for %q, got impl=%v err=%v", unimpl, impl, err)
-		}
 	}
 }
 
@@ -421,16 +419,14 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	}
 
 	for _, wantHref := range []string{
-		fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", electronics.ID),
+		fmt.Sprintf("/staff/apps/shop/category/edit/%d/?__loc=en", electronics.ID),
+		fmt.Sprintf("/staff/apps/shop/category/edit/%d/?_next=%s", electronics.ID, nextRootLocEsc),
 		fmt.Sprintf("/staff/apps/shop/category/add/%d/?__loc=en&_next=%s", electronics.ID, nextRootLocEsc),
 		fmt.Sprintf("/staff/apps/shop/category/delete/%d/?_next=%s", electronics.ID, nextRootLocEsc),
 	} {
 		if docRoot.Find(fmt.Sprintf(`a[href="%s"]`, wantHref)).Length() == 0 {
 			t.Fatalf("expected link %q in root list HTML", wantHref)
 		}
-	}
-	if docRoot.Find(`a[href*="/edit/"]`).Length() != 0 {
-		t.Fatal("did not expect Edit links when EditableModel is not implemented")
 	}
 	if badge := strings.TrimSpace(docRoot.Find(fmt.Sprintf(`a.button.secondary.hollow[href="/staff/apps/shop/category/%d/?__loc=en"]`, electronics.ID)).Text()); badge != "2 children" {
 		t.Fatalf("expected '2 children' badge for Electronics, got %q", badge)
@@ -459,8 +455,8 @@ func TestCategoryTreeAdminListChildrenAndMenu(t *testing.T) {
 	if docChildren.Find(fmt.Sprintf(`.page-actions a[href="/staff/apps/shop/category/delete/%d/"]`, electronics.ID)).Length() == 0 {
 		t.Fatal("expected Delete header action for Electronics")
 	}
-	if docChildren.Find(`.page-actions a[href*="/edit/"]`).Length() != 0 {
-		t.Fatal("did not expect Edit header action")
+	if docChildren.Find(fmt.Sprintf(`.page-actions a[href="/staff/apps/shop/category/edit/%d/"]`, electronics.ID)).Length() == 0 {
+		t.Fatal("expected Edit header action for Electronics")
 	}
 
 	// Nonexistent parent in children list -> 404
@@ -801,6 +797,13 @@ func TestCategoryTreeAdminDeleteView(t *testing.T) {
 	if !strings.Contains(doc.Find(".alert.danger").Text(), "Phones") {
 		t.Fatalf("expected delete confirmation to mention Phones, got %q", doc.Find(".alert.danger").Text())
 	}
+	if !strings.Contains(doc.Find(".alert.danger").Text(), "1 child node") {
+		t.Fatalf("expected descendant warning in alert, got %q", doc.Find(".alert.danger").Text())
+	}
+	listText := doc.Find(".model-list-display").Text()
+	if !strings.Contains(listText, "Phones") || !strings.Contains(listText, "Smartphones") {
+		t.Fatalf("expected target Phones and descendant Smartphones in delete list, got %q", listText)
+	}
 	if gotNext, _ := doc.Find(`input[type="hidden"][name="_next"]`).Attr("value"); gotNext != parentURL {
 		t.Fatalf("hidden next = %q, want %q", gotNext, parentURL)
 	}
@@ -821,17 +824,35 @@ func TestCategoryTreeAdminDeleteView(t *testing.T) {
 		t.Fatal("expected sibling Laptops, its child Ultrabooks, and root Books to remain intact")
 	}
 
-	// 3. POST delete parent (Electronics) -> cleans up entire remaining subtree (Electronics, Laptops, Ultrabooks) and redirects to root list
+	// 2b. POST delete sub-node (Ultrabooks) without _next (or with _next pointing to itself) redirects to parent Laptops with __loc
+	delUltrabooksURL := fmt.Sprintf("/staff/apps/shop/category/delete/%d/", ultrabooks.ID)
+	wantLaptopsURL := fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", laptops.ID)
+	recPostSub := env.postForm(delUltrabooksURL, url.Values{"_next": {fmt.Sprintf("/staff/apps/shop/category/%d/", ultrabooks.ID)}})
+	if recPostSub.Code != http.StatusSeeOther || recPostSub.Header().Get("Location") != wantLaptopsURL {
+		t.Fatalf("POST delete sub-node -> (%d, %q), want (303, %q)", recPostSub.Code, recPostSub.Header().Get("Location"), wantLaptopsURL)
+	}
+	if categoryExists(t, ultrabooks.ID) {
+		t.Fatal("expected Ultrabooks to be deleted")
+	}
+	if got := mustReloadCategory(t, laptops.ID).Numchild; got != 0 {
+		t.Fatalf("expected Laptops.Numchild=0, got %d", got)
+	}
+
+	// 3. POST delete parent (Electronics) -> cleans up entire remaining subtree (Electronics, Laptops) and redirects to root list with __loc
 	delRootURL := fmt.Sprintf("/staff/apps/shop/category/delete/%d/", electronics.ID)
 	recGetRoot := env.get(delRootURL)
 	if recGetRoot.Code != http.StatusOK {
 		t.Fatalf("GET %s (without next) -> %d: %s", delRootURL, recGetRoot.Code, recGetRoot.Body.String())
 	}
 	assertNoAdminURLLeaks(t, recGetRoot.Body.String())
+	docRoot := env.parseHTML(recGetRoot)
+	if !strings.Contains(docRoot.Find(".model-list-display").Text(), "Laptops") {
+		t.Fatalf("expected descendant Laptops in root delete confirmation, got %q", docRoot.Find(".model-list-display").Text())
+	}
 
 	recPostRoot := env.postForm(delRootURL, url.Values{})
-	if recPostRoot.Code != http.StatusSeeOther || recPostRoot.Header().Get("Location") != "/staff/apps/shop/category/" {
-		t.Fatalf("POST delete root -> (%d, %q), want (303, /staff/apps/shop/category/)", recPostRoot.Code, recPostRoot.Header().Get("Location"))
+	if recPostRoot.Code != http.StatusSeeOther || recPostRoot.Header().Get("Location") != "/staff/apps/shop/category/?__loc=en" {
+		t.Fatalf("POST delete root -> (%d, %q), want (303, /staff/apps/shop/category/?__loc=en)", recPostRoot.Code, recPostRoot.Header().Get("Location"))
 	}
 	for _, id := range []uint64{electronics.ID, laptops.ID, ultrabooks.ID} {
 		if categoryExists(t, id) {
@@ -892,14 +913,20 @@ func TestCategoryTreeAdminBulkDeleteView(t *testing.T) {
 	if h := doc.Find("#content__header").Text(); !strings.Contains(h, "Delete 2 Categories") {
 		t.Fatalf("bulk delete header = %q, want Delete 2 Categories", h)
 	}
-	if cancelHref, _ := doc.Find(`.form-buttons a.button.secondary`).Attr("href"); cancelHref != "/staff/apps/shop/category/" {
-		t.Fatalf("bulk delete cancel href = %q", cancelHref)
+	bulkListText := doc.Find(".model-list-display").Text()
+	for _, wantName := range []string{"Phones", "Smartphones", "Tablets"} {
+		if !strings.Contains(bulkListText, wantName) {
+			t.Fatalf("expected %q in bulk delete node list, got %q", wantName, bulkListText)
+		}
+	}
+	if cancelHref, _ := doc.Find(`.form-buttons a.button.secondary`).Attr("href"); cancelHref != "/staff/apps/shop/category/?__loc=en" {
+		t.Fatalf("bulk delete cancel href = %q, want /staff/apps/shop/category/?__loc=en", cancelHref)
 	}
 
 	// 2. POST bulk delete Phones & Tablets -> deletes Phones, Smartphones, Tablets; decrements Electronics.Numchild from 3 -> 1; preserves Laptops & Books
 	recPost := env.postForm(bulkURL, url.Values{})
-	if recPost.Code != http.StatusSeeOther || recPost.Header().Get("Location") != "/staff/apps/shop/category/" {
-		t.Fatalf("POST bulk delete -> (%d, %q), want (303, /staff/apps/shop/category/)", recPost.Code, recPost.Header().Get("Location"))
+	if recPost.Code != http.StatusSeeOther || recPost.Header().Get("Location") != "/staff/apps/shop/category/?__loc=en" {
+		t.Fatalf("POST bulk delete -> (%d, %q), want (303, /staff/apps/shop/category/?__loc=en)", recPost.Code, recPost.Header().Get("Location"))
 	}
 	for _, id := range []uint64{phones.ID, smartphones.ID, tablets.ID} {
 		if categoryExists(t, id) {
@@ -1398,5 +1425,358 @@ func TestCategoryTreeLocaleSpecificCreation(t *testing.T) {
 	}
 	if strings.Contains(chooserListResp.HTML, "Elektronica") || strings.Contains(chooserListResp.HTML, "Boeken") {
 		t.Fatalf("DE chooser list leaked Dutch categories:\n%s", chooserListResp.HTML)
+	}
+}
+
+func TestCategoryTreeAdminEditView(t *testing.T) {
+	env := newCategoryTestEnv(
+		t,
+		&testCategoryUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
+		newTestPermTester(true),
+	)
+
+	qs := categoryQS(t)
+	electronics := &categories.Category{Name: "Electronics", Slug: "electronics"}
+	if err := qs.AddRoot(electronics); err != nil {
+		t.Fatalf("AddRoot failed: %v", err)
+	}
+	phones := &categories.Category{Name: "Phones", Slug: "phones"}
+	if err := qs.AddChildren(electronics, phones); err != nil {
+		t.Fatalf("AddChildren phones failed: %v", err)
+	}
+	smartphones := &categories.Category{Name: "Smartphones", Slug: "smartphones"}
+	if err := qs.AddChildren(phones, smartphones); err != nil {
+		t.Fatalf("AddChildren smartphones failed: %v", err)
+	}
+
+	// 1. GET edit view for a child category renders Name, Slug, readonly URLPath, breadcrumbs, BackURL, and Delete link.
+	editPhonesURL := fmt.Sprintf("/staff/apps/shop/category/edit/%d/", phones.ID)
+	recGet := env.get(editPhonesURL)
+	if recGet.Code != http.StatusOK {
+		t.Fatalf("GET %s -> %d: %s", editPhonesURL, recGet.Code, recGet.Body.String())
+	}
+	assertNoAdminURLLeaks(t, recGet.Body.String())
+	doc := env.parseHTML(recGet)
+	if h := doc.Find("#content__header").Text(); !strings.Contains(h, `Edit Category "Phones"`) {
+		t.Fatalf("edit header = %q, want Edit Category \"Phones\"", h)
+	}
+	if val, _ := doc.Find(`input[name="Name"]`).Attr("value"); val != "Phones" {
+		t.Fatalf("Name input value = %q, want Phones", val)
+	}
+	if val, _ := doc.Find(`input[name="Slug"]`).Attr("value"); val != "phones" {
+		t.Fatalf("Slug input value = %q, want phones", val)
+	}
+	urlPathInput := doc.Find(`input[name="URLPath"]`)
+	if urlPathInput.Length() == 0 {
+		t.Fatal("expected readonly URLPath input on edit form")
+	}
+	if val, _ := urlPathInput.Attr("value"); val != "/electronics/phones" {
+		t.Fatalf("URLPath input value = %q, want /electronics/phones", val)
+	}
+	if _, hasReadOnly := urlPathInput.Attr("readonly"); !hasReadOnly {
+		t.Fatal("expected URLPath input to have readonly attribute")
+	}
+	wantParentBack := fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", electronics.ID)
+	if doc.Find(fmt.Sprintf(`a[href="%s"]`, wantParentBack)).Length() == 0 {
+		t.Fatalf("expected BackURL/breadcrumb link %q on edit page", wantParentBack)
+	}
+	if doc.Find(fmt.Sprintf(`a[href="/staff/apps/shop/category/delete/%d/"]`, phones.ID)).Length() == 0 {
+		t.Fatal("expected Delete link on edit page")
+	}
+
+	// 2. POST edit child Name + Slug (attempting to tamper with URLPath) updates URLPath and cascades to descendants.
+	origPath, origDepth, origNumchild := phones.Path, phones.Depth, phones.Numchild
+	recPost := env.postForm(editPhonesURL, url.Values{
+		"Name":    {"Mobile Phones"},
+		"Slug":    {"mobile-phones"},
+		"URLPath": {"/tampered/path"},
+	})
+	if recPost.Code != http.StatusSeeOther || recPost.Header().Get("Location") != wantParentBack {
+		t.Fatalf("POST %s -> (%d, %q), want (303, %q)", editPhonesURL, recPost.Code, recPost.Header().Get("Location"), wantParentBack)
+	}
+
+	reloadedPhones := mustReloadCategory(t, phones.ID)
+	if reloadedPhones.Name != "Mobile Phones" || reloadedPhones.Slug != "mobile-phones" {
+		t.Fatalf("updated phones = %+v", reloadedPhones)
+	}
+	if reloadedPhones.URLPath != "/electronics/mobile-phones" {
+		t.Fatalf("reloadedPhones.URLPath = %q, want /electronics/mobile-phones", reloadedPhones.URLPath)
+	}
+	if reloadedPhones.Path != origPath || reloadedPhones.Depth != origDepth || reloadedPhones.Numchild != origNumchild {
+		t.Fatalf("tree metadata mutated during edit: got (%q, %d, %d), want (%q, %d, %d)",
+			reloadedPhones.Path, reloadedPhones.Depth, reloadedPhones.Numchild, origPath, origDepth, origNumchild)
+	}
+	reloadedSmart := mustReloadCategory(t, smartphones.ID)
+	if reloadedSmart.URLPath != "/electronics/mobile-phones/smartphones" {
+		t.Fatalf("descendant URLPath did not cascade: got %q, want /electronics/mobile-phones/smartphones", reloadedSmart.URLPath)
+	}
+
+	// 3. POST edit root without _next redirects to root list with __loc and cascades to entire subtree.
+	editRootURL := fmt.Sprintf("/staff/apps/shop/category/edit/%d/", electronics.ID)
+	recPostRoot := env.postForm(editRootURL, url.Values{
+		"Name": {"Tech"},
+		"Slug": {"tech"},
+	})
+	if recPostRoot.Code != http.StatusSeeOther || recPostRoot.Header().Get("Location") != "/staff/apps/shop/category/?__loc=en" {
+		t.Fatalf("POST root edit -> (%d, %q), want (303, /staff/apps/shop/category/?__loc=en)", recPostRoot.Code, recPostRoot.Header().Get("Location"))
+	}
+	if got := mustReloadCategory(t, smartphones.ID).URLPath; got != "/tech/mobile-phones/smartphones" {
+		t.Fatalf("grandchild URLPath after root slug edit = %q, want /tech/mobile-phones/smartphones", got)
+	}
+
+	// 4. POST edit with _next honors _next.
+	customNext := fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", phones.ID)
+	recNext := env.postForm(editPhonesURL, url.Values{
+		"Name":  {"Handsets"},
+		"Slug":  {"handsets"},
+		"_next": {customNext},
+	})
+	if recNext.Code != http.StatusSeeOther || recNext.Header().Get("Location") != customNext {
+		t.Fatalf("POST edit with _next -> (%d, %q), want (303, %q)", recNext.Code, recNext.Header().Get("Location"), customNext)
+	}
+
+	// 5. Validation error on blank Name re-renders 200 without saving.
+	recInvalid := env.postForm(editPhonesURL, url.Values{
+		"Name": {""},
+		"Slug": {"handsets"},
+	})
+	if recInvalid.Code != http.StatusOK {
+		t.Fatalf("POST invalid edit -> %d, want 200", recInvalid.Code)
+	}
+	if got := mustReloadCategory(t, phones.ID).Name; got != "Handsets" {
+		t.Fatalf("invalid POST mutated Name to %q", got)
+	}
+
+	// 6. Nonexistent / invalid ID -> 404 / 400.
+	if rec := env.get("/staff/apps/shop/category/edit/99999/"); rec.Code != http.StatusNotFound {
+		t.Fatalf("GET nonexistent edit -> %d, want 404", rec.Code)
+	}
+	if rec := env.get("/staff/apps/shop/category/edit/not-an-id/"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET invalid edit -> %d, want 400", rec.Code)
+	}
+}
+
+func TestCategoryTreeAdminEditViewUnauthorized(t *testing.T) {
+	deniedPerms := newTestPermTester(false)
+	deniedPerms.AllowAdmin = false
+	deniedEnv := newCategoryTestEnv(
+		t,
+		&testCategoryUser{ID: 2, Username: "viewer", LoggedIn: true, IsAdministrator: false},
+		deniedPerms,
+	)
+
+	qs := categoryQS(t)
+	root := &categories.Category{Name: "Games", Slug: "games"}
+	if err := qs.AddRoot(root); err != nil {
+		t.Fatalf("AddRoot failed: %v", err)
+	}
+
+	if rec := deniedEnv.get(fmt.Sprintf("/staff/apps/shop/category/edit/%d/", root.ID)); rec.Code != http.StatusSeeOther {
+		t.Fatalf("unauthorized GET edit -> %d, want 303 login redirect", rec.Code)
+	}
+	if rec := deniedEnv.get("/staff/apps/shop/category/edit/99999/"); rec.Code != http.StatusSeeOther {
+		t.Fatalf("unauthorized GET nonexistent edit -> %d, want 303 login redirect", rec.Code)
+	}
+}
+
+func TestCategoryTreeAdminMoveView(t *testing.T) {
+	env := newCategoryTestEnv(
+		t,
+		&testCategoryUser{ID: 1, Username: "admin", LoggedIn: true, IsAdministrator: true},
+		newTestPermTester(true),
+	)
+
+	qs := categoryQS(t)
+	electronics := &categories.Category{Name: "Electronics", Slug: "electronics"}
+	books := &categories.Category{Name: "Books", Slug: "books"}
+	if err := qs.AddRoots(electronics, books); err != nil {
+		t.Fatalf("AddRoots failed: %v", err)
+	}
+	phones := &categories.Category{Name: "Phones", Slug: "phones"}
+	if err := qs.AddChildren(electronics, phones); err != nil {
+		t.Fatalf("AddChildren phones failed: %v", err)
+	}
+	smartphones := &categories.Category{Name: "Smartphones", Slug: "smartphones"}
+	if err := qs.AddChildren(phones, smartphones); err != nil {
+		t.Fatalf("AddChildren smartphones failed: %v", err)
+	}
+
+	// 1. Root node cannot be moved -> 400.
+	if recRoot := env.get(fmt.Sprintf("/staff/apps/shop/category/move/%d/", electronics.ID)); recRoot.Code != http.StatusBadRequest {
+		t.Fatalf("GET move root -> %d, want 400", recRoot.Code)
+	}
+
+	// 2. GET move form for child (Phones) renders chooser field, breadcrumbs, and BackURL.
+	movePhonesURL := fmt.Sprintf("/staff/apps/shop/category/move/%d/", phones.ID)
+	recGet := env.get(movePhonesURL)
+	if recGet.Code != http.StatusOK {
+		t.Fatalf("GET %s -> %d: %s", movePhonesURL, recGet.Code, recGet.Body.String())
+	}
+	assertNoAdminURLLeaks(t, recGet.Body.String())
+	doc := env.parseHTML(recGet)
+	if h := doc.Find("#content__header").Text(); !strings.Contains(h, `Move Category "Phones`) {
+		t.Fatalf("move header = %q", h)
+	}
+	if doc.Find(`input[name="new-parent"]`).Length() == 0 {
+		t.Fatal("expected new-parent chooser input on move form")
+	}
+
+	// 3. POST moving Phones under itself, its direct child (Smartphones), or deep grandchild (Flagships) re-renders 200 with form error.
+	flagships := &categories.Category{Name: "Flagships", Slug: "flagships"}
+	if err := qs.AddChildren(smartphones, flagships); err != nil {
+		t.Fatalf("AddChildren flagships failed: %v", err)
+	}
+	for _, target := range []struct {
+		name string
+		id   uint64
+	}{
+		{"self", phones.ID},
+		{"direct child", smartphones.ID},
+		{"grandchild", flagships.ID},
+	} {
+		recReject := env.postForm(movePhonesURL, url.Values{
+			"new-parent": {fmt.Sprint(target.id)},
+		})
+		if recReject.Code != http.StatusOK {
+			t.Fatalf("POST move under %s -> %d, want 200 form error", target.name, recReject.Code)
+		}
+		if got := mustReloadCategory(t, phones.ID).URLPath; got != "/electronics/phones" {
+			t.Fatalf("Phones moved despite %s rejection: URLPath=%q", target.name, got)
+		}
+		if got := mustReloadCategory(t, flagships.ID).URLPath; got != "/electronics/phones/smartphones/flagships" {
+			t.Fatalf("Flagships URLPath mutated after %s rejection: %q", target.name, got)
+		}
+	}
+
+	// 4. POST moving 3-level subtree (Phones -> Smartphones -> Flagships) under Books/TechBooks shifts Depth and cascades URLPath across all levels.
+	techBooks := &categories.Category{Name: "Tech Books", Slug: "tech-books"}
+	if err := qs.AddChildren(books, techBooks); err != nil {
+		t.Fatalf("AddChildren techBooks failed: %v", err)
+	}
+	wantTechBooksURL := fmt.Sprintf("/staff/apps/shop/category/%d/?__loc=en", techBooks.ID)
+	recMove := env.postForm(movePhonesURL, url.Values{
+		"new-parent": {fmt.Sprint(techBooks.ID)},
+	})
+	if recMove.Code != http.StatusSeeOther || recMove.Header().Get("Location") != wantTechBooksURL {
+		t.Fatalf("POST move Phones -> TechBooks = (%d, %q), want (303, %q)", recMove.Code, recMove.Header().Get("Location"), wantTechBooksURL)
+	}
+	if got := mustReloadCategory(t, electronics.ID).Numchild; got != 0 {
+		t.Fatalf("Electronics.Numchild = %d, want 0", got)
+	}
+	if got := mustReloadCategory(t, techBooks.ID).Numchild; got != 1 {
+		t.Fatalf("TechBooks.Numchild = %d, want 1", got)
+	}
+	if got := mustReloadCategory(t, phones.ID); got.URLPath != "/books/tech-books/phones" || got.Depth != 2 {
+		t.Fatalf("Phones = (URLPath=%q, Depth=%d), want (/books/tech-books/phones, 2)", got.URLPath, got.Depth)
+	}
+	if got := mustReloadCategory(t, smartphones.ID); got.URLPath != "/books/tech-books/phones/smartphones" || got.Depth != 3 {
+		t.Fatalf("Smartphones = (URLPath=%q, Depth=%d), want (/books/tech-books/phones/smartphones, 3)", got.URLPath, got.Depth)
+	}
+	if got := mustReloadCategory(t, flagships.ID); got.URLPath != "/books/tech-books/phones/smartphones/flagships" || got.Depth != 4 {
+		t.Fatalf("Flagships = (URLPath=%q, Depth=%d), want (/books/tech-books/phones/smartphones/flagships, 4)", got.URLPath, got.Depth)
+	}
+
+	// 5. Cross-locale move is rejected automatically by TranslatableMixinBeforeMoveNode (re-renders 200).
+	deRoot := &categories.Category{
+		Name: "Elektronik",
+		Slug: "elektronik",
+		TranslatableMixin: translations.TranslatableMixin[*categories.Category]{
+			Locale: &translations.Locale{LanguageTag: trans.German},
+		},
+	}
+	if err := qs.AddRoot(deRoot); err != nil {
+		t.Fatalf("AddRoot deRoot failed: %v", err)
+	}
+	recCross := env.postForm(movePhonesURL, url.Values{
+		"new-parent": {fmt.Sprint(deRoot.ID)},
+	})
+	if recCross.Code != http.StatusOK {
+		t.Fatalf("POST cross-locale move -> %d, want 200 form error", recCross.Code)
+	}
+	if got := mustReloadCategory(t, phones.ID).URLPath; got != "/books/tech-books/phones" {
+		t.Fatalf("Phones moved across locales: URLPath=%q", got)
+	}
+
+	// 6. Nonexistent / invalid ID -> 404.
+	if rec := env.get("/staff/apps/shop/category/move/99999/"); rec.Code != http.StatusNotFound {
+		t.Fatalf("GET nonexistent move -> %d, want 404", rec.Code)
+	}
+	if rec := env.get("/staff/apps/shop/category/move/not-an-id/"); rec.Code != http.StatusNotFound {
+		t.Fatalf("GET invalid move -> %d, want 404", rec.Code)
+	}
+}
+
+func TestCategoryTreeAdminMoveAndDeletePermissions(t *testing.T) {
+	perms := newTestPermTester(false)
+	perms.AllowAdmin = false
+	perms.Allowed["staff:access_admin"] = true
+	perms.Allowed["staff:view_list"] = true
+
+	user := &testCategoryUser{ID: 11, Username: "restricted", LoggedIn: true, IsAdministrator: false}
+	env := newCategoryTestEnv(t, user, perms)
+
+	qs := categoryQS(t)
+	electronics := &categories.Category{Name: "Electronics", Slug: "electronics"}
+	books := &categories.Category{Name: "Books", Slug: "books"}
+	if err := qs.AddRoots(electronics, books); err != nil {
+		t.Fatal(err)
+	}
+	phones := &categories.Category{Name: "Phones", Slug: "phones"}
+	if err := qs.AddChildren(electronics, phones); err != nil {
+		t.Fatal(err)
+	}
+	smartphones := &categories.Category{Name: "Smartphones", Slug: "smartphones"}
+	if err := qs.AddChildren(phones, smartphones); err != nil {
+		t.Fatal(err)
+	}
+
+	movePhonesURL := fmt.Sprintf("/staff/apps/shop/category/move/%d/", phones.ID)
+	delPhonesURL := fmt.Sprintf("/staff/apps/shop/category/delete/%d/", phones.ID)
+
+	// 1. Denied model-level move -> GET/POST existing and nonexistent redirect to login without probing.
+	for _, targetURL := range []string{movePhonesURL, "/staff/apps/shop/category/move/99999/"} {
+		if rec := env.get(targetURL); rec.Code != http.StatusSeeOther {
+			t.Fatalf("unauthorized GET %s -> %d, want 303", targetURL, rec.Code)
+		}
+		if rec := env.postForm(targetURL, url.Values{"new-parent": {fmt.Sprint(books.ID)}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("unauthorized POST %s -> %d, want 303", targetURL, rec.Code)
+		}
+	}
+
+	// 2. Model-level move allowed, destination Books denied -> POST redirects 303, category not moved.
+	perms.Allowed["staff:move"] = true
+	perms.ObjectCheck = func(_ *http.Request, obj any, perm string) (bool, bool) {
+		if perm == "staff:move" {
+			if c, ok := obj.(*categories.Category); ok && c != nil && c.ID == books.ID {
+				return true, false
+			}
+		}
+		return false, false
+	}
+	if rec := env.postForm(movePhonesURL, url.Values{"new-parent": {fmt.Sprint(books.ID)}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("destination-denied POST move -> %d, want 303", rec.Code)
+	}
+	if got := mustReloadCategory(t, phones.ID).URLPath; got != "/electronics/phones" {
+		t.Fatalf("Phones moved into denied destination: URLPath=%q", got)
+	}
+
+	// 3. Delete allowed on Phones, denied on descendant Smartphones -> GET & POST redirect 303, nothing deleted.
+	perms.Allowed["staff:delete"] = true
+	perms.ObjectCheck = func(_ *http.Request, obj any, perm string) (bool, bool) {
+		if perm == "staff:delete" {
+			if c, ok := obj.(*categories.Category); ok && c != nil && c.ID == smartphones.ID {
+				return true, false
+			}
+		}
+		return false, false
+	}
+	if rec := env.get(delPhonesURL); rec.Code != http.StatusSeeOther {
+		t.Fatalf("descendant-denied GET delete -> %d, want 303", rec.Code)
+	}
+	if rec := env.postForm(delPhonesURL, url.Values{}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("descendant-denied POST delete -> %d, want 303", rec.Code)
+	}
+	if !categoryExists(t, phones.ID) || !categoryExists(t, smartphones.ID) {
+		t.Fatal("protected descendant did not prevent category subtree deletion")
 	}
 }

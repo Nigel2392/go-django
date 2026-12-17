@@ -366,29 +366,46 @@ func (v TreeNodeChildrenListView[T]) headerButtons(r *http.Request, parent T, co
 }
 
 func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, urlForLast bool) ([]admin.BreadCrumb, error) {
+	return NodeBreadcrumbs(r, v.Admin, v.Model, node, urlForLast)
+}
+
+// NodeBreadcrumbs builds admin breadcrumbs from the root list through node's ancestors to node.
+func NodeBreadcrumbs[T Model](r *http.Request, adminSite *admin.Admin, model admin.Model, node T, urlForLast bool) ([]admin.BreadCrumb, error) {
 	tn := node.TreeNodeObject()
 	breadcrumbs := make([]admin.BreadCrumb, 0, tn.Depth+2)
 
-	rootCrumb := admin.BreadCrumb{
-		Title: trans.T(r.Context(), "Root %s", v.Model.GetPluralLabel(r.Context())),
-	}
-	if rootURL, impl, err := v.Admin.ModelURL(v.Model.self(), admin.URL_INDEX); err == nil && impl {
-		rootCrumb.URL = v.mutateURL(r, rootURL)
+	encodeURL := func(u string) string {
+		if u == "" {
+			return ""
+		}
+		if params, ok := httputils.RequestParametersFromContext(r.Context()); ok {
+			return params.EncodeForURL(u)
+		}
+		return u
 	}
 
+	rootCrumb := admin.BreadCrumb{
+		Title: trans.T(r.Context(), "Root %s", model.GetPluralLabel(r.Context())),
+	}
+	if rootURL, impl, err := adminSite.ModelURL(model, admin.URL_INDEX); err == nil && impl {
+		rootCrumb.URL = encodeURL(rootURL)
+	}
 	breadcrumbs = append(breadcrumbs, rootCrumb)
 
-	var nodeTitle = func(anc T) string {
-		if v.Model.Options.GetMenuTitle != nil {
-			node := anc.TreeNodeObject()
-			return v.Model.Options.GetMenuTitle(r.Context(), v.Model, anc, int(node.Numchild), false)
-		} else {
-			return attrs.ToString(anc)
+	var getMenuTitle func(context.Context, admin.Model, T, int, bool) string
+	if tm, ok := model.(*TreeNodeModel[T]); ok {
+		getMenuTitle = tm.Options.GetMenuTitle
+	}
+	nodeTitle := func(anc T) string {
+		if getMenuTitle != nil {
+			n := anc.TreeNodeObject()
+			return getMenuTitle(r.Context(), model, anc, int(n.Numchild), false)
 		}
+		return attrs.ToString(anc)
 	}
 
 	if tn.Depth > 0 {
-		ancestors, err := NewTreeQuerySet(v.Model.modelObj()).
+		ancestors, err := NewTreeQuerySet(model.GetObject().(T)).
 			WithContext(r.Context()).
 			GetAncestors(tn.Path, tn.Depth)
 		if err != nil {
@@ -408,18 +425,13 @@ func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, ur
 		})
 
 		for _, anc := range ancestors {
-			ancURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_CHILDREN, anc.TreeNodeObject().ID())
+			ancURL, impl, err := adminSite.ModelURL(model, URL_CHILDREN, anc.TreeNodeObject().ID())
 			if err != nil || !impl {
 				ancURL = ""
 			}
-
-			if ancURL != "" {
-				ancURL = v.mutateURL(r, ancURL)
-			}
-
 			breadcrumbs = append(breadcrumbs, admin.BreadCrumb{
 				Title: nodeTitle(anc),
-				URL:   ancURL,
+				URL:   encodeURL(ancURL),
 			})
 		}
 	}
@@ -427,14 +439,11 @@ func (v TreeNodeChildrenListView[T]) nodeBreadcrumbs(r *http.Request, node T, ur
 	last := admin.BreadCrumb{
 		Title: nodeTitle(node),
 	}
-
 	if urlForLast && !attrs.IsZero(tn.ID()) {
-		if nodeURL, impl, err := v.Admin.ModelURL(v.Model.self(), URL_CHILDREN, tn.ID()); err == nil && impl {
-			nodeURL = v.mutateURL(r, nodeURL)
-			last.URL = nodeURL
+		if nodeURL, impl, err := adminSite.ModelURL(model, URL_CHILDREN, tn.ID()); err == nil && impl {
+			last.URL = encodeURL(nodeURL)
 		}
 	}
-
 	breadcrumbs = append(breadcrumbs, last)
 
 	return breadcrumbs, nil

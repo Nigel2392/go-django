@@ -557,3 +557,45 @@ func TestContentType(t *testing.T) {
 		})
 	})
 }
+
+type genericTestBox[T any] struct {
+	Value T
+}
+
+func TestContentTypeGenericAliases(t *testing.T) {
+	reg := contenttypes.NewContentTypeRegistry()
+	defOne := &contenttypes.ContentTypeDefinition{
+		ContentObject: &genericTestBox[*TestStructOne]{},
+	}
+	defTwo := &contenttypes.ContentTypeDefinition{
+		ContentObject: &genericTestBox[*TestStructTwo]{},
+	}
+	reg.Register(defOne)
+	reg.Register(defTwo)
+
+	cOne := defOne.ContentType()
+	cTwo := defTwo.ContentType()
+
+	// Ensure generic bracket slashes did not create broken trailing-bracket aliases.
+	if got := reg.DefinitionForType("contenttypes_test.TestStructOne]"); got != nil {
+		t.Fatalf("unexpected broken generic alias registered: %+v", got)
+	}
+
+	// DefinitionForPackage resolves generic types cleanly.
+	if got := reg.DefinitionForPackage("contenttypes_test", cOne.Model()); got != defOne {
+		t.Fatalf("DefinitionForPackage for defOne = %v, want %v", got, defOne)
+	}
+	if got := reg.DefinitionForPackage("contenttypes_test", cTwo.Model()); got != defTwo {
+		t.Fatalf("DefinitionForPackage for defTwo = %v, want %v", got, defTwo)
+	}
+
+	// Explicit refactor alias with slashes both before and inside brackets resolves both full and pkg-short forms.
+	oldFull := "github.com/example/legacy/oldbox.OldBox[github.com/example/legacy/olditem.OldOne]"
+	reg.RegisterAlias(oldFull, cOne.TypeName())
+	if got := reg.DefinitionForType(oldFull); got != defOne {
+		t.Fatalf("DefinitionForType(oldFull) = %v, want %v", got, defOne)
+	}
+	if got := reg.DefinitionForType("oldbox.OldBox[github.com/example/legacy/olditem.OldOne]"); got != defOne {
+		t.Fatalf("DefinitionForType(short old generic alias) = %v, want %v", got, defOne)
+	}
+}

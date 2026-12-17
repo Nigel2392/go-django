@@ -68,17 +68,27 @@ func (p *ContentTypeRegistry) RegisterAlias(alias string, typeName string) {
 
 	p.aliases[typeName] = append(p.aliases[typeName], alias)
 
-	var aliasParts = strings.Split(alias, "/")
-	if len(aliasParts) < 2 {
+	aliasPrefix := alias
+	if idx := strings.IndexByte(aliasPrefix, '['); idx >= 0 {
+		aliasPrefix = aliasPrefix[:idx]
+	}
+	aliasSlash := strings.LastIndexByte(aliasPrefix, '/')
+	if aliasSlash < 0 {
 		return
 	}
 
-	var pkgParts = strings.Split(typeName, "/")
-	if len(pkgParts) < 2 {
+	typePrefix := typeName
+	if idx := strings.IndexByte(typePrefix, '['); idx >= 0 {
+		typePrefix = typePrefix[:idx]
+	}
+	if strings.IndexByte(typePrefix, '/') < 0 {
 		return
 	}
 
-	var aliasPkg = aliasParts[len(aliasParts)-1]
+	var aliasPkg = alias[aliasSlash+1:]
+	if _, exists := p.aliasesRev[aliasPkg]; exists {
+		return
+	}
 	p.aliasesRev[aliasPkg] = typeName
 
 	if _, exists := p.aliases[typeName]; !exists {
@@ -245,17 +255,21 @@ func (p *ContentTypeRegistry) DefinitionForPackage(toplevelPkgName string, typeN
 	}
 
 	for fullPkgPath, definition := range p.registry {
-		var parts = strings.Split(fullPkgPath, "/")
-		if len(parts) < 2 {
+		prefix := fullPkgPath
+		if idx := strings.IndexByte(prefix, '['); idx >= 0 {
+			prefix = prefix[:idx]
+		}
+		lastSlash := strings.LastIndexByte(prefix, '/')
+		if lastSlash < 0 {
 			continue
 		}
-		var pkgInfo = parts[len(parts)-1]
-		var infoParts = strings.Split(pkgInfo, ".")
-		if len(infoParts) < 2 {
+		pkgAndType := prefix[lastSlash+1:]
+		dot := strings.IndexByte(pkgAndType, '.')
+		if dot < 0 {
 			continue
 		}
-		var pkg = infoParts[0]
-		var typ = infoParts[1]
+		var pkg = pkgAndType[:dot]
+		var typ = fullPkgPath[lastSlash+1+dot+1:]
 		if pkg == toplevelPkgName && typ == typeName {
 			// cache it for later to save this expensive loop from being needed
 			// again for the same string
