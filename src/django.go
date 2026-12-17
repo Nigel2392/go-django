@@ -132,12 +132,13 @@ type Option func(*Application) error
 type AppFlag uint64
 
 var (
-	Global       *Application
-	AppInstalled = Global.AppInstalled
-	Reverse      = Global.Reverse
-	Static       = Global.Static
-	Media        = Global.Media
-	Task         = Global.Task
+	Global         *Application
+	AppInstalled   = Global.AppInstalled
+	Reverse        = Global.Reverse
+	ReverseContext = Global.ReverseContext
+	Static         = Global.Static
+	Media          = Global.Media
+	Task           = Global.Task
 )
 
 const (
@@ -188,6 +189,7 @@ func App(opts ...Option) *Application {
 
 		AppInstalled = Global.AppInstalled
 		Reverse = Global.Reverse
+		ReverseContext = Global.ReverseContext
 		Static = Global.Static
 		Media = Global.Media
 		Task = Global.Task
@@ -330,7 +332,11 @@ func (a *Application) handleErrorCodePure(w http.ResponseWriter, r *http.Request
 }
 
 func (a *Application) Reverse(name string, args ...any) string {
-	var rt, err = a.Mux.Reverse(name, args...)
+	return a.ReverseContext(context.Background(), name, args...)
+}
+
+func (a *Application) ReverseContext(ctx context.Context, name string, args ...any) string {
+	var rt, err = a.Mux.ReverseContext(ctx, name, args...)
 
 	if err != nil {
 		assert.Fail("Error reversing URL %s: %s", name, err)
@@ -674,17 +680,10 @@ func (a *Application) Initialize() error {
 
 			return url.String(), nil
 		},
-		"url": func(name string, args ...any) template.URL {
-			var rt, err = a.Mux.Reverse(name, args...)
-			switch {
-			case errors.Is(err, mux.ErrRouteNotFound):
-				panic(fmt.Sprintf("URL %q not found", name))
-			case errors.Is(err, mux.ErrTooManyVariables):
-				panic(fmt.Sprintf("Too many variables for URL %q", name))
-			case err != nil:
-				panic(fmt.Sprintf("Error reversing URL %q: %s", name, err))
-			}
-			return template.URL(rt)
+		"url": func(name string, args ...any) (template.URL, error) {
+			u, err := a.Mux.ReverseContext(context.Background(), name, args...)
+			return template.URL(u), err
+			// return reverseTemplateURL(a.Mux, context.Background(), name, args...)
 		},
 		"field": func(obj attrs.Definer, name string) any {
 			return attrs.Define(context.Background(), obj).Get(name)
@@ -775,6 +774,10 @@ func (a *Application) Initialize() error {
 			},
 			"has_perm": func(perm ...string) bool {
 				return permissions.HasPermission(req, perm...)
+			},
+			"url": func(name string, args ...any) (template.URL, error) {
+				u, err := a.Mux.ReverseContext(req.Context(), name, args...)
+				return template.URL(u), err
 			},
 			"language": func() Locale {
 				return trans.LocaleFromContext(req.Context()).String()

@@ -164,21 +164,23 @@ func TestNewLocalizedRoute(t *testing.T) {
 	router.Get("/plain", http.HandlerFunc(writeRequestLocale), "plain-docs")
 
 	for _, tc := range []struct {
-		path, want string
+		path   string
+		status int
+		want   string
 	}{
-		{"/fr/docs", "fr"},
-		{"/pt-PT/docs", "pt-PT"},
-		{"/pt_pt/docs", "pt-PT"},
-		{"/es/docs", "es"},
-		{"/invalid!/docs", "de"},
-		{"/plain", "de"},
+		{"/fr/docs", http.StatusOK, "fr"},
+		{"/pt-PT/docs", http.StatusOK, "pt-PT"},
+		{"/pt_pt/docs", http.StatusOK, "pt-PT"},
+		{"/es/docs", http.StatusNotFound, ""},
+		{"/invalid!/docs", http.StatusNotFound, ""},
+		{"/plain", http.StatusOK, "de"},
 	} {
 		t.Run(tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
-			if rec.Code != http.StatusOK || rec.Body.String() != tc.want {
-				t.Errorf("GET %s = (%d, %q), want (200, %q)", tc.path, rec.Code, rec.Body.String(), tc.want)
+			if rec.Code != tc.status || (tc.want != "" && rec.Body.String() != tc.want) {
+				t.Errorf("GET %s = (%d, %q), want (%d, %q)", tc.path, rec.Code, rec.Body.String(), tc.status, tc.want)
 			}
 		})
 	}

@@ -1,6 +1,8 @@
-github.com/Nigel2392/goldcrest v1.0.8 h1:tzL7cf6UIhkuQmkkBYktvDzvZlh2oG6vJu+xgn6ZOEw=
-github.com/Nigel2392/mux/v2 v2.0.4 h1:maLcVNu6ZYA+oiCzd7rTwSKtOBOGbvGKA1P98g41mys=
+github.com/Nigel2392/mux/v2 v2.0.5 h1:iVKBS957L6AOns/ekFI9RFbWQx9XgJVjSlaGghL6q+s=
+github.com/gosimple/slug v1.15.0 h1:wRZHsRrRcs6b0XnxMUBM6WK1U1Vg5B0R7VkIf1Xzobo=
+github.com/gosimple/unidecode v1.0.1 h1:hZzFTMMqSswvf0LBJZCZgThIZrpDHFXux9KeGmn6T/o=
 github.com/justinas/nosurf v1.2.0 h1:yMs1bSRrNiwXk4AS6n8vL2Ssgpb9CB25T/4xrixaK0s=
 github.com/mattn/go-sqlite3 v1.14.32 h1:JD12Ag3oLy1zQA+BNn74xRgaBbdhbNIDYvQUEuuErjs=
+github.com/oklog/ulid/v2 v2.1.1 h1:suPZ4ARWLOJLegGFiZZ1dFAkqzhMjL3J1TzI+5wHz8s=
 github.com/shopspring/decimal v1.4.0 h1:bxl37RwXBklmTi0C79JfXCEBD1cqqHt0bbgBAGFp81k=
 golang.org/x/text v0.44.0 h1:YItdp/mQNGnsmrgpcdA5yQ3bnRxCfo/Tj/iByGW9GGo=

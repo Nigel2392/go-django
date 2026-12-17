@@ -148,7 +148,7 @@ func NewAppConfig() django.AppConfig {
 				}
 
 				options.Set(choice.Locale.String(), map[string]any{
-					"value":    choice.Locale.String(),
+					"locale":   choice.Locale,
 					"label":    choice.Label,
 					"icon":     choice.Icon.HTML(),
 					"selected": selected,

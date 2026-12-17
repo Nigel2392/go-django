@@ -13,14 +13,10 @@ github.com/Nigel2392/go-signals v1.1.9 h1:g+axqZmjQ13l52czrTnsLz/QhxkkGuDIKlJnRC
 github.com/Nigel2392/go-signals v1.1.9/go.mod h1:JZgB5s22v405e4YnLdllcB0LYUjXZWil1oXhwY1a/YU=
 github.com/Nigel2392/go-telepath v1.4.3 h1:NHdppY3lJgcnTPBwNQuh8OQ7HMnH3sMHdU3WON81pJA=
 github.com/Nigel2392/go-telepath v1.4.3/go.mod h1:CPUZ6sDIXEWOGq+KzuBoXdJvakSMvuFB+c2SpQfGSAc=
-github.com/Nigel2392/goldcrest v1.0.8 h1:tzL7cf6UIhkuQmkkBYktvDzvZlh2oG6vJu+xgn6ZOEw=
-github.com/Nigel2392/goldcrest v1.0.8/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
-github.com/Nigel2392/goldcrest v1.0.9 h1:XSCcmLPMvTv9HMsvopjeyxuExf01uJLAvbrwN9JiYtE=
-github.com/Nigel2392/goldcrest v1.0.9/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
 github.com/Nigel2392/goldcrest v1.1.0 h1:AbddQUhMNMshDEpGAFWCQobM8NuSiE66KhXd3fTXplc=
 github.com/Nigel2392/goldcrest v1.1.0/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
-github.com/Nigel2392/mux/v2 v2.0.4 h1:maLcVNu6ZYA+oiCzd7rTwSKtOBOGbvGKA1P98g41mys=
-github.com/Nigel2392/mux/v2 v2.0.4/go.mod h1:+phBTc9dX2Cm2SUb5ZMWigdfDMDEKbNhdEMhxniT/T8=
+github.com/Nigel2392/mux/v2 v2.0.5 h1:iVKBS957L6AOns/ekFI9RFbWQx9XgJVjSlaGghL6q+s=
+github.com/Nigel2392/mux/v2 v2.0.5/go.mod h1:+phBTc9dX2Cm2SUb5ZMWigdfDMDEKbNhdEMhxniT/T8=
 github.com/Nigel2392/tags v1.0.0 h1:KR7VZosoKjksv0uYQDQp03iOo7l04MhCZhCjDeLIChg=
 github.com/Nigel2392/tags v1.0.0/go.mod h1:DDzJGymgpVSw0pjI7F7Qa7trBrGjlXaq1pE7jCCnagg=
 github.com/Nigel2392/versatile v1.1.3 h1:pt1R+AETqZ8VlZtWHnZriXIfsudnmEcLpGamyyEyQ8E=

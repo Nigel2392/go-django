@@ -17,8 +17,9 @@ import (
 )
 
 var (
-	_ mux.Resolver = (*TreeNodeResolver[Model])(nil)
-	_ http.Handler = (*TreeNodeResolver[Model])(nil)
+	_ mux.Resolver        = (*TreeNodeResolver[Model])(nil)
+	_ mux.ContextResolver = (*TreeNodeResolver[Model])(nil)
+	_ http.Handler        = (*TreeNodeResolver[Model])(nil)
 )
 
 // Traversable can be implemented by a tree node model to specify which field
@@ -57,6 +58,7 @@ type TreeNodeResolver[E Model] struct {
 	varName              string
 	skipRoot             bool
 	querySetFn           func(ctx context.Context, qs *TreeQuerySet[E]) *TreeQuerySet[E]
+	resolveQuerySetFn    func(ctx context.Context, qs *TreeQuerySet[E]) *TreeQuerySet[E]
 	matchFn              func(vars mux.Variables, path []string) (bool, mux.Variables)
 	urlPathFn            func(node E) string
 	segmentFn            func(node E) string
@@ -139,6 +141,15 @@ func WithResolverVarName[E Model](name string) ResolverOption[E] {
 func WithResolverQuerySet[E Model](fn func(ctx context.Context, qs *TreeQuerySet[E]) *TreeQuerySet[E]) ResolverOption[E] {
 	return func(r *TreeNodeResolver[E]) {
 		r.querySetFn = fn
+	}
+}
+
+// WithResolverResolveQuerySet customizes the TreeQuerySet used only during
+// Resolve (for example, filtering by request locale without restricting
+// primary-key lookups during Reverse).
+func WithResolverResolveQuerySet[E Model](fn func(ctx context.Context, qs *TreeQuerySet[E]) *TreeQuerySet[E]) ResolverOption[E] {
+	return func(r *TreeNodeResolver[E]) {
+		r.resolveQuerySetFn = fn
 	}
 }
 
@@ -309,7 +320,7 @@ func (r *TreeNodeResolver[E]) Resolve(ctx context.Context, pathSegments []string
 
 	if len(segments) == 0 {
 		if r.skipRoot {
-			row, err := r.baseQuerySet(ctx).RootNodes().OrderBy("Path").Get()
+			row, err := r.resolveQuerySet(ctx).RootNodes().OrderBy("Path").Get()
 			if err != nil {
 				return zero, err
 			}
@@ -320,7 +331,7 @@ func (r *TreeNodeResolver[E]) Resolve(ctx context.Context, pathSegments []string
 
 	if urlPathField := r.resolveURLPathField(ctx); urlPathField != "" {
 		target := "/" + strings.Join(segments, "/")
-		row, err := r.baseQuerySet(ctx).Filter(urlPathField, target).Get()
+		row, err := r.resolveQuerySet(ctx).Filter(urlPathField, target).Get()
 		if err != nil {
 			return zero, err
 		}
@@ -338,7 +349,7 @@ func (r *TreeNodeResolver[E]) Resolve(ctx context.Context, pathSegments []string
 	}
 
 	leafSegment := segments[len(segments)-1]
-	candidates, err := r.baseQuerySet(ctx).
+	candidates, err := r.resolveQuerySet(ctx).
 		Filter("Depth", targetDepth).
 		Filter(traverseField, leafSegment).
 		OrderBy("Path").
@@ -356,7 +367,7 @@ func (r *TreeNodeResolver[E]) Resolve(ctx context.Context, pathSegments []string
 
 	for _, candidate := range candidates {
 		tn := candidate.TreeNodeObject()
-		ancestors, err := r.baseQuerySet(ctx).
+		ancestors, err := r.resolveQuerySet(ctx).
 			Ancestors(tn.Path, tn.Depth, true).
 			OrderBy("Path").
 			AllNodes()
@@ -455,6 +466,14 @@ func (r *TreeNodeResolver[E]) baseQuerySet(ctx context.Context) *TreeQuerySet[E]
 	return qs
 }
 
+func (r *TreeNodeResolver[E]) resolveQuerySet(ctx context.Context) *TreeQuerySet[E] {
+	qs := r.baseQuerySet(ctx)
+	if r.resolveQuerySetFn != nil {
+		qs = r.resolveQuerySetFn(ctx, qs)
+	}
+	return qs
+}
+
 func (r *TreeNodeResolver[E]) resolveTraverseField() string {
 	if r.traverseFieldSet && r.traverseField != "" {
 		return r.traverseField
@@ -500,13 +519,13 @@ func (r *TreeNodeResolver[E]) resolveByMaterializedPath(ctx context.Context, seg
 		return zero, qerrors.NoRows
 	}
 	if r.skipRoot {
-		rootRow, err := r.baseQuerySet(ctx).RootNodes().OrderBy("Path").Get()
+		rootRow, err := r.resolveQuerySet(ctx).RootNodes().OrderBy("Path").Get()
 		if err != nil {
 			return zero, err
 		}
 		joined = rootRow.Object.TreeNodeObject().Path + joined
 	}
-	return r.baseQuerySet(ctx).GetNodeByPath(joined)
+	return r.resolveQuerySet(ctx).GetNodeByPath(joined)
 }
 
 func (r *TreeNodeResolver[E]) resolveURLPathField(ctx context.Context) string {

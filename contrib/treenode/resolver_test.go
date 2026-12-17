@@ -342,4 +342,29 @@ func TestTreeNodeResolver_SkipRootAndScopedQuerySet(t *testing.T) {
 	if err != nil || gotDE.ID != deGames.ID {
 		t.Fatalf("Resolve(de, games) = (%+v, %v), want ID %d", gotDE, err, deGames.ID)
 	}
+
+	// 3. WithResolverResolveQuerySet scopes Resolve by context without breaking
+	// cross-tenant/default-context Reverse-by-PK lookups.
+	resolveOnlyScoped := treenode.ResolverForModel(
+		&resolverCategoryNode{},
+		treenode.WithResolverResolveQuerySet(func(c context.Context, qs *treenode.TreeQuerySet[*resolverCategoryNode]) *treenode.TreeQuerySet[*resolverCategoryNode] {
+			tenant, _ := c.Value(tenantContextKey{}).(string)
+			if tenant == "" {
+				tenant = "nl"
+			}
+			return qs.Filter("Tenant", tenant)
+		}),
+	)
+	router.Get("/cats/*", resolveOnlyScoped, "cats")
+
+	if got, err := resolveOnlyScoped.Resolve(context.WithValue(ctx, tenantContextKey{}, "de"), []string{"games"}); err != nil || got.ID != deGames.ID {
+		t.Fatalf("resolveOnlyScoped.Resolve(de, games) = (%+v, %v), want ID %d", got, err, deGames.ID)
+	}
+	if _, err := resolveOnlyScoped.Resolve(context.WithValue(ctx, tenantContextKey{}, "fr"), []string{"games"}); !errors.Is(err, qerrors.NoRows) {
+		t.Fatalf("resolveOnlyScoped.Resolve(fr, games) err = %v, want NoRows", err)
+	}
+	// Reverse by PK with background context (default tenant "nl") must still find deGames.
+	if u, err := router.Reverse("cats", deGames.ID); err != nil || u != "/cats/games" {
+		t.Fatalf("Reverse(cats, deGames.ID) = (%q, %v), want (/cats/games, nil)", u, err)
+	}
 }
