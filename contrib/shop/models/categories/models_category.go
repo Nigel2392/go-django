@@ -58,6 +58,8 @@ var (
 	_ queries.ActsBeforeUpdate   = (*Category)(nil)
 	_ treenode.ActsAfterMoveNode = (*Category)(nil)
 	_ treenode.ActsOnFixTree     = (*Category)(nil)
+	_ treenode.Traversable       = (*Category)(nil)
+	_ treenode.URLPathProvider   = (*Category)(nil)
 )
 
 type Category struct {
@@ -68,6 +70,9 @@ type Category struct {
 	Slug    string
 	URLPath string
 }
+
+func (*Category) TraverseBy() string   { return "Slug" }
+func (*Category) URLPathField() string { return "URLPath" }
 
 // SetURLPath computes and assigns c.URLPath from parent.URLPath and c.Slug
 // (generating c.Slug from c.Name if empty), returning (newPath, oldPath).

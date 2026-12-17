@@ -27,6 +27,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/formsets"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/mux/v2"
 )
 
 func TestMain(m *testing.M) {
@@ -278,5 +279,37 @@ func TestCategoryBeforeCreateDelegatesToTranslatableMixin(t *testing.T) {
 	}
 	if child.URLPath != "/games/playstation" {
 		t.Fatalf("child.URLPath = %q, want %q", child.URLPath, "/games/playstation")
+	}
+}
+
+func TestCategoryResolverForModel(t *testing.T) {
+	clearCategoryTable(t)
+	t.Cleanup(func() { clearCategoryTable(t) })
+
+	ctx := t.Context()
+	qs := treenode.NewTreeQuerySet(&categories.Category{}).WithContext(ctx)
+
+	games := &categories.Category{Name: "Games", Slug: "games"}
+	if err := qs.AddRoot(games); err != nil {
+		t.Fatalf("AddRoot failed: %v", err)
+	}
+	ps := &categories.Category{Name: "PlayStation", Slug: "playstation"}
+	if err := qs.AddChildren(games, ps); err != nil {
+		t.Fatalf("AddChildren failed: %v", err)
+	}
+
+	catResolver := treenode.ResolverForModel(&categories.Category{})
+	router := mux.New()
+	router.Get("/i/*", catResolver, "category")
+
+	if got, err := router.Reverse("category", ps); err != nil || got != "/i/games/playstation" {
+		t.Fatalf("Reverse(ps) = (%q, %v), want (/i/games/playstation, nil)", got, err)
+	}
+	if got, err := router.Reverse("category", ps.ID); err != nil || got != "/i/games/playstation" {
+		t.Fatalf("Reverse(ps.ID) = (%q, %v), want (/i/games/playstation, nil)", got, err)
+	}
+	resolved, err := catResolver.Resolve(ctx, []string{"games", "playstation"})
+	if err != nil || resolved.ID != ps.ID {
+		t.Fatalf("Resolve(games/playstation) = (%+v, %v), want ID %d", resolved, err, ps.ID)
 	}
 }
