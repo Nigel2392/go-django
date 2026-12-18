@@ -125,6 +125,7 @@ func (p *testAdminSupplierProduct) FieldDefs(ctx context.Context) attrs.Definiti
 				"Category",
 				"Supplier",
 				"Price",
+				"AdditionalFee",
 				"TaxRate",
 				"DiscountPrice",
 				"Ranking",
@@ -146,6 +147,7 @@ func testProductPanels(ctx context.Context) []panels.Panel {
 		panels.FieldPanel("Slug"),
 		panels.FieldPanel("Category"),
 		panels.FieldPanel("Price"),
+		panels.FieldPanel("AdditionalFee"),
 		panels.FieldPanel("TaxRate"),
 		panels.FieldPanel("DiscountPrice"),
 		panels.FieldPanel("Ranking"),
@@ -871,6 +873,30 @@ func TestAdminProductViews(t *testing.T) {
 					specTyped, ok := specModel.(*testAdminSupplierProduct)
 					asserter.Assert(ok, "Expected *testAdminSupplierProduct, got %T", specModel)
 					asserter.AssertEqual("SKU-MON-OLED-02", specTyped.SKU)
+
+					// 3. Clearing DiscountPrice and AdditionalFee (and setting TaxRate=0) saves cleanly as zero.
+					postZeroResp, err := d.PostForm(editURL, nil, nil, map[string]any{
+						"Title":         "Curved OLED Monitor",
+						"Slug":          "curved-oled-monitor",
+						"Category":      fmt.Sprintf("%d", catHardware.ID),
+						"Price":         "649.00",
+						"AdditionalFee": "",
+						"TaxRate":       "0",
+						"DiscountPrice": "",
+						"Ranking":       "10",
+						"SKU":           "SKU-MON-OLED-02",
+					})
+					asserter.Assert(err == nil, "POST ViewEditProduct with empty optional decimals failed: %v", err)
+					asserter.AssertEqual(http.StatusOK, postZeroResp.StatusCode)
+					postZeroResp.Body.Close()
+
+					zeroRow, err := queries.GetQuerySet(&products.Product{}).
+						Filter("ID", seededProd1.ID).
+						Get()
+					asserter.Assert(err == nil, "Failed to reload product after clearing decimals: %v", err)
+					asserter.Assert(zeroRow.Object.DiscountPrice.IsZero(), "Expected zero DiscountPrice, got %s", zeroRow.Object.DiscountPrice)
+					asserter.Assert(zeroRow.Object.AdditionalFee.IsZero(), "Expected zero AdditionalFee, got %s", zeroRow.Object.AdditionalFee)
+					asserter.Assert(zeroRow.Object.TaxRate.IsZero(), "Expected zero TaxRate, got %s", zeroRow.Object.TaxRate)
 				},
 			},
 		},

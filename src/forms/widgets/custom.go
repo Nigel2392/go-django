@@ -136,15 +136,20 @@ func NewDecimalInput(attrs map[string]string, decimalPlaces int) Widget {
 
 func (d *DecimalWidget) ValueToGo(value interface{}) (interface{}, error) {
 	switch val := value.(type) {
+	case nil:
+		return decimal.Zero, nil
 	case string:
+		val = strings.TrimSpace(val)
 		if val == "" {
 			return decimal.Zero, nil
 		}
 		return decimal.NewFromString(val)
 	case decimal.Decimal:
 		return val, nil
-	case float32, float64:
-		return decimal.NewFromFloat(val.(float64)), nil
+	case float32:
+		return decimal.NewFromFloat32(val), nil
+	case float64:
+		return decimal.NewFromFloat(val), nil
 	default:
 		return nil, errs.ErrInvalidType
 	}
@@ -154,11 +159,20 @@ func (d *DecimalWidget) ValueToForm(value interface{}) interface{} {
 	if value == nil {
 		return value
 	}
+	places := int32(d.DecimalPlaces)
+	if places <= 0 {
+		places = 2
+	}
 	switch val := value.(type) {
 	case decimal.Decimal:
-		return val.StringFixed(2)
-	case float32, float64:
-		return decimal.NewFromFloat(val.(float64)).StringFixed(2)
+		if val.IsZero() && d.Field() != nil && !d.Field().Required() {
+			return ""
+		}
+		return val.StringFixed(places)
+	case float32:
+		return decimal.NewFromFloat32(val).StringFixed(places)
+	case float64:
+		return decimal.NewFromFloat(val).StringFixed(places)
 	default:
 		return value
 	}

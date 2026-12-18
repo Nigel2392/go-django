@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/Nigel2392/go-django/src/core/assert"
@@ -68,6 +69,16 @@ func DecimalField(opts ...func(Field)) Field {
 		f.FormWidget = widgets.NewDecimalInput(
 			nil, 0,
 		)
+	}
+	f.FormWidget.BindField(f)
+	f.IsEmptyFunc = func(value interface{}) bool {
+		if value == nil {
+			return true
+		}
+		if s, ok := value.(string); ok {
+			return strings.TrimSpace(s) == ""
+		}
+		return false
 	}
 	return f
 }

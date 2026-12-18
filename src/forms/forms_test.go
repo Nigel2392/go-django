@@ -13,6 +13,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/errs"
 	forms "github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/forms/fields"
+	"github.com/shopspring/decimal"
 )
 
 type boolean bool
@@ -590,5 +591,79 @@ func TestFormValidation(t *testing.T) {
 		t.Run("Callback", TestOnInvalidCallback)
 		t.Run("Finalize", TestFinalizeCalled)
 		t.Run("BoundFields", TestInvalidBoundFields)
+	})
+}
+
+func TestDecimalFieldZeroAndBlank(t *testing.T) {
+	newForm := func() *forms.BaseForm {
+		return forms.NewBaseForm(
+			context.Background(),
+			forms.WithFields(
+				fields.DecimalField(fields.Name("required_dec"), fields.Required(true)),
+				fields.DecimalField(fields.Name("optional_dec")),
+			),
+		)
+	}
+
+	t.Run("RequiredAcceptsZeroAndOptionalAcceptsEmpty", func(t *testing.T) {
+		f := newForm()
+		f.WithData(url.Values{
+			"required_dec": {"0"},
+			"optional_dec": {""},
+		}, nil, nil)
+
+		if !forms.IsValid(context.Background(), f) {
+			t.Fatalf("expected form valid, got errors: %v", f.BoundErrors())
+		}
+		cleaned := f.CleanedData()
+		if got, ok := cleaned["required_dec"].(decimal.Decimal); !ok || !got.IsZero() {
+			t.Fatalf("required_dec = %#v, want decimal.Zero", cleaned["required_dec"])
+		}
+		if got, ok := cleaned["optional_dec"].(decimal.Decimal); !ok || !got.IsZero() {
+			t.Fatalf("optional_dec = %#v, want decimal.Zero", cleaned["optional_dec"])
+		}
+	})
+
+	t.Run("OptionalOmittedDefaultsToZero", func(t *testing.T) {
+		f := newForm()
+		f.WithData(url.Values{
+			"required_dec": {"12.50"},
+		}, nil, nil)
+
+		if !forms.IsValid(context.Background(), f) {
+			t.Fatalf("expected form valid when optional decimal omitted, got errors: %v", f.BoundErrors())
+		}
+		cleaned := f.CleanedData()
+		if got, ok := cleaned["optional_dec"].(decimal.Decimal); !ok || !got.IsZero() {
+			t.Fatalf("optional_dec = %#v, want decimal.Zero", cleaned["optional_dec"])
+		}
+	})
+
+	t.Run("RequiredRejectsBlank", func(t *testing.T) {
+		f := newForm()
+		f.WithData(url.Values{
+			"required_dec": {""},
+			"optional_dec": {""},
+		}, nil, nil)
+
+		if forms.IsValid(context.Background(), f) {
+			t.Fatal("expected required decimal field to reject empty string")
+		}
+	})
+
+	t.Run("ValueToFormRendersEmptyForOptionalZeroAndFixedForRequiredZero", func(t *testing.T) {
+		f := newForm()
+		reqField, _ := f.Field("required_dec")
+		optField, _ := f.Field("optional_dec")
+
+		if got := reqField.ValueToForm(decimal.Zero); got != "0.00" {
+			t.Fatalf("required ValueToForm(0) = %#v, want \"0.00\"", got)
+		}
+		if got := optField.ValueToForm(decimal.Zero); got != "" {
+			t.Fatalf("optional ValueToForm(0) = %#v, want \"\"", got)
+		}
+		if got := optField.ValueToForm(decimal.RequireFromString("9.5")); got != "9.50" {
+			t.Fatalf("optional ValueToForm(9.5) = %#v, want \"9.50\"", got)
+		}
 	})
 }

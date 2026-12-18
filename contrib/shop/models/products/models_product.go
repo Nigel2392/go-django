@@ -305,7 +305,7 @@ func (m *Product) FieldDefs(ctx context.Context) attrs.Definitions {
 					Precision:  13,
 					Scale:      4,
 					Null:       false,
-					Blank:      false,
+					Blank:      true,
 				},
 			}
 		}, key...),
