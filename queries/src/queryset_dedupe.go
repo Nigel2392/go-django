@@ -867,14 +867,23 @@ func (r *rows[T]) buildChainParts(ctx context.Context, actualField *scannableFie
 			continue
 		}
 
+		// Reuse the scan plan's cached definitions and normalized PK when available to avoid redundant Define and GetValue boxing.
 		var (
-			defs       = attrs.Define(ctx, inst)
-			primary    = defs.Primary()
-			pk         = attrs.PrimaryKey(ctx, primary)
-			primaryVal = pk
+			defs = cur.defs
+			pk   = cur.pk
 		)
+		if pk == nil {
+			if defs == nil {
+				defs = attrs.Define(ctx, inst)
+			}
+			pk = attrs.PrimaryKey(ctx, defs.Primary())
+		}
+		var primaryVal = pk
 
 		if primaryVal == nil || versatile.IsZero(primaryVal) {
+			if defs == nil {
+				defs = attrs.Define(ctx, inst)
+			}
 			var err error
 			pk, err = GetUniqueKey(ctx, defs)
 			if err != nil && !errors.Is(err, errors.NoUniqueKey) {

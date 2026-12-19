@@ -344,6 +344,33 @@ func PrimaryKey(ctx context.Context, obj any) interface{} {
 
 typeSwitch:
 	switch v := obj.(type) {
+	// Fast-path exact predeclared primitive types to avoid reflection and uint64/string re-boxing;
+	// returning obj directly for uint64 and string reuses the existing boxed interface without allocating.
+	case uint64:
+		return obj
+	case string:
+		return obj
+	case int64:
+		return uint64(v)
+	case int:
+		return uint64(v)
+	case int32:
+		return uint64(v)
+	case int16:
+		return uint64(v)
+	case int8:
+		return uint64(v)
+	case uint:
+		return uint64(v)
+	case uint32:
+		return uint64(v)
+	case uint16:
+		return uint64(v)
+	case uint8:
+		return uint64(v)
+	case []byte:
+		return string(v)
+
 	case Definer:
 
 		if len(modelReg) == 0 {

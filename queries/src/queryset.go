@@ -3091,14 +3091,21 @@ func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], erro
 			return 0, nil, err
 		}
 
-		var obj attrs.Definer
+		var (
+			obj      attrs.Definer
+			rootDefs attrs.Definitions
+			rootPK   any
+		)
 		if plan.rootPrimaryEntryIdx >= 0 && plan.hasMultiRelations {
 			rootEntry := plan.entries[plan.rootPrimaryEntryIdx]
 			rootSlot := plan.modelSlots[rootEntry.slotIdx]
-			pk := attrs.PrimaryKey(ctx, row[rootSlot.pkRowIndex])
-			robj, ok := rows.objects.get(pk)
+			rootPK = attrs.PrimaryKey(ctx, row[rootSlot.pkRowIndex])
+			robj, ok := rows.objects.get(rootPK)
 			if ok {
+				// Reuse the root object's cached definitions and boxed PK so duplicate rows skip attrs.Define and re-boxing.
 				obj = robj.object.obj
+				rootDefs = robj.object.fieldDefs
+				rootPK = robj.object.uniqueValue
 			}
 		}
 
@@ -3112,7 +3119,7 @@ func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], erro
 			datastore   ModelDataStore
 		)
 
-		for j, field := range plan.apply(ctx, row, obj) {
+		for j, field := range plan.apply(ctx, row, obj, rootDefs, rootPK) {
 			f := field.field
 			val := row[j]
 
@@ -3346,7 +3353,7 @@ func (qs *QuerySet[T]) Values(fields ...any) ([]map[string]any, error) {
 			values = make(map[string]any, len(row))
 		)
 
-		plan.apply(qs.context, row, obj)
+		plan.apply(qs.context, row, obj, nil, nil)
 
 		for j, field := range plan.out {
 			var f = field.field
@@ -3442,7 +3449,7 @@ func (qs *QuerySet[T]) IterValuesList(fields ...any) (preAlloc int, loop iter.Se
 			}
 
 			var obj = reflect.New(reflect.TypeOf(qs.internals.Model.Object).Elem()).Interface().(attrs.Definer)
-			var fields = plan.apply(qs.context, row, obj)
+			var fields = plan.apply(qs.context, row, obj, nil, nil)
 			var values = make([]any, len(fields))
 			for j, field := range fields {
 				var f = field.field
@@ -4190,7 +4197,8 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 				prim    = newDefs.Primary()
 			)
 
-			plan.apply(qs.context, results[i], row)
+			// Pass already-defined newDefs into apply to avoid a duplicate attrs.Define call.
+			plan.apply(qs.context, results[i], row, newDefs, nil)
 
 			// only decrease the result length if the primary key is not set
 			//

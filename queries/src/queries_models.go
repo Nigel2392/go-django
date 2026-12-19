@@ -8,6 +8,7 @@ import (
 	"hash/fnv"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -135,6 +136,70 @@ type _stringer interface {
 
 var _stringerType = reflect.TypeOf((*_stringer)(nil)).Elem()
 
+// isZeroKeyVal avoids reflection in attrs.IsZero for common primitive key types while matching its exact semantics.
+func isZeroKeyVal(v any) bool {
+	switch k := v.(type) {
+	case nil:
+		return true
+	case uint64:
+		return k == 0
+	case int64:
+		return k == 0
+	case int:
+		return k == 0
+	case uint:
+		return k == 0
+	case uint32:
+		return k == 0
+	case int32:
+		return k == 0
+	case string, bool:
+		return false
+	default:
+		return attrs.IsZero(v)
+	}
+}
+
+// appendIntKey formats a predeclared integer key into dst without fmt reflection.
+func appendIntKey(dst []byte, v any) ([]byte, bool) {
+	switch n := v.(type) {
+	case uint64:
+		return strconv.AppendUint(dst, n, 10), true
+	case int64:
+		return strconv.AppendInt(dst, n, 10), true
+	case int:
+		return strconv.AppendInt(dst, int64(n), 10), true
+	case uint:
+		return strconv.AppendUint(dst, uint64(n), 10), true
+	case uint32:
+		return strconv.AppendUint(dst, uint64(n), 10), true
+	case int32:
+		return strconv.AppendInt(dst, int64(n), 10), true
+	case uint16:
+		return strconv.AppendUint(dst, uint64(n), 10), true
+	case int16:
+		return strconv.AppendInt(dst, int64(n), 10), true
+	case uint8:
+		return strconv.AppendUint(dst, uint64(n), 10), true
+	case int8:
+		return strconv.AppendInt(dst, int64(n), 10), true
+	default:
+		return dst, false
+	}
+}
+
+// formatThroughKey formats integer through keys on a stack buffer to avoid fmt.Sprintf reflection and temporary allocations.
+func formatThroughKey(val1, val2 any) string {
+	var buf [48]byte
+	if b, ok := appendIntKey(buf[:0], val1); ok {
+		b = append(b, ':')
+		if b, ok = appendIntKey(b, val2); ok {
+			return string(b)
+		}
+	}
+	return fmt.Sprintf("%v:%v", val1, val2)
+}
+
 // Use the model meta to get the unique key for an object.
 //
 // If the model has a primary key defined, it will return the primary key value.
@@ -177,7 +242,7 @@ func GetUniqueKey(ctx context.Context, modelObject any) (any, error) {
 
 createKey:
 	var (
-		modelMeta    = attrs.GetModelMeta(obj)
+		// Only fetch ThroughModelMeta once and defer GetModelMeta until the unique-fields fallback is actually reached.
 		throughMeta  = attrs.ThroughModelMeta(obj)
 		primaryField = objDefs.Primary()
 		primaryVal   any
@@ -185,7 +250,6 @@ createKey:
 	)
 
 	if throughMeta.IsThroughModel {
-		var throughMeta = attrs.ThroughModelMeta(obj)
 		var sourceField = throughMeta.GetSourceField(nil, objDefs)
 		var targetField = throughMeta.GetTargetField(nil, objDefs)
 
@@ -205,19 +269,20 @@ createKey:
 			)
 		}
 
-		if !attrs.IsZero(val1) && !attrs.IsZero(val2) {
-			return fmt.Sprintf("%v:%v", val1, val2), nil
+		if !isZeroKeyVal(val1) && !isZeroKeyVal(val2) {
+			return formatThroughKey(val1, val2), nil
 		}
 	}
 
 	if primaryField != nil {
 		primaryVal = attrs.PrimaryKey(ctx, primaryField)
 
-		if !attrs.IsZero(primaryVal) {
+		if !isZeroKeyVal(primaryVal) {
 			return primaryVal, nil
 		}
 	}
 
+	var modelMeta = attrs.GetModelMeta(obj)
 	var uniqueFields = getMetaUniqueFields(modelMeta)
 	if len(uniqueFields) == 0 {
 		return nil, errors.NoUniqueKey.WithCause(fmt.Errorf(

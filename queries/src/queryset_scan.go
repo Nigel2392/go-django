@@ -33,6 +33,10 @@ type scanPlanModelSlot struct {
 	// pkRowIndex is the index in the row []any slice corresponding to the primary key, or -1 if unknown.
 	pkRowIndex int
 
+	// pkIsPrimitive is true when the slot's PK field has an exact predeclared primitive type
+	// so its normalized key can be safely cached from row[pkRowIndex] before field scanning.
+	pkIsPrimitive bool
+
 	// rowIndexes tracks column indexes corresponding to fields in this slot.
 	rowIndexes []int
 
@@ -43,9 +47,26 @@ type scanPlanModelSlot struct {
 	cache map[any]map[any]scanCachedObject
 }
 
+// isPrimitivePKType reports whether t is an exact predeclared integer or string type whose
+// normalized PrimaryKey matches the raw scanned column value without custom Valuer/Stringer logic.
+func isPrimitivePKType(t reflect.Type) bool {
+	if t == nil || t.PkgPath() != "" {
+		return false
+	}
+	switch t.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.String:
+		return true
+	}
+	return false
+}
+
 type scanCachedObject struct {
 	obj  attrs.Definer
 	defs attrs.Definitions
+	// pk stores the normalized primary key so buildChainParts can reuse it without re-boxing GetValue().
+	pk any
 }
 
 // scanPlanEntry describes a single field in the pre-compiled scan plan.
@@ -81,16 +102,19 @@ type scanPlanEntry struct {
 }
 
 type scannableField struct {
-	idx       int
-	object    attrs.Definer
-	field     attrs.Field
-	srcField  *scannableField
-	relType   attrs.RelationType
+	idx         int
+	object      attrs.Definer
+	// defs and pk carry the slot's cached definitions and normalized PK so buildChainParts avoids redundant Define/PrimaryKey calls.
+	defs        attrs.Definitions
+	pk          any
+	field       attrs.Field
+	srcField    *scannableField
+	relType     attrs.RelationType
 	isThrough   bool              // is this a through model field (many-to-many or one-to-one)
 	through     attrs.Definer     // the through field if this is a many-to-many or one-to-one relation
 	throughDefs attrs.Definitions // the field definitions of the through model, if applicable
 	chainPart   string            // name of the field in the chain
-	chainKey  string        // the chain up to this point, joined by "."
+	chainKey    string            // the chain up to this point, joined by "."
 }
 
 // scanPlan captures the static structure of [getScannableFields] output.
@@ -119,8 +143,10 @@ type scanPlan struct {
 
 	models []attrs.Definer
 	defs   []attrs.Definitions
-	buf    []scannableField
-	out    []*scannableField
+	// pks holds the normalized primary key per slot for the current row when pkIsPrimitive is true.
+	pks []any
+	buf []scannableField
+	out []*scannableField
 }
 
 // compileScanPlan pre-compiles a scan plan from query field info.
@@ -134,8 +160,10 @@ func compileScanPlan[T attrs.FieldDefinition](
 	sampleRoot := attrs.GetModelMeta(modelObject)
 
 	var rootPKName string
+	var rootPKIsPrimitive bool
 	if pk := sampleRoot.Primary(); pk != nil {
 		rootPKName = pk.Name()
+		rootPKIsPrimitive = isPrimitivePKType(pk.Type())
 	}
 	pkNames := []string{rootPKName}
 
@@ -145,6 +173,7 @@ func compileScanPlan[T attrs.FieldDefinition](
 		modelSlots: []scanPlanModelSlot{{
 			parentSlotIdx: -1,
 			pkRowIndex:    -1,
+			pkIsPrimitive: rootPKIsPrimitive,
 			tiedSlotIdx:   -1,
 		}},
 	}
@@ -289,6 +318,7 @@ func compileScanPlan[T attrs.FieldDefinition](
 			var modelPKName string
 			if pk := modelObj.Primary(); pk != nil {
 				modelPKName = pk.Name()
+				plan.modelSlots[slotIdx].pkIsPrimitive = isPrimitivePKType(pk.Type())
 			}
 
 			pkNames = append(pkNames, modelPKName)
@@ -359,6 +389,7 @@ func compileScanPlan[T attrs.FieldDefinition](
 
 	plan.models = make([]attrs.Definer, len(plan.modelSlots))
 	plan.defs = make([]attrs.Definitions, len(plan.modelSlots))
+	plan.pks = make([]any, len(plan.modelSlots))
 	plan.buf = make([]scannableField, len(plan.entries))
 	plan.out = make([]*scannableField, plan.totalFields)
 
@@ -372,11 +403,21 @@ func (plan *scanPlan) apply(
 	ctx context.Context,
 	row []any,
 	root attrs.Definer,
+	rootDefs attrs.Definitions,
+	rootPK any,
 ) []*scannableField {
-	// Root slot is pre-defined
-
+	// Reuse caller-provided root definitions and PK when available so cached roots survive attrs.Context cache clears.
 	plan.models[0] = root
-	plan.defs[0] = attrs.Define(ctx, root)
+	if rootDefs != nil {
+		plan.defs[0] = rootDefs
+	} else {
+		plan.defs[0] = attrs.Define(ctx, root)
+	}
+	if plan.modelSlots[0].pkIsPrimitive {
+		plan.pks[0] = rootPK
+	} else {
+		plan.pks[0] = nil
+	}
 
 	for i := 1; i < len(plan.modelSlots); i++ {
 		slot := &plan.modelSlots[i]
@@ -393,6 +434,7 @@ func (plan *scanPlan) apply(
 			if allNil {
 				plan.models[i] = nil
 				plan.defs[i] = nil
+				plan.pks[i] = nil
 				continue
 			}
 		}
@@ -400,6 +442,7 @@ func (plan *scanPlan) apply(
 		if !plan.hasMultiRelations {
 			plan.models[i] = reflect.New(reflect.TypeOf(slot.creator).Elem()).Interface().(attrs.Definer)
 			plan.defs[i] = attrs.Define(ctx, plan.models[i])
+			plan.pks[i] = nil
 
 			if slot.setFK {
 				setRelatedObjects(
@@ -451,16 +494,25 @@ func (plan *scanPlan) apply(
 		if found {
 			plan.models[i] = cached.obj
 			plan.defs[i] = cached.defs
+			plan.pks[i] = cached.pk
 			continue
 		}
 
 		plan.models[i] = reflect.New(reflect.TypeOf(slot.creator).Elem()).Interface().(attrs.Definer)
 		plan.defs[i] = attrs.Define(ctx, plan.models[i])
 
+		// Normalize and cache the slot's PK once on cache miss so buildChainParts reuses it without re-boxing.
+		var normPK any
+		if slot.pkIsPrimitive && myPK != nil {
+			normPK = attrs.PrimaryKey(ctx, myPK)
+		}
+		plan.pks[i] = normPK
+
 		if parentPK != nil && myPK != nil {
 			slot.cache[parentPK][myPK] = scanCachedObject{
 				obj:  plan.models[i],
 				defs: plan.defs[i],
+				pk:   normPK,
 			}
 		}
 
@@ -504,8 +556,10 @@ func (plan *scanPlan) apply(
 			continue
 		}
 
-		// Set object for non-virtual entries
+		// Set object, definitions, and cached PK for non-virtual entries.
 		sf.object = plan.models[e.slotIdx]
+		sf.defs = plan.defs[e.slotIdx]
+		sf.pk = plan.pks[e.slotIdx]
 
 		// Phantom entry: use primary field, not part of output
 		if e.isPhantom {
