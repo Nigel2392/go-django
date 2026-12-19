@@ -61,6 +61,14 @@ func ContextLogMarkTx(ctx context.Context, mark *bool) context.Context {
 //
 // If the error is not nil, it logs an error message; otherwise, it logs a debug message.
 func LogSQL(ctx context.Context, from string, err error, query string, args ...any) (logged bool) {
+	if err != nil {
+		if !wasLogged(logger.ERR) {
+			return false
+		}
+	} else if !wasLogged(logger.DBG) {
+		return false
+	}
+
 	if !canLogSQL(ctx) {
 		return false
 	}
@@ -77,11 +85,11 @@ func LogSQL(ctx context.Context, from string, err error, query string, args ...a
 
 	if err != nil {
 		log.Errorf("[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
-		return wasLogged(logger.ERR)
+		return true
 	}
 
 	log.Debugf("[%s%s.Query]: %s %v", txStr, from, query, args)
-	return wasLogged(logger.DBG)
+	return true
 }
 
 // SetLogSQL sets the logging flag for SQL queries in the context.

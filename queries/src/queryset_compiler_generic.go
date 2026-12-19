@@ -337,41 +337,71 @@ func (g *genericQueryBuilder) LogicalOpRHS() map[expr.LogicalOp]func(rhs string,
 	return defaultCompilerLogicalOperators
 }
 
+var (
+	_lookups_ops_mysql = map[string]string{
+		"iexact":      "= LOWER(%s)",
+		"contains":    "LIKE LOWER(%s)",
+		"icontains":   "LIKE %s",
+		"startswith":  "LIKE LOWER(%s)",
+		"endswith":    "LIKE LOWER(%s)",
+		"istartswith": "LIKE %s",
+		"iendswith":   "LIKE %s",
+	}
+	_lookups_ops_postgres = map[string]string{
+		"iexact":      "= LOWER(%s)",
+		"contains":    "LIKE %s",
+		"icontains":   "LIKE LOWER(%s)",
+		"regex":       "~ %s",
+		"startswith":  "LIKE %s",
+		"endswith":    "LIKE %s",
+		"istartswith": "LIKE LOWER(%s)",
+		"iendswith":   "LIKE LOWER(%s)",
+	}
+	_lookups_ops_sqlite3 = map[string]string{
+		"iexact":      "LIKE %s ESCAPE '\\'",
+		"contains":    "LIKE %s ESCAPE '\\'",
+		"icontains":   "LIKE %s ESCAPE '\\'",
+		"regex":       "REGEXP %s",
+		"iregex":      "REGEXP '(?i)' || %s",
+		"startswith":  "LIKE %s ESCAPE '\\'",
+		"endswith":    "LIKE %s ESCAPE '\\'",
+		"istartswith": "LIKE %s ESCAPE '\\'",
+		"iendswith":   "LIKE %s ESCAPE '\\'",
+	}
+	_lookups_patterns_mysql = map[string]string{
+		"contains":    "LIKE CONCAT('%%', %s, '%%')",
+		"icontains":   "LIKE LOWER(CONCAT('%%', %s, '%%'))",
+		"startswith":  "LIKE CONCAT(%s, '%%')",
+		"istartswith": "LIKE LOWER(CONCAT(%s, '%%'))",
+		"endswith":    "LIKE CONCAT('%%', %s)",
+		"iendswith":   "LIKE LOWER(CONCAT('%%', %s))",
+	}
+	_lookups_patterns_postgres = map[string]string{
+		"contains":    "LIKE '%%' || %s || '%%'",
+		"icontains":   "LIKE '%%' || LOWER(%s) || '%%'",
+		"startswith":  "LIKE %s || '%%'",
+		"istartswith": "LIKE LOWER(%s) || '%%'",
+		"endswith":    "LIKE '%%' || %s",
+		"iendswith":   "LIKE '%%' || LOWER(%s)",
+	}
+	_lookups_patterns_sqlite3 = map[string]string{
+		"contains":    "LIKE '%%' || %s || '%%' ESCAPE '\\'",
+		"icontains":   "LIKE '%%' || LOWER(%s) || '%%' ESCAPE '\\'",
+		"startswith":  "LIKE %s || '%%' ESCAPE '\\'",
+		"istartswith": "LIKE LOWER(%s) || '%%' ESCAPE '\\'",
+		"endswith":    "LIKE '%%' || %s ESCAPE '\\'",
+		"iendswith":   "LIKE '%%' || LOWER(%s) ESCAPE '\\'",
+	}
+)
+
 func (g *genericQueryBuilder) LookupOperatorsRHS() map[string]string {
 	switch SqlxDriverName(g.queryInfo.DB) {
 	case "mysql", "mariadb":
-		return map[string]string{
-			"iexact":      "= LOWER(%s)",
-			"contains":    "LIKE LOWER(%s)",
-			"icontains":   "LIKE %s",
-			"startswith":  "LIKE LOWER(%s)",
-			"endswith":    "LIKE LOWER(%s)",
-			"istartswith": "LIKE %s",
-			"iendswith":   "LIKE %s",
-		}
+		return _lookups_ops_mysql
 	case "postgres", "pgx":
-		return map[string]string{
-			"iexact":      "= LOWER(%s)",
-			"contains":    "LIKE %s",
-			"icontains":   "LIKE LOWER(%s)",
-			"regex":       "~ %s",
-			"startswith":  "LIKE %s",
-			"endswith":    "LIKE %s",
-			"istartswith": "LIKE LOWER(%s)",
-			"iendswith":   "LIKE LOWER(%s)",
-		}
+		return _lookups_ops_postgres
 	case "sqlite3":
-		return map[string]string{
-			"iexact":      "LIKE %s ESCAPE '\\'",
-			"contains":    "LIKE %s ESCAPE '\\'",
-			"icontains":   "LIKE %s ESCAPE '\\'",
-			"regex":       "REGEXP %s",
-			"iregex":      "REGEXP '(?i)' || %s",
-			"startswith":  "LIKE %s ESCAPE '\\'",
-			"endswith":    "LIKE %s ESCAPE '\\'",
-			"istartswith": "LIKE %s ESCAPE '\\'",
-			"iendswith":   "LIKE %s ESCAPE '\\'",
-		}
+		return _lookups_ops_sqlite3
 	}
 	panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
 }
@@ -379,32 +409,11 @@ func (g *genericQueryBuilder) LookupOperatorsRHS() map[string]string {
 func (g *genericQueryBuilder) LookupPatternOperatorsRHS() map[string]string {
 	switch SqlxDriverName(g.queryInfo.DB) {
 	case "mysql", "mariadb":
-		return map[string]string{
-			"contains":    "LIKE CONCAT('%%', %s, '%%')",
-			"icontains":   "LIKE LOWER(CONCAT('%%', %s, '%%'))",
-			"startswith":  "LIKE CONCAT(%s, '%%')",
-			"istartswith": "LIKE LOWER(CONCAT(%s, '%%'))",
-			"endswith":    "LIKE CONCAT('%%', %s)",
-			"iendswith":   "LIKE LOWER(CONCAT('%%', %s))",
-		}
+		return _lookups_patterns_mysql
 	case "postgres", "pgx":
-		return map[string]string{
-			"contains":    "LIKE '%%' || %s || '%%'",
-			"icontains":   "LIKE '%%' || LOWER(%s) || '%%'",
-			"startswith":  "LIKE %s || '%%'",
-			"istartswith": "LIKE LOWER(%s) || '%%'",
-			"endswith":    "LIKE '%%' || %s",
-			"iendswith":   "LIKE '%%' || LOWER(%s)",
-		}
+		return _lookups_patterns_postgres
 	case "sqlite3":
-		return map[string]string{
-			"contains":    "LIKE '%%' || %s || '%%' ESCAPE '\\'",
-			"icontains":   "LIKE '%%' || LOWER(%s) || '%%' ESCAPE '\\'",
-			"startswith":  "LIKE %s || '%%' ESCAPE '\\'",
-			"istartswith": "LIKE LOWER(%s) || '%%' ESCAPE '\\'",
-			"endswith":    "LIKE '%%' || %s ESCAPE '\\'",
-			"iendswith":   "LIKE '%%' || LOWER(%s) ESCAPE '\\'",
-		}
+		return _lookups_patterns_sqlite3
 	}
 	panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
 }
@@ -674,17 +683,20 @@ func (g *genericQueryBuilder) BuildSelectQuery(
 			}
 
 			return func(yield func([]interface{}, error) bool) {
-				var err error
 				defer rows.Close()
+
+				var err error
+				var row = make([]interface{}, amountCols)
+
+				for i := range row {
+					row[i] = new(interface{})
+				}
+
+				var result = make([]interface{}, amountCols)
 				for rows.Next() {
 					if err := rows.Err(); err != nil {
 						yield(nil, errors.Wrap(err, "failed to iterate rows"))
 						return
-					}
-
-					var row = make([]interface{}, amountCols)
-					for i := range row {
-						row[i] = new(interface{})
 					}
 
 					err = rows.Scan(row...)
@@ -693,7 +705,6 @@ func (g *genericQueryBuilder) BuildSelectQuery(
 						return
 					}
 
-					var result = make([]interface{}, amountCols)
 					for i, iface := range row {
 						var field = iface.(*interface{})
 						result[i] = *field

@@ -23,14 +23,6 @@ type orderedMap[V any] struct {
 	overwrite bool
 }
 
-func newOrderedMap[V any](overwritable bool, cap int) *orderedMap[V] {
-	return &orderedMap[V]{
-		overwrite: overwritable,
-		entries:   make([]V, 0, cap),
-		index:     make(map[any]int, cap),
-	}
-}
-
 func (s *orderedMap[V]) get(key any) (V, bool) {
 	idx, ok := s.index[key]
 	if !ok {
@@ -41,6 +33,9 @@ func (s *orderedMap[V]) get(key any) (V, bool) {
 }
 
 func (s *orderedMap[V]) set(key any, value V) bool {
+	if s.index == nil {
+		s.index = make(map[any]int)
+	}
 	if idx, ok := s.index[key]; ok {
 		if s.overwrite {
 			s.entries[idx] = value
@@ -77,7 +72,7 @@ func (s *orderedSet[V]) set(key V) bool {
 // the relation type itself.
 type objectRelation struct {
 	relTyp  attrs.RelationType
-	objects *orderedMap[*object]
+	objects orderedMap[*object]
 }
 
 // An object is a representation of a model instance in the rows structure.
@@ -88,7 +83,8 @@ type objectRelation struct {
 // if a through model is used, it is stored in the `through` field.
 type object struct {
 	// through is a possible through model for the relation
-	through attrs.Definer
+	through     attrs.Definer
+	throughDefs attrs.Definitions
 
 	// the primary key of the object
 	uniqueValue any
@@ -107,7 +103,7 @@ type object struct {
 //
 // It contains the object itself, and any annotations that are associated with it.
 type rootObject struct {
-	object      *object
+	object      object
 	annotations map[string]any // Annotations for the root object
 }
 
@@ -126,9 +122,8 @@ type rows[T attrs.Definer] struct {
 	annotationFields   []string
 	hasMultiRelations  bool // if the rows have multi-valued relations
 
-	rootMapping    map[any]any            // rootMapping is used to map root object unique values to their pks
 	seen           map[string]*seenObject // seen is used to deduplicate relations
-	objects        *orderedMap[*rootObject]
+	objects        orderedMap[*rootObject]
 	preloadMapping map[string]struct{}
 	forEach        func(attrs.Definer) error
 	qs             *QuerySet[T]
@@ -153,10 +148,9 @@ func newRows[T attrs.Definer](qs *QuerySet[T], forEach func(attrs.Definer) error
 	)
 
 	var r = &rows[T]{
-		objects:            newOrderedMap[*rootObject](true, 0),
+		objects:            orderedMap[*rootObject]{overwrite: true},
 		possibleDuplicates: make([]*scannableField, 0),
 		annotationFields:   make([]string, 0),
-		rootMapping:        make(map[any]any, 0),
 		hasMultiRelations:  false,
 		forEach:            forEach,
 		preloadMapping:     make(map[string]struct{}),
@@ -265,42 +259,38 @@ func (r *rows[T]) useAutoKey(hasObj, hasThrough bool) bool {
 // it has to be called before any relations are added - technically
 // root objects can be added inside of the [addRelationChain] method,
 // but this would lose any annotations that are associated with the root object.
-func (r *rows[T]) addRoot(ctx context.Context, uniqueValue any, obj attrs.Definer, through attrs.Definer, annotations map[string]any) *rootObject {
-	if uniqueValue == nil {
+func (r *rows[T]) addRoot(ctx context.Context, uniqueValue any, obj attrs.Definer, defs attrs.Definitions, through attrs.Definer, throughDefs attrs.Definitions, annotations map[string]any, usingAutoKey bool) *rootObject {
+	var appendOnly = usingAutoKey && len(r.possibleDuplicates) == 0 && len(r.preloadMapping) == 0
+	if !appendOnly && uniqueValue == nil {
 		panic("cannot add root object with nil primary key")
 	}
 
-	if root, ok := r.objects.get(uniqueValue); ok {
-		return root
+	if !usingAutoKey {
+		if root, ok := r.objects.get(uniqueValue); ok {
+			return root
+		}
 	}
 
-	var pk = uniqueValue
-	var defs = attrs.Define(ctx, obj)
-	if r.useAutoKey(obj != nil, through != nil) {
-		prim := defs.Primary()
-		if prim == nil {
-			pk = uniqueValue
-		} else {
-			pk = attrs.PrimaryKey(ctx, prim)
-		}
-
-		if len(r.preloadMapping) > 0 {
-			r.rootMapping[pk] = uniqueValue
-		}
+	if defs == nil && obj != nil {
+		defs = attrs.Define(ctx, obj)
 	}
 
 	var root = &rootObject{
-		object: &object{
+		object: object{
 			uniqueValue: uniqueValue,
 			obj:         obj,
 			fieldDefs:   defs,
 			through:     through,
-			relations:   make(map[string]*objectRelation),
+			throughDefs: throughDefs,
 		},
 		annotations: annotations,
 	}
 
-	r.objects.set(uniqueValue, root)
+	if appendOnly {
+		r.objects.entries = append(r.objects.entries, root)
+	} else {
+		r.objects.set(uniqueValue, root)
+	}
 
 	if len(r.preloadMapping) > 0 {
 		if _, ok := r.preloadMapping[""]; ok {
@@ -313,8 +303,8 @@ func (r *rows[T]) addRoot(ctx context.Context, uniqueValue any, obj attrs.Define
 				r.seen[""] = seenM
 			}
 
-			if seenM.pks.set(pk) {
-				seenM.objects[pk] = append(seenM.objects[pk], root.object)
+			if seenM.pks.set(uniqueValue) {
+				seenM.objects[uniqueValue] = append(seenM.objects[uniqueValue], &root.object)
 			}
 		}
 	}
@@ -336,7 +326,7 @@ func (r *rows[T]) addRelationChain(chain []chainPart) {
 	if !ok {
 		panic(fmt.Sprintf("root object with primary key %v %T not found in rows, root needs to be added with rows.addRoot", root.uniqueValue, root.uniqueValue))
 	}
-	var current = obj.object
+	var current = &obj.object
 	var idx = 1
 chainLoop:
 	for idx < len(chain) {
@@ -356,9 +346,12 @@ chainLoop:
 
 		var next, ok = current.relations[part.chain]
 		if !ok {
+			if current.relations == nil {
+				current.relations = make(map[string]*objectRelation)
+			}
 			next = &objectRelation{
 				relTyp:  part.relTyp,
-				objects: newOrderedMap[*object](true, 0),
+				objects: orderedMap[*object]{overwrite: true},
 			}
 			current.relations[part.chain] = next
 		}
@@ -369,10 +362,6 @@ chainLoop:
 			child = &object{
 				uniqueValue: part.uniqueValue,
 				obj:         part.object,
-			}
-
-			if idx < len(chain) {
-				child.relations = make(map[string]*objectRelation)
 			}
 
 			if part.through != nil {
@@ -583,7 +572,10 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 
 	subQueryset.internals.Limit = 0 // preload all objects
 	subQueryset.internals.Offset = 0
-	var _, preloadObjects, err = subQueryset.IterAll()
+	var runSubActors = subQueryset.forEachRow != nil ||
+		len(subQueryset.internals.Fields) > 1 ||
+		(subQueryset.internals.Preload != nil && len(subQueryset.internals.Preload.Preloads) > 0)
+	var _, preloadObjects, err = subQueryset.iterAll(runSubActors)
 	if err != nil {
 		return errors.Wrapf(
 			err, "failed to preload %s for %T", preload.Path, r.qs.internals.Model.Object,
@@ -608,12 +600,15 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 		}
 
 		var (
-			rowDefs    = attrs.Define(ctx, row.Object)
+			rowDefs    = row.ObjectFieldDefs
 			parentObjs []*object
 			parentOk   bool
 			primaryVal any
 			sourceVal  any
 		)
+		if rowDefs == nil {
+			rowDefs = attrs.Define(ctx, row.Object)
+		}
 
 		switch {
 		case relThrough == nil:
@@ -636,7 +631,10 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 			parentObjs, parentOk = parentObjects[sourceVal]
 
 		default:
-			var defs = attrs.Define(ctx, row.Through)
+			var defs = row.ThroughFieldDefs
+			if defs == nil {
+				defs = attrs.Define(ctx, row.Through)
+			}
 			var sourceField, _ = defs.Field(relThrough.SourceField())
 			sourceVal = attrs.PrimaryKey(ctx, sourceField)
 
@@ -665,6 +663,7 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 		var obj = &object{
 			uniqueValue: primaryVal,
 			through:     row.Through,
+			throughDefs: row.ThroughFieldDefs,
 			fieldDefs:   rowDefs,
 			obj:         row.Object,
 		}
@@ -674,18 +673,15 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 			seenM.objects[primaryVal] = append(seenM.objects[primaryVal], obj)
 		}
 
-		if seenM != nil {
-			// we can skip making a new map if this obj is not expected to
-			// have any related models (i.e. no preload was given)
-			obj.relations = make(map[string]*objectRelation)
-		}
-
 		for _, parentObj := range parentObjs {
 			relationMap, ok := parentObj.relations[preload.FieldName]
 			if !ok {
+				if parentObj.relations == nil {
+					parentObj.relations = make(map[string]*objectRelation)
+				}
 				relationMap = &objectRelation{
 					relTyp:  preload.Rel.Type(),
-					objects: newOrderedMap[*object](true, 0),
+					objects: orderedMap[*object]{overwrite: true},
 				}
 				parentObj.relations[preload.FieldName] = relationMap
 			}
@@ -712,7 +708,7 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 	// and sets the related objects on the provided parent object.
 	addRelations = func(obj *object, depth uint64, objPath string) error {
 
-		if obj.uniqueValue == nil {
+		if len(obj.relations) > 0 && obj.uniqueValue == nil {
 			// panic(fmt.Sprintf("object %T has no primary key, cannot deduplicate relations", obj.obj))
 			return fmt.Errorf(
 				"object %T has no primary key, cannot deduplicate relations", obj.obj,
@@ -758,7 +754,7 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 			}
 
 			// aways set the related objects on the parent object
-			if err := setRelatedObjects(ctx, relName, rel.relTyp, obj.obj, relatedObjects); err != nil {
+			if err := setRelatedObjects(ctx, relName, rel.relTyp, obj.obj, obj.fieldDefs, relatedObjects); err != nil {
 				return fmt.Errorf("failed to set related objects for relation %q on object %T: %w", relName, obj.obj, err)
 			}
 		}
@@ -787,9 +783,11 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 				continue
 			}
 
-			if err := addRelations(obj.object, 0, ""); err != nil {
-				yield(nil, fmt.Errorf("failed to add relations for object with primary key %v: %w", obj.object.uniqueValue, err))
-				return
+			if len(obj.object.relations) > 0 || r.forEach != nil {
+				if err := addRelations(&obj.object, 0, ""); err != nil {
+					yield(nil, fmt.Errorf("failed to add relations for object with primary key %v: %w", obj.object.uniqueValue, err))
+					return
+				}
 			}
 
 			if obj.object.obj == nil {
@@ -797,8 +795,10 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 			}
 
 			// Annotate the object if it implements the Annotator interface
-			if annotator, ok := obj.object.obj.(Annotator); ok {
-				annotator.Annotate(obj.annotations)
+			if len(obj.annotations) > 0 {
+				if annotator, ok := obj.object.obj.(Annotator); ok {
+					annotator.Annotate(obj.annotations)
+				}
 			}
 
 			for _, fldName := range r.annotationFields {
@@ -817,10 +817,11 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 			}
 
 			var row = &Row[T]{
-				Object:          obj.object.obj.(T),
-				ObjectFieldDefs: obj.object.fieldDefs,
-				Annotations:     obj.annotations,
-				Through:         obj.object.through,
+				Object:           obj.object.obj.(T),
+				ObjectFieldDefs:  obj.object.fieldDefs,
+				Annotations:      obj.annotations,
+				Through:          obj.object.through,
+				ThroughFieldDefs: obj.object.throughDefs,
 			}
 
 			if !yield(row, nil) {

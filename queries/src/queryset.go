@@ -442,10 +442,11 @@ func ChangeObjectsType[OldT, NewT attrs.Definer](qs *QuerySet[OldT]) *QuerySet[N
 		forEachRow: func(_ *QuerySet[NewT], row *Row[NewT]) error {
 			if qs.forEachRow != nil {
 				return qs.forEachRow(qs, &Row[OldT]{
-					Object:          any(row.Object).(OldT),
-					ObjectFieldDefs: row.ObjectFieldDefs,
-					Through:         row.Through,
-					Annotations:     row.Annotations,
+					Object:           any(row.Object).(OldT),
+					ObjectFieldDefs:  row.ObjectFieldDefs,
+					Through:          row.Through,
+					ThroughFieldDefs: row.ThroughFieldDefs,
+					Annotations:      row.Annotations,
 				})
 			}
 			return nil
@@ -3047,16 +3048,23 @@ func iterQuery[RESULT any](q CompiledQuery[[]RESULT]) (size int, _range iter.Seq
 //
 // If [ForEachRow] is set, it will be used to process each row inside of the iterator.
 func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
+	return qs.iterAll(true)
+}
+
+func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], error], error) {
 
 	var resultQuery = qs.QueryAll()
 	var _, results = iterQuery(resultQuery)
 
-	var runActors = func(o attrs.Definer) error {
-		if o == nil {
-			return nil
+	var runActors func(o attrs.Definer) error
+	if runAfterQuery {
+		runActors = func(o attrs.Definer) error {
+			if o == nil {
+				return nil
+			}
+			_, err := runActor(qs.context, actsAfterQuery, o)
+			return err
 		}
-		_, err := runActor(qs.context, actsAfterQuery, o)
-		return err
 	}
 
 	rows, err := newRows(
@@ -3100,14 +3108,9 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 		}
 
 		var (
-			annotator, _ = obj.(DataModel)
-			annotations  = make(map[string]any)
-			datastore    ModelDataStore
+			annotations map[string]any
+			datastore   ModelDataStore
 		)
-
-		if annotator != nil {
-			datastore = annotator.DataStore()
-		}
 
 		for j, field := range plan.apply(ctx, row, obj) {
 			f := field.field
@@ -3126,33 +3129,52 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 			}
 
 			// If it's a virtual field not in the model, store as annotation
-			if vf, ok := f.(AliasField); ok {
-				var (
-					alias = vf.Alias()
-					val   = vf.GetValue()
-				)
-				if alias == "" {
-					alias = f.Name()
-				}
+			if plan.hasAliasFields {
+				if vf, ok := f.(AliasField); ok {
+					var (
+						alias = vf.Alias()
+						val   = vf.GetValue()
+					)
+					if alias == "" {
+						alias = f.Name()
+					}
 
-				val = normalizeAnnotation(vf, val)
+					val = normalizeAnnotation(vf, val)
 
-				annotations[alias] = val
+					if annotations == nil {
+						annotations = make(map[string]any)
+					}
+					annotations[alias] = val
 
-				if datastore != nil {
-					datastore.SetValue(alias, val)
+					if datastore == nil {
+						if annotator, ok := obj.(DataModel); ok {
+							datastore = annotator.DataStore()
+						}
+					}
+					if datastore != nil {
+						datastore.SetValue(alias, val)
+					}
 				}
 			}
 		}
 
 		var (
-			uniqueValue any
-			throughObj  attrs.Definer
+			uniqueValue  any
+			throughObj   attrs.Definer
+			throughDefs  attrs.Definitions
+			usingAutoKey bool
 		)
 
 		// required in case the root object has a through relation bound to it
 		if rows.hasRoot() {
 			var rootRow = rows.rootRow(plan.out)
+
+			// if the root object has a through relation
+			// we should store it in the rows tree for
+			// binding it to the root.
+			throughObj = rootRow.through
+			throughDefs = rootRow.throughDefs
+			usingAutoKey = rows.useAutoKey(obj != nil, throughObj != nil)
 
 			// if the root object has no through relation
 			// we can use the unique key of the root object
@@ -3160,7 +3182,7 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 			//
 			// otherwise, we should use the through object to
 			// generate the unique value to not clash with other objects
-			if rootRow.through == nil {
+			if !usingAutoKey && throughObj == nil {
 				uniqueValue, err = GetUniqueKey(ctx, rootRow.object)
 				switch {
 				case err != nil && errors.Is(err, errors.NoUniqueKey) && rows.hasMultiRelations:
@@ -3175,11 +3197,6 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 				}
 			}
 
-			// if the root object has a through relation
-			// we should store it in the rows tree for
-			// binding it to the root.
-			throughObj = rootRow.through
-
 			// If the root object has a through relation,
 			// we need to get the unique value from the through object
 			// if the through object is not nil, we can get the unique value from it
@@ -3187,7 +3204,11 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 			// this logic is kept in line in [buildChainParts] to ensure
 			// data consistency across the relations.
 			if throughObj != nil {
-				uniqueValue, err = GetUniqueKey(ctx, throughObj)
+				var throughKeyTarget any = throughObj
+				if throughDefs != nil {
+					throughKeyTarget = throughDefs
+				}
+				uniqueValue, err = GetUniqueKey(ctx, throughKeyTarget)
 				if err != nil {
 					return 0, nil, errors.Wrapf(
 						err, "failed to get unique key from through object %T",
@@ -3198,16 +3219,17 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 		}
 
 		// fake unique value for the root object is OK
-		var usingAutoKey bool
-		if uniqueValue == nil || rows.useAutoKey(obj != nil, throughObj != nil) {
-			uniqueValue = resultIndex + 1
+		if uniqueValue == nil || usingAutoKey {
+			if len(rows.possibleDuplicates) > 0 || len(rows.preloadMapping) > 0 {
+				uniqueValue = resultIndex + 1
+			}
 			usingAutoKey = true
 		}
 
 		// add the root object to the rows tree
 		// this has to be done before adding possible duplicate relations
 		rows.addRoot(
-			ctx, uniqueValue, obj, throughObj, annotations,
+			ctx, uniqueValue, obj, plan.defs[0], throughObj, throughDefs, annotations, usingAutoKey,
 		)
 
 		for _, possibleDuplicate := range rows.possibleDuplicates {
@@ -4958,6 +4980,7 @@ func getScannableFields[T attrs.FieldDefinition](ctx context.Context, fields []*
 							name,
 							relType,
 							parent,
+							defs,
 							[]Relation{&baseRelation{object: obj}},
 						)
 					}

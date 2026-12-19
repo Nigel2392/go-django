@@ -2,6 +2,7 @@ package queries
 
 import (
 	"iter"
+	"slices"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/src/core/assert"
@@ -188,6 +189,9 @@ func (q *QueryIterRowsObject[RESULT]) Exec() (result []RESULT, err error) {
 	for row, err := range q.Iter() {
 		if err != nil {
 			return nil, err
+		}
+		if rowSlice, ok := any(row).([]any); ok {
+			row = any(slices.Clone(rowSlice)).(RESULT)
 		}
 		s = append(s, row)
 	}

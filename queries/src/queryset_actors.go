@@ -256,9 +256,11 @@ func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Con
 			return nil
 		}
 	case actsAfterQuery:
-		if afterQuery, ok := s.obj.(ActsAfterQuery); ok {
-			fn = afterQuery.AfterQuery
+		afterQuery, ok := s.obj.(ActsAfterQuery)
+		if !ok {
+			return ctx, nil
 		}
+		fn = afterQuery.AfterQuery
 	default:
 		return ctx, fmt.Errorf("unknown actor flag: %d", which)
 	}

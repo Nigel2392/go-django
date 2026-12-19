@@ -86,9 +86,10 @@ type scannableField struct {
 	field     attrs.Field
 	srcField  *scannableField
 	relType   attrs.RelationType
-	isThrough bool          // is this a through model field (many-to-many or one-to-one)
-	through   attrs.Definer // the through field if this is a many-to-many or one-to-one relation
-	chainPart string        // name of the field in the chain
+	isThrough   bool              // is this a through model field (many-to-many or one-to-one)
+	through     attrs.Definer     // the through field if this is a many-to-many or one-to-one relation
+	throughDefs attrs.Definitions // the field definitions of the through model, if applicable
+	chainPart   string            // name of the field in the chain
 	chainKey  string        // the chain up to this point, joined by "."
 }
 
@@ -114,6 +115,7 @@ type scanPlan struct {
 	checkNil bool
 
 	hasMultiRelations bool
+	hasAliasFields    bool
 
 	models []attrs.Definer
 	defs   []attrs.Definitions
@@ -168,6 +170,9 @@ func compileScanPlan[T attrs.FieldDefinition](
 			}
 			pkNames = append(pkNames, throughPKName)
 			for _, f := range info.Through.Fields {
+				if _, ok := any(f).(AliasField); ok {
+					plan.hasAliasFields = true
+				}
 				plan.entries = append(plan.entries, scanPlanEntry{
 					fieldName:      f.Name(),
 					slotIdx:        throughSlotIdx,
@@ -189,6 +194,9 @@ func compileScanPlan[T attrs.FieldDefinition](
 					if !ok {
 						panic(fmt.Errorf("virtual field %q does not implement attrs.Field", f.Name()))
 					}
+					if _, ok := attrField.(AliasField); ok {
+						plan.hasAliasFields = true
+					}
 					plan.entries = append(plan.entries, scanPlanEntry{
 						slotIdx:        0,
 						relType:        -1,
@@ -202,6 +210,12 @@ func compileScanPlan[T attrs.FieldDefinition](
 				field, ok := rootDefs.Field(f.Name())
 				if !ok {
 					panic(fmt.Errorf("field %q not found in %T", f.Name(), sampleRoot))
+				}
+
+				if _, ok := field.(AliasField); ok {
+					plan.hasAliasFields = true
+				} else if _, ok := any(f).(AliasField); ok {
+					plan.hasAliasFields = true
 				}
 
 				if plan.rootPrimaryEntryIdx == -1 && field.IsPrimary() {
@@ -309,6 +323,9 @@ func compileScanPlan[T attrs.FieldDefinition](
 		phantom := &plan.entries[chainKeyToPhantomIdx[lastKey]]
 
 		for _, f := range info.Fields {
+			if _, ok := any(f).(AliasField); ok {
+				plan.hasAliasFields = true
+			}
 			plan.entries = append(plan.entries, scanPlanEntry{
 				fieldName:      f.Name(),
 				slotIdx:        chainSlotIdx,
@@ -388,6 +405,7 @@ func (plan *scanPlan) apply(
 				setRelatedObjects(
 					ctx, slot.fkFieldName, slot.fkRelType,
 					plan.models[slot.parentSlotIdx],
+					plan.defs[slot.parentSlotIdx],
 					[]Relation{&baseRelation{object: plan.models[i]}},
 				)
 			}
@@ -450,6 +468,7 @@ func (plan *scanPlan) apply(
 			setRelatedObjects(
 				ctx, slot.fkFieldName, slot.fkRelType,
 				plan.models[slot.parentSlotIdx],
+				plan.defs[slot.parentSlotIdx],
 				[]Relation{&baseRelation{object: plan.models[i]}},
 			)
 		}
@@ -473,6 +492,7 @@ func (plan *scanPlan) apply(
 
 		if e.throughSlotIdx >= 0 {
 			sf.through = plan.models[e.throughSlotIdx]
+			sf.throughDefs = plan.defs[e.throughSlotIdx]
 		}
 
 		// Virtual field: use directly, no model object

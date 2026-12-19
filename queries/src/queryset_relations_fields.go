@@ -53,9 +53,11 @@ var (
 //
 // through models will not be set using [ThroughModelSetter.SetThroughModel] here
 // to avoid cluttered, complex and unreadable code in the switch statement.
-func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.RelationType, obj attrs.Definer, relatedObjects []Relation) error {
+func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.RelationType, obj attrs.Definer, fieldDefs attrs.Definitions, relatedObjects []Relation) error {
 
-	var fieldDefs = attrs.Define(ctx, obj)
+	if fieldDefs == nil {
+		fieldDefs = attrs.Define(ctx, obj)
+	}
 	var field, ok = fieldDefs.Field(relName)
 	if !ok {
 		return errors.FieldNotFound.WithCause(fmt.Errorf(

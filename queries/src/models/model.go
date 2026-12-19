@@ -929,9 +929,10 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 	m.ThroughModel = oldThrough
 
 	// merge annotations, any new ones should overwrite old ones
-	var annotations = oldAnnotations
-	maps.Copy(annotations, m.Annotations)
-	m.Annotations = annotations
+	if oldAnnotations != nil {
+		maps.Copy(oldAnnotations, m.Annotations)
+		m.Annotations = oldAnnotations
+	}
 
 	// restore values that wished to remain unchanged
 	for name, val := range oldMap {

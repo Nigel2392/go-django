@@ -74,9 +74,10 @@ func (qs *SpecificQuerySet[ORIGINAL, SPECIFIC, QS]) IterAll() (int, iter.Seq2[*q
 			}
 
 			var specificRow = &queries.Row[SpecificModel[ORIGINAL, SPECIFIC]]{
-				ObjectFieldDefs: row.ObjectFieldDefs,
-				Through:         row.Through,
-				Annotations:     row.Annotations,
+				ObjectFieldDefs:  row.ObjectFieldDefs,
+				Through:          row.Through,
+				ThroughFieldDefs: row.ThroughFieldDefs,
+				Annotations:      row.Annotations,
 				Object: SpecificModel[ORIGINAL, SPECIFIC]{
 					Original: row.Object,
 				},
