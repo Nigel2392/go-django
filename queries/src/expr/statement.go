@@ -237,7 +237,7 @@ var PARSER = &statement{
 	Expr: &expressionParser{
 		statementParser: statementParser{
 			typ:     "expr",
-			pattern: `(?:(?i)expr)\(((?:[a-zA-Z][a-zA-Z0-9_.-]*|[0-9]*))\)`, // expr(Index) or expr(ExpressionName)
+			pattern: `(?:(?i)expr)\(((?:[a-zA-Z][a-zA-Z0-9_.-]*|[0-9]+))\)`, // expr(Index) or expr(ExpressionName)
 			rawtext: func(in []string) string {
 				return in[1]
 			},
@@ -255,6 +255,9 @@ var PARSER = &statement{
 					exprId = in[1]
 					expr   Expression
 				)
+				if len(exprId) == 0 {
+					return fmt.Errorf("empty expression identifier")
+				}
 
 				// if the first number is a digit, we assume it's an index since
 				// "<number><text>" is not valid according to the pattern

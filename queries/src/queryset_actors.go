@@ -198,7 +198,7 @@ func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Con
 				return saver.AfterSave(ctx)
 			}
 			// we have not yet checked if the actor has been seen, wrap the signal
-			if err := s.sendSig(SignalPreModelSave, ctx); err != nil {
+			if err := s.sendSig(SignalPostModelSave, ctx); err != nil {
 				return err
 			}
 			return nil

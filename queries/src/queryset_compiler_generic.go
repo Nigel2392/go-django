@@ -219,58 +219,46 @@ func (g *genericQueryBuilder) Placeholder() string {
 	return generic_PLACEHOLDER
 }
 
+var likeEscaper = strings.NewReplacer(
+	`\`, `\\`,
+	`%`, `\%`,
+	`_`, `\_`,
+)
+
 func (g *genericQueryBuilder) QuoteString(s string) string {
-	var sb strings.Builder
-	sb.Grow(len(s) + 2)
+	var escaped string
 	switch SqlxDriverName(g.queryInfo.DB) {
 	case "mysql", "mariadb":
-		sb.WriteString("'")
-		sb.WriteString(s)
-		sb.WriteString("'")
-	case "sqlite3":
-		sb.WriteString("'")
-		sb.WriteString(s)
-		sb.WriteString("'")
-	case "postgres", "pgx":
-		sb.WriteString("'")
-		sb.WriteString(s)
-		sb.WriteString("'")
+		escaped = strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), "'", "''")
+	case "sqlite3", "postgres", "pgx":
+		escaped = strings.ReplaceAll(s, "'", "''")
+	default:
+		return ""
 	}
+	var sb strings.Builder
+	sb.Grow(len(escaped) + 2)
+	sb.WriteByte('\'')
+	sb.WriteString(escaped)
+	sb.WriteByte('\'')
 	return sb.String()
 }
 
 func (g *genericQueryBuilder) QuoteIdentifier(s string) string {
-	var sb strings.Builder
 	var front, back = g.Quote()
-	sb.Grow(len(s) + len(front) + len(back))
+	var escaped = strings.ReplaceAll(s, back, back+back)
+	var sb strings.Builder
+	sb.Grow(len(escaped) + len(front) + len(back))
 	sb.WriteString(front)
-	sb.WriteString(s)
+	sb.WriteString(escaped)
 	sb.WriteString(back)
 	return sb.String()
 }
 
 func (g *genericQueryBuilder) PrepForLikeQuery(v any) string {
-	// For LIKE queries, we need to escape the percent and underscore characters.
-	// This is done by replacing them with their escaped versions.
+	// For LIKE queries, escape backslash first, then percent and underscore wildcards.
 	switch SqlxDriverName(g.queryInfo.DB) {
-	case "mysql", "mariadb":
-		return strings.ReplaceAll(
-			strings.ReplaceAll(fmt.Sprint(v), "%", "\\%"),
-			"_", "\\_",
-		)
-
-	case "postgres", "pgx":
-		return strings.ReplaceAll(
-			strings.ReplaceAll(fmt.Sprint(v), "%", "\\%"),
-			"_", "\\_",
-		)
-
-	case "sqlite3":
-		return strings.ReplaceAll(
-			strings.ReplaceAll(fmt.Sprint(v), "%", "\\%"),
-			"_", "\\_",
-		)
-
+	case "mysql", "mariadb", "postgres", "pgx", "sqlite3":
+		return likeEscaper.Replace(fmt.Sprint(v))
 	default:
 		panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
 	}

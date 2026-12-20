@@ -674,8 +674,9 @@ func (qs *QuerySet[T]) Clone() *QuerySet[T] {
 
 // Prefix sets the prefix for the alias generator
 func (qs *QuerySet[T]) Prefix(prefix string) *QuerySet[T] {
-	qs.AliasGen.Prefix = prefix
-	return qs
+	var nqs = qs.clone()
+	nqs.AliasGen.Prefix = prefix
+	return nqs
 }
 
 // Return the string representation of the QuerySet.
@@ -3681,9 +3682,11 @@ create:
 // It returns a Query that can be executed to get the result, which is a Row object
 // that contains the model object and a map of annotations.
 func (qs *QuerySet[T]) First() (*Row[T], error) {
-	qs.internals.Limit = 1 // limit to 1 row
+	var nqs = qs.clone()
+	nqs.internals.Limit = 1 // limit to 1 row
 
-	var results, err = qs.All()
+	var results, err = nqs.All()
+	qs.latestQuery = nqs.latestQuery
 	if err != nil {
 		return nil, err
 	}
@@ -3703,8 +3706,10 @@ func (qs *QuerySet[T]) First() (*Row[T], error) {
 // It returns a Query that can be executed to get the result, which is a Row object
 // that contains the model object and a map of annotations.
 func (qs *QuerySet[T]) Last() (*Row[T], error) {
-	*qs = *qs.Reverse()
-	return qs.First()
+	var nqs = qs.Reverse()
+	var row, err = nqs.First()
+	qs.latestQuery = nqs.latestQuery
+	return row, err
 }
 
 // Exists is used to check if any rows exist in the database.
@@ -3712,10 +3717,11 @@ func (qs *QuerySet[T]) Last() (*Row[T], error) {
 // It returns a Query that can be executed to get the result,
 // which is a boolean indicating if any rows exist.
 func (qs *QuerySet[T]) Exists() (bool, error) {
-	qs.internals.Limit = 1  // limit to 1 row
-	qs.internals.Offset = 0 // no offset for exists
-	var resultQuery = qs.compiler.BuildCountQuery(
-		qs.context, qs, qs.internals,
+	var nqs = qs.clone()
+	nqs.internals.Limit = 1  // limit to 1 row
+	nqs.internals.Offset = 0 // no offset for exists
+	var resultQuery = nqs.compiler.BuildCountQuery(
+		nqs.context, nqs, nqs.internals,
 	)
 	qs.latestQuery = resultQuery
 
@@ -4527,6 +4533,17 @@ func (qs *QuerySet[T]) BulkUpdate(params ...any) (int64, error) {
 		}
 	}
 
+	for _, info := range infos {
+		if info.Model == nil {
+			continue
+		}
+		if _, err = runActor(qs.context, actsAfterUpdate, info.Model); err != nil {
+			return 0, errors.Wrapf(
+				err, "failed to run ActsAfterUpdate for %T", info.Model,
+			)
+		}
+	}
+
 	return res, tx.Commit(qs.context)
 
 }
@@ -4616,16 +4633,17 @@ func (qs *QuerySet[T]) BatchUpdate(params ...any) (int64, error) {
 // It will also run the [ActsBeforeDelete] and [ActsAfterDelete] actor methods and
 // send [SignalPreModelDelete] and [SignalPostModelDelete] signals.
 func (qs *QuerySet[T]) Delete(objects ...T) (int64, error) {
+	var nqs = qs.clone()
 
-	var tx, err = qs.GetOrCreateTransaction()
+	var tx, err = nqs.GetOrCreateTransaction()
 	if err != nil {
 		return 0, errors.FailedStartTransaction.WithCause(err)
 	}
-	defer tx.Rollback(qs.context)
+	defer tx.Rollback(nqs.context)
 
 	if len(objects) > 0 {
 		for _, obj := range objects {
-			if _, err = runActor(qs.context, actsBeforeDelete, obj); err != nil {
+			if _, err = runActor(nqs.context, actsBeforeDelete, obj); err != nil {
 				return 0, errors.Wrapf(
 					err, "failed to run ActsBeforeDelete for %T", obj,
 				)
@@ -4636,17 +4654,17 @@ func (qs *QuerySet[T]) Delete(objects ...T) (int64, error) {
 		if err != nil {
 			return 0, errors.NoWhereClause.WithCause(errors.Wrapf(
 				err, "failed to generate where clause for %T",
-				qs.internals.Model.Object,
+				nqs.internals.Model.Object,
 			))
 		}
 
-		qs.internals.Where = append(qs.internals.Where, where...)
+		nqs.internals.Where = append(nqs.internals.Where, where...)
 	}
 
 	var res int64
-	if IsCommitContext(qs.context) {
-		var resultQuery = qs.compiler.BuildDeleteQuery(
-			qs.context, qs, qs.internals,
+	if IsCommitContext(nqs.context) {
+		var resultQuery = nqs.compiler.BuildDeleteQuery(
+			nqs.context, nqs, nqs.internals,
 		)
 		qs.latestQuery = resultQuery
 
@@ -4658,7 +4676,7 @@ func (qs *QuerySet[T]) Delete(objects ...T) (int64, error) {
 
 	if len(objects) > 0 {
 		for _, obj := range objects {
-			if _, err = runActor(qs.context, actsAfterDelete, obj); err != nil {
+			if _, err = runActor(nqs.context, actsAfterDelete, obj); err != nil {
 				return 0, errors.Wrapf(
 					err, "failed to run ActsAfterDelete for %T", obj,
 				)
@@ -4666,7 +4684,7 @@ func (qs *QuerySet[T]) Delete(objects ...T) (int64, error) {
 		}
 	}
 
-	return res, tx.Commit(qs.context)
+	return res, tx.Commit(nqs.context)
 }
 
 func (qs *QuerySet[T]) tryParseExprStatement(sqlStr string, args []interface{}) (string, []interface{}) {

@@ -372,6 +372,9 @@ typeSwitch:
 		return string(v)
 
 	case Definer:
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Ptr && rv.IsNil() {
+			return nil
+		}
 
 		if len(modelReg) == 0 {
 			obj = Define(ctx, v).Primary().GetValue()
