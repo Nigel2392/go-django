@@ -21,6 +21,14 @@ type ModelOptions struct {
 	Defs         *attrs.ObjectDefinitions
 	State        *state.ModelState
 	Flags        bitcheck.Flag
+
+	// object stores the owning Definer directly and state is inlined to avoid separate per-row heap allocations.
+	object attrs.Definer
+	state  state.ModelState
+}
+
+func (o *ModelOptions) isInitialized() bool {
+	return o.Base != nil && o.object != nil
 }
 
 func OptionsFromModel(modelObject any) (options *ModelOptions, err error) {
@@ -36,9 +44,15 @@ func OptionsFromModel(modelObject any) (options *ModelOptions, err error) {
 		}
 	}
 
-	if modelObj.internals == nil {
+	if !modelObj.internals.isInitialized() {
 		return nil, ErrModelInitialized
 	}
 
-	return modelObj.internals, nil
+	// Lazily populate ReflectValue for callers inspecting ModelOptions directly.
+	if modelObj.internals.ReflectValue == nil {
+		rv := reflect.ValueOf(modelObj.internals.object)
+		modelObj.internals.ReflectValue = &rv
+	}
+
+	return &modelObj.internals, nil
 }

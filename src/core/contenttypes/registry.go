@@ -3,8 +3,12 @@ package contenttypes
 import (
 	"context"
 	"fmt"
+	"maps"
+	"reflect"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-signals"
@@ -18,6 +22,11 @@ type ContentTypeRegistry struct {
 	aliases    map[string][]string
 	aliasesRev map[string]string
 
+	// Cache BaseContentType metadata and direct reflect.Type -> definition lookups lock-free.
+	types    *TypeRegistry
+	byTypeMu sync.Mutex
+	byType   atomic.Pointer[map[reflect.Type]*ContentTypeDefinition]
+
 	onRegister signals.Signal[*ContentTypeDefinition]
 }
 
@@ -29,8 +38,48 @@ func NewContentTypeRegistry() *ContentTypeRegistry {
 		registry:   make(map[string]*ContentTypeDefinition),
 		aliases:    make(map[string][]string),
 		aliasesRev: make(map[string]string),
+		types:      NewTypeRegistry(),
 		onRegister: signals.Get[*ContentTypeDefinition]("contenttypes.OnRegister"),
 	}
+}
+
+// TypeRegistry returns the TypeRegistry backing this ContentTypeRegistry, initializing it lazily if needed.
+func (p *ContentTypeRegistry) TypeRegistry() *TypeRegistry {
+	if p.types != nil {
+		return p.types
+	}
+	p.byTypeMu.Lock()
+	defer p.byTypeMu.Unlock()
+	if p.types == nil {
+		p.types = NewTypeRegistry()
+	}
+	return p.types
+}
+
+// indexDefinitionType records definition under the object's pointer and element reflect.Types for 0-alloc lookups.
+func (p *ContentTypeRegistry) indexDefinitionType(obj any, definition *ContentTypeDefinition) {
+	rType := reflect.TypeOf(obj)
+	if rType == nil {
+		return
+	}
+	rTypeElem := rType
+	if rType.Kind() == reflect.Ptr {
+		rTypeElem = rType.Elem()
+	}
+	ptrType := reflect.PointerTo(rTypeElem)
+
+	p.byTypeMu.Lock()
+	defer p.byTypeMu.Unlock()
+	var next map[reflect.Type]*ContentTypeDefinition
+	if cur := p.byType.Load(); cur != nil {
+		next = maps.Clone(*cur)
+	} else {
+		next = make(map[reflect.Type]*ContentTypeDefinition, 8)
+	}
+	next[rType] = definition
+	next[rTypeElem] = definition
+	next[ptrType] = definition
+	p.byType.Store(&next)
 }
 
 // Aliases returns a list of aliases for the given model's type name.
@@ -123,6 +172,7 @@ func (p *ContentTypeRegistry) Register(definition *ContentTypeDefinition) {
 		return
 	} else {
 		p.registry[typeName] = definition
+		p.indexDefinitionType(definition.ContentObject, definition)
 	}
 
 	if p.aliasesRev == nil {
@@ -233,10 +283,31 @@ func (p *ContentTypeRegistry) DefinitionForType(typeName string) *ContentTypeDef
 	return p.registry[typeName]
 }
 
-// DefinitionForObject returns the ContentTypeDefinition for the given object.
+// DefinitionForObject returns the ContentTypeDefinition for the given object or reflect.Type.
 func (p *ContentTypeRegistry) DefinitionForObject(object any) *ContentTypeDefinition {
-	var typeName = NewContentType(object).TypeName()
-	return p.registry[typeName]
+	if object == nil {
+		return nil
+	}
+	var typ reflect.Type
+	if rt, ok := object.(reflect.Type); ok {
+		typ = rt
+	} else {
+		typ = reflect.TypeOf(object)
+	}
+	if typ == nil {
+		return nil
+	}
+	// Resolve directly from the lock-free reflect.Type index without allocating a type name string.
+	if snap := p.byType.Load(); snap != nil {
+		if def, ok := (*snap)[typ]; ok {
+			return def
+		}
+	}
+	ct := p.TypeRegistry().getOrCreate(typ)
+	if ct == nil {
+		return nil
+	}
+	return p.registry[ct.typeName]
 }
 
 // DefinitionForPackage returns the ContentTypeDefinition for the given package and type name.
@@ -310,6 +381,11 @@ func (p *ContentTypeRegistry) GetInstancesByIDs(ctx context.Context, typeName st
 var (
 	contentTypeRegistryObject = NewContentTypeRegistry()
 )
+
+// DefaultTypeRegistry returns the global TypeRegistry used by package-level content type constructors.
+func DefaultTypeRegistry() *TypeRegistry {
+	return contentTypeRegistryObject.TypeRegistry()
+}
 
 // Register registers a model with the registry.
 func Register(definition *ContentTypeDefinition) *ContentTypeDefinition {

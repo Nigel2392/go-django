@@ -3,6 +3,7 @@ package models
 import (
 	"fmt"
 	"reflect"
+	"unsafe"
 
 	"github.com/Nigel2392/go-django/src/core/attrs"
 )
@@ -30,6 +31,11 @@ func extractFromInfo(info *BaseModelInfo, def attrs.Definer) (*Model, error) {
 			"the definer %T does not have an embedded Model field: %w",
 			def, ErrModelEmbedded,
 		)
+	}
+
+	// Fast-path direct byte-offset extraction when Model is value-embedded without pointer indirection.
+	if info.isDirect {
+		return (*Model)(unsafe.Add(rVal.UnsafePointer(), info.directOffset)), nil
 	}
 
 	// retrieve the model field by its index chain

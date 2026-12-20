@@ -2,7 +2,6 @@ package attrs
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 
 	"github.com/Nigel2392/go-django/src/core/assert"
@@ -90,26 +89,25 @@ func RegisterNewObjectFuncReflect(typ reflect.Type, fn func(ctx context.Context,
 func NewObject[T any](ctx context.Context, definer any) T {
 	var (
 		obj      any
-		err      error
 		definerT reflect.Type
+		fresh    bool
 	)
+	// Resolve fresh instances once and defer embedder.Init.Bind to Setup to avoid double allocation and double binding.
 	switch v := definer.(type) {
 	case reflect.Type:
 		if v.Kind() == reflect.Ptr {
 			definerT = v
-			obj = reflect.New(v.Elem()).Interface()
 		} else {
 			definerT = reflect.PointerTo(v)
-			obj = reflect.New(v).Interface()
 		}
-
-		err = embedder.Init.Bind(ctx, obj)
+		obj = reflect.New(definerT.Elem()).Interface()
+		fresh = true
 	case contenttypes.ContentType:
 		obj = v.New()
-		err = embedder.Init.Bind(ctx, obj)
+		fresh = true
 	case *contenttypes.ContentTypeDefinition:
 		obj = v.Object()
-		err = embedder.Init.Bind(ctx, obj)
+		fresh = true
 	case string:
 		var cTypeDef = contenttypes.DefinitionForType(v)
 		assert.True(
@@ -117,13 +115,9 @@ func NewObject[T any](ctx context.Context, definer any) T {
 			"NewObject requires a valid content type, got %s",
 		)
 		obj = cTypeDef.Object()
-		err = embedder.Init.Bind(ctx, obj)
+		fresh = true
 	default:
 		obj = v
-	}
-
-	if err != nil {
-		panic(fmt.Sprintf("error during creation with NewObject: %v", err))
 	}
 
 	var rT = reflect.TypeOf(obj)
@@ -140,19 +134,20 @@ func NewObject[T any](ctx context.Context, definer any) T {
 		return Setup[T](ctx, newObj)
 	}
 
+	// Reuse the freshly allocated instance directly instead of allocating and binding a second copy.
+	if fresh {
+		return Setup[T](ctx, obj)
+	}
+
 	if definerT == nil {
-		definerT = reflect.TypeOf(obj)
+		definerT = rT
 	}
 	assert.True(
 		definerT.Kind() == reflect.Ptr,
 		"NewObject requires a pointer to a Definer type, got %s",
 	)
 
-	var cTypeDef = contenttypes.DefinitionForObject(definerT)
-	if cTypeDef != nil {
-		return Setup[T](ctx, cTypeDef.Object())
-	}
-
+	// Allocate directly via reflect.New rather than ContentTypeDefinition.Object to avoid recursion when GetObject calls NewObject.
 	definerT = definerT.Elem()
 	var newObjT = reflect.New(definerT)
 	return Setup[T](ctx, newObjT.Interface())

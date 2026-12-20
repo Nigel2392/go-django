@@ -76,6 +76,10 @@ type BaseModelInfo struct {
 	// can also contain information on
 	// how to control the proxy behavior
 	base reflect.StructField
+
+	// directOffset holds the byte offset of Model when embedded purely by value for zero-reflection extraction.
+	directOffset uintptr
+	isDirect     bool
 }
 
 func embedsModel(rTyp reflect.Type) bool {
@@ -182,12 +186,18 @@ func buildModelChain(rTyp reflect.Type) *BaseModelInfo {
 				rTyp.Name(),
 			)
 			base = &BaseModelInfo{
-				base: field,
+				base:         field,
+				directOffset: field.Offset,
+				isDirect:     true,
 			}
 
 		case field.Type.Kind() == reflect.Struct && reflect.PointerTo(field.Type).Implements(_MODEL_IFACE) && base == nil,
 			field.Type.Kind() == reflect.Pointer && field.Type.Implements(_MODEL_IFACE) && base == nil:
-			var current = field.Type
+			var (
+				current  = field.Type
+				isDirect = field.Type.Kind() == reflect.Struct
+				offset   = field.Offset
+			)
 			for current.Kind() == reflect.Pointer {
 				current = current.Elem()
 			}
@@ -211,7 +221,9 @@ func buildModelChain(rTyp reflect.Type) *BaseModelInfo {
 						)
 						field.Index = append(field.Index, subField.Index...)
 						base = &BaseModelInfo{
-							base: field,
+							base:         field,
+							directOffset: offset + subField.Offset,
+							isDirect:     isDirect,
 						}
 						break structLoop
 					case isProxyField(subField):
@@ -262,6 +274,9 @@ func buildModelChain(rTyp reflect.Type) *BaseModelInfo {
 						break structLoop
 					case subField.Type.Kind() == reflect.Struct && reflect.PointerTo(subField.Type).Implements(_MODEL_IFACE):
 						field.Index = append(field.Index, subField.Index...)
+						if isDirect {
+							offset += subField.Offset
+						}
 						current = subField.Type
 						continue structLoop
 					default:

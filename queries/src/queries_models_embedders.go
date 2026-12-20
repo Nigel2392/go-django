@@ -13,7 +13,8 @@ var QuerySetEmbedders = bedmaking.Make[func(context.Context, attrs.Definer, Abst
 	NameFormat: "Setup%sQuerySet",
 	Options: []embedders.Option{
 		embedders.OnlyDirectEmbedders(true),
-		embedders.ContextArg(true),
+		// Pass context directly because QuerySetEmbedders already receives the model explicitly and does not use RootContext.
+		embedders.Arg(true, reflect.TypeFor[context.Context]()),
 		embedders.Arg(false, reflect.TypeFor[attrs.Definer]()),
 		embedders.Arg(false, reflect.TypeFor[AbstractBaseQuerySet]()),
 	},

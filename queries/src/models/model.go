@@ -7,6 +7,7 @@ import (
 	"maps"
 	"reflect"
 	"strings"
+	"unsafe"
 
 	"github.com/Nigel2392/go-django/internal/sets"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -54,10 +55,8 @@ type proxyModel struct {
 // To use the model directly in the code without having fetched it from the database it is recommended to use the [Setup] function on the [attrs.Definer] object,
 // passing in the [attrs.Definer] object as an argument.
 type Model struct {
-	// internals of the model, used to store
-	// the model's base information, object, definitions, etc.
-	// this is set to nil if the model is not setup yet
-	internals *ModelOptions
+	// internals stores the model's base information, object, definitions, and state inline to avoid per-row heap allocation.
+	internals ModelOptions
 
 	// changed is a signal which gets emitted when the
 	// model is changed (e.g. fields are set, saved, etc.)
@@ -114,13 +113,10 @@ func (m *Model) __Model() private { return private{} }
 
 // checkValid checks if the model is valid and initialized.
 func (m *Model) checkValid() {
-	if m.internals == nil {
-		panic(fmt.Errorf("model internals are not initialized: %w", ErrModelInitialized))
-	}
 	if m.internals.Base == nil {
 		panic(fmt.Errorf("model base information is not set: %w", ErrModelInitialized))
 	}
-	if m.internals.ReflectValue == nil {
+	if m.internals.object == nil {
 		panic(fmt.Errorf("model object is not set: %w", ErrModelInitialized))
 	}
 }
@@ -132,7 +128,27 @@ func (m *Model) setupInitialState() {
 		return
 	}
 
-	m.internals.State = state.New(m.internals.Defs)
+	// Initialize the inlined ModelState in place to avoid a separate heap allocation per row.
+	m.internals.state.Init(m.internals.Defs)
+	m.internals.State = &m.internals.state
+}
+
+// ensureChangedSignal lazily initializes m.changed only when external listeners (such as proxies) subscribe.
+func (m *Model) ensureChangedSignal(ctx context.Context) signals.Signal[ModelChangeSignal] {
+	if m.changed == nil {
+		m.changed = signals.New[ModelChangeSignal]("model.changed")
+		m.changed.Listen(ctx, m.onChange)
+	}
+	return m.changed
+}
+
+// emitChange calls onChange directly when no external change listeners are registered.
+func (m *Model) emitChange(ctx context.Context, ms ModelChangeSignal) {
+	if m.changed == nil {
+		_ = m.onChange(ctx, nil, ms)
+		return
+	}
+	m.changed.Send(ctx, ms)
 }
 
 // onChange is a callback that is called when the model changes.
@@ -221,11 +237,11 @@ func (m *Model) SignalChange(fa attrs.Field, value interface{}) {
 	//		return
 	//	}
 
-	m.changed.Send(m.Defs().Context(), ModelChangeSignal{
+	m.emitChange(m.Defs().Context(), ModelChangeSignal{
 		Model:  m,
 		Field:  fa,
 		Flags:  FlagFieldChanged,
-		Object: m.internals.ReflectValue.Interface().(attrs.Definer),
+		Object: m.internals.object,
 	})
 }
 
@@ -237,11 +253,11 @@ func (m *Model) SignalReset(fa attrs.Field) {
 		return
 	}
 
-	m.changed.Send(m.Defs().Context(), ModelChangeSignal{
+	m.emitChange(m.Defs().Context(), ModelChangeSignal{
 		Model:  m,
 		Field:  fa,
 		Flags:  FlagFieldReset,
-		Object: m.internals.ReflectValue.Interface().(attrs.Definer),
+		Object: m.internals.object,
 	})
 }
 
@@ -290,14 +306,20 @@ func (_ Model) CreateObject(ctx context.Context, object attrs.Definer) attrs.Def
 	}
 
 	var newObj = reflect.New(obj.Type().Elem())
-	var _, modelVal = embedder.FieldByIndexNew(newObj.Elem(), base.base.Index)
+	var newDefiner = newObj.Interface().(attrs.Definer)
 
-	var model = modelVal.Addr().Interface().(*Model)
-	if err := model.Setup(ctx, newObj.Interface().(attrs.Definer)); err != nil {
+	// Extract the embedded Model by precomputed offset when value-embedded and pass base directly to avoid re-lookup.
+	var model *Model
+	if base.isDirect {
+		model = (*Model)(unsafe.Add(newObj.UnsafePointer(), base.directOffset))
+	} else {
+		var _, modelVal = embedder.FieldByIndexNew(newObj.Elem(), base.base.Index)
+		model = modelVal.Addr().Interface().(*Model)
+	}
+	if err := model.setup(ctx, newDefiner, base); err != nil {
 		return nil
 	}
 
-	var newDefiner = newObj.Interface().(attrs.Definer)
 	if len(base.base.Index) > 1 {
 		for i := 0; i < len(base.base.Index)-1; i++ {
 			if i == len(base.base.Index)-1 {
@@ -337,27 +359,35 @@ func (m *Model) Setup(ctx context.Context, def attrs.Definer) (err error) {
 		)
 	}
 
-	// check if the object's model field is
-	// points to the current model
+	return m.setup(ctx, def, base)
+}
+
+func (m *Model) setup(ctx context.Context, def attrs.Definer, base *BaseModelInfo) (err error) {
+	// Verify def owns this embedded Model using direct byte offset when available.
 	var defValue = reflect.ValueOf(def)
-	var defElem = defValue.Elem()
-	var self = defElem.FieldByIndex(base.base.Index)
-	if self.Addr().Pointer() != reflect.ValueOf(m).Pointer() {
-		return fmt.Errorf(
-			"object %T is not the same as the model %T, expected %d, got %d",
-			def, m, self.Addr().Pointer(), reflect.ValueOf(m).Pointer(),
-		)
+	if base.isDirect {
+		if selfPtr := (*Model)(unsafe.Add(defValue.UnsafePointer(), base.directOffset)); selfPtr != m {
+			return fmt.Errorf(
+				"object %T is not the same as the model %T, expected %p, got %p",
+				def, m, selfPtr, m,
+			)
+		}
+	} else {
+		var defElem = defValue.Elem()
+		var self = defElem.FieldByIndex(base.base.Index)
+		if self.Addr().Pointer() != reflect.ValueOf(m).Pointer() {
+			return fmt.Errorf(
+				"object %T is not the same as the model %T, expected %d, got %d",
+				def, m, self.Addr().Pointer(), reflect.ValueOf(m).Pointer(),
+			)
+		}
 	}
 
-	var sig = ModelSignal{
-		SignalInfo: ModelSignalInfo{
-			Data: make(map[string]any),
-		},
-		Model:  m,
-		Object: def,
-	}
-
-	var changedList []string
+	var (
+		sigFlags    ModelSignalFlag
+		oldResetObj attrs.Definer
+		changedList []string
+	)
 	if len(base.proxies) > 0 {
 		// Handle the model's proxy object if it exists.
 		changedList, err = m.setupProxy(
@@ -376,8 +406,9 @@ func (m *Model) Setup(ctx context.Context, def attrs.Definer) (err error) {
 	// if the proxy was changed it needs
 	// to be reset, we need to clear the internals
 	// as some fields may be pointing to the old object
-	if len(changedList) > 0 && m.internals != nil {
-		sig.SignalInfo.Flags.set(FlagProxySetup)
+	if len(changedList) > 0 && m.internals.Base != nil {
+		sigFlags.set(FlagProxySetup)
+		m.internals.object = nil
 		m.internals.ReflectValue = nil
 		m.internals.Defs = nil
 		m.changed = nil
@@ -386,37 +417,48 @@ func (m *Model) Setup(ctx context.Context, def attrs.Definer) (err error) {
 	// validate if it is the same object
 	// if not, clear the defs so any old fields pointing to the old
 	// object will be cleared
-	if (m.internals != nil && m.internals.Defs != nil) && (m.internals.ReflectValue != nil && m.internals.ReflectValue.Pointer() != defValue.Pointer()) {
-		sig.SignalInfo.Flags.set(FlagModelReset)
-		sig.SignalInfo.Data["old"] = m.internals.Defs.Object
-		sig.SignalInfo.Data["new"] = def
+	if m.internals.Defs != nil && m.internals.object != nil && m.internals.object != def {
+		sigFlags.set(FlagModelReset)
+		oldResetObj = m.internals.Defs.Object
 		m.internals.Defs = nil
+		m.internals.object = nil
 		m.internals.ReflectValue = nil
 		m.changed = nil
 	}
 
 	// no changes were made, pointers equal according to above check
-	if len(changedList) == 0 && m.internals != nil && m.internals.ReflectValue != nil {
+	if len(changedList) == 0 && m.internals.object != nil {
 		return nil
 	}
 
-	if m.changed == nil {
-		m.changed = signals.New[ModelChangeSignal]("model.changed")
-		m.changed.Listen(ctx, m.onChange)
-	}
-
-	// if the model is not setup, we need to initialize it
-	if m.internals == nil || m.internals.ReflectValue == nil {
-		sig.SignalInfo.Flags.set(FlagModelSetup)
-		m.internals = &ModelOptions{
-			ReflectValue: &defValue,
-			Base:         base,
+	// if the model is not setup, we need to initialize it inline without heap allocations
+	if m.internals.object == nil {
+		sigFlags.set(FlagModelSetup)
+		m.internals = ModelOptions{
+			Base:   base,
+			object: def,
 		}
 	}
 
-	// send the model setup signal
-	if !sig.SignalInfo.Flags.True(ModelSignalFlagNone) {
-		if err := SIGNAL_MODEL_SETUP.Send(ctx, sig); err != nil {
+	// Skip ModelSignal and Data map allocation when no external setup/init listeners are registered.
+	if sigFlags != ModelSignalFlagNone && hasModelSetupListeners() {
+		var data map[string]any
+		if sigFlags.True(FlagModelReset) {
+			data = map[string]any{
+				"old": oldResetObj,
+				"new": def,
+			}
+		} else {
+			data = make(map[string]any)
+		}
+		if err := SIGNAL_MODEL_SETUP.Send(ctx, ModelSignal{
+			SignalInfo: ModelSignalInfo{
+				Flags: sigFlags,
+				Data:  data,
+			},
+			Model:  m,
+			Object: def,
+		}); err != nil {
 			return fmt.Errorf(
 				"failed to emit model setup signal for %T: %w",
 				def, err,
@@ -463,7 +505,7 @@ func (m *Model) setupProxy(ctx context.Context, base *BaseModelInfo, parent refl
 		var (
 			currentProxyIsNil = currentProxy.object == nil
 			nilDiff           = !newValueIsNil && currentProxyIsNil
-			ptrDiff           = (!currentProxyIsNil && currentProxy.object.internals.ReflectValue.Pointer() != rVal.Pointer())
+			ptrDiff           = !currentProxyIsNil && reflect.ValueOf(currentProxy.object.internals.object).Pointer() != rVal.Pointer()
 			changed           = nilDiff || ptrDiff
 		)
 
@@ -517,8 +559,8 @@ func (m *Model) setupProxy(ctx context.Context, base *BaseModelInfo, parent refl
 				)
 			}
 
-			currentProxy.object.changed.Listen(ctx, func(ctx context.Context, s signals.Signal[ModelChangeSignal], ms ModelChangeSignal) error {
-				m.changed.Send(ctx, ModelChangeSignal{
+			currentProxy.object.ensureChangedSignal(ctx).Listen(ctx, func(ctx context.Context, s signals.Signal[ModelChangeSignal], ms ModelChangeSignal) error {
+				m.emitChange(ctx, ModelChangeSignal{
 					Flags:       FlagProxyChanged,
 					StructField: proxy.rootField,
 					Next:        &ms,
@@ -707,7 +749,7 @@ func (m *Model) PK() attrs.Field {
 // if the model is not properly set up, it will panic.
 func (m *Model) Object() attrs.Definer {
 	m.checkValid()
-	return m.internals.ReflectValue.Interface().(attrs.Definer)
+	return m.internals.object
 }
 
 // Saved checks if the model is saved to the database.
@@ -720,9 +762,7 @@ func (m *Model) Object() attrs.Definer {
 func (m *Model) Saved() bool {
 	// if the model is not initialized, it is assumed
 	// that it is not saved, so we return false
-	if m.internals == nil ||
-		m.internals.Base == nil ||
-		m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return false
 	}
 
@@ -829,7 +869,7 @@ func LoadSetter(setter func(attrs.Definer) error) func(*ModelLoadConfig) {
 func LoadQS(load func(qs *queries.QuerySet[attrs.Definer]) *queries.QuerySet[attrs.Definer]) func(*ModelLoadConfig) {
 	return func(mlc *ModelLoadConfig) {
 		mlc.QuerySet = load(queries.QS(
-			mlc.object.internals.ReflectValue.Interface().(attrs.Definer),
+			mlc.object.internals.object,
 		))
 	}
 }
@@ -848,10 +888,10 @@ func LoadExcl(fields ...string) func(*ModelLoadConfig) {
 // This function overwrites the pointer to the original model with an object from the DB,
 // the internal state of the [*Model] will be resynchronised automatically after the pointer override.
 func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig)) error {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return errors.NotImplemented.WithCause(fmt.Errorf(
-			"cannot load model %w (internals==nil: %t, object==nil: %t)",
-			ErrModelInitialized, m.internals == nil, m.internals != nil && m.internals.ReflectValue == nil,
+			"cannot load model %w (base==nil: %t, object==nil: %t)",
+			ErrModelInitialized, m.internals.Base == nil, m.internals.object == nil,
 		))
 	}
 
@@ -863,7 +903,7 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 	}
 
 	// auto generate unique filter for bound model
-	var model = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var model = m.internals.object
 	var uqFilter, err = queries.GenerateObjectsWhereClause(model)
 	if err != nil {
 		return errors.Wrapf(err, "Error generating unique filter for model %v", model)
@@ -902,7 +942,7 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 		if !ok {
 			return errors.FieldNotFound.Wrapf(
 				"Field %q not found in model %T definitions",
-				fieldName, m.internals.ReflectValue.Interface(),
+				fieldName, m.internals.object,
 			)
 		}
 
@@ -917,13 +957,16 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 		}
 	} else {
 		rv := reflect.ValueOf(row.Object)
-		m.internals.ReflectValue.Elem().Set(rv.Elem())
+		reflect.ValueOf(m.internals.object).Elem().Set(rv.Elem())
 	}
 
 	// restore internal state after it gets copied from
 	// the row because model is embedded in the reflectvalue
 	// and was overwritten above
 	m.internals = oldInternals
+	if m.internals.State != nil {
+		m.internals.State = &m.internals.state
+	}
 	m.changed = oldChanged
 	m.proxies = oldProxies
 	m.ThroughModel = oldThrough
@@ -942,7 +985,7 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 	}
 
 	// restore current reference
-	model = m.internals.ReflectValue.Interface().(attrs.Definer)
+	model = m.internals.object
 
 	base := getModelChain(model)
 	if base == nil {
@@ -955,13 +998,14 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 
 	// check state resynchronised successfully
 	var self = reflect.ValueOf(m)
-	var defElem = m.internals.ReflectValue.Elem()
+	var objVal = reflect.ValueOf(model)
+	var defElem = objVal.Elem()
 	var defModel = defElem.FieldByIndex(base.base.Index)
 	if defModel.Addr().Pointer() != self.Pointer() {
 		// this also really shouldn't happen
 		return fmt.Errorf(
 			"failed to load object %s model (%s) is not the same as the model %T, expected %d, got %d",
-			m.internals.ReflectValue.Type(), defModel.Type(), m, defModel.Addr().Pointer(), self.Pointer(),
+			objVal.Type(), defModel.Type(), m, defModel.Addr().Pointer(), self.Pointer(),
 		)
 	}
 
@@ -986,10 +1030,10 @@ func (m *Model) Load(ctx context.Context, loadOptions ...func(*ModelLoadConfig))
 // The object embedding the model can choose to implement the
 // [canSaveObject] interface to provide a custom save implementation.
 func (m *Model) Save(ctx context.Context) error {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return errors.NotImplemented.WithCause(fmt.Errorf(
-			"cannot save model %w (internals==nil: %t, object==nil: %t)",
-			ErrModelInitialized, m.internals == nil, m.internals != nil && m.internals.ReflectValue == nil,
+			"cannot save model %w (base==nil: %t, object==nil: %t)",
+			ErrModelInitialized, m.internals.Base == nil, m.internals.object == nil,
 		))
 	}
 
@@ -998,7 +1042,7 @@ func (m *Model) Save(ctx context.Context) error {
 		config = cnf
 	}
 
-	var this = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var this = m.internals.object
 	config.this = this
 
 	// This should be true, mostly - UNLESS a model
@@ -1025,7 +1069,7 @@ func (m *Model) Save(ctx context.Context) error {
 // It checks if the model is properly initialized and if the model's definitions
 // are set up. If the model is not initialized, it returns an error.
 func (m *Model) Create(ctx context.Context) error {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return errors.NotImplemented.WithCause(fmt.Errorf(
 			"cannot save model %w", ErrModelInitialized,
 		))
@@ -1036,7 +1080,7 @@ func (m *Model) Create(ctx context.Context) error {
 		config = cnf
 	}
 
-	var this = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var this = m.internals.object
 	config.this = this
 	config.ForceCreate = true
 
@@ -1058,7 +1102,7 @@ func (m *Model) Create(ctx context.Context) error {
 // It checks if the model is properly initialized and if the model's definitions
 // are set up. If the model is not initialized, it returns an error.
 func (m *Model) Update(ctx context.Context) error {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return errors.NotImplemented.WithCause(fmt.Errorf(
 			"cannot save model %w", ErrModelInitialized,
 		))
@@ -1069,7 +1113,7 @@ func (m *Model) Update(ctx context.Context) error {
 		config = cnf
 	}
 
-	var this = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var this = m.internals.object
 	config.this = this
 	config.ForceUpdate = true
 
@@ -1088,13 +1132,13 @@ func (m *Model) Update(ctx context.Context) error {
 
 // Delete deletes the model from the database.
 func (m *Model) Delete(ctx context.Context) error {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return errors.NotImplemented.WithCause(fmt.Errorf(
 			"cannot delete model %w", ErrModelInitialized,
 		))
 	}
 
-	var this = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var this = m.internals.object
 
 	// See the comment in [Model.Save] for more information
 	// about a possibly ambiguous method call.
@@ -1181,22 +1225,21 @@ func (cnf SaveConfig) fields() []string {
 // A config struct [SaveConfig] is used to pass the model's object, queryset, fields to save,
 // and a force flag to indicate whether to force the save operation.
 func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
-	if m.internals == nil || m.internals.ReflectValue == nil {
+	if !m.internals.isInitialized() {
 		return fmt.Errorf(
 			"cannot save fields for %T: %w",
-			m.internals.ReflectValue.Interface(),
+			m.internals.object,
 			ErrModelInitialized,
 		)
 	}
 
 	if m.internals.Defs == nil {
-		var obj = m.internals.ReflectValue.Interface().(attrs.Definer)
-		attrs.Define(ctx, obj)
+		attrs.Define(ctx, m.internals.object)
 	}
 
 	// Setup the "this" object if not provided.
 	if cnf.this == nil {
-		cnf.this = m.internals.ReflectValue.Interface().(attrs.Definer)
+		cnf.this = m.internals.object
 	}
 
 	// check if anything has changed,
@@ -1215,7 +1258,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 	if m.internals.Defs == nil || m.internals.Defs.ObjectFields == nil {
 		assert.Fail(
 			"Model %T is not properly initialized (%t %t)",
-			m.internals.ReflectValue.Interface(),
+			m.internals.object,
 			m.internals.Defs == nil,
 			m.internals.Defs != nil && m.internals.Defs.ObjectFields == nil,
 		)
@@ -1228,7 +1271,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 		if err != nil {
 			return fmt.Errorf(
 				"failed to start transaction for model %T: %w",
-				m.internals.ReflectValue.Interface(), err,
+				m.internals.object, err,
 			)
 		}
 	} else {
@@ -1332,7 +1375,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 		anyChanges = true
 	}
 
-	validator, ok := m.internals.ReflectValue.Interface().(queries.ContextValidator)
+	validator, ok := m.internals.object.(queries.ContextValidator)
 	if ok {
 		if err := validator.Validate(ctx); err != nil {
 			return fmt.Errorf(
@@ -1385,7 +1428,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 	if err != nil {
 		return errors.SaveFailed.WithCause(fmt.Errorf(
 			"failed to %s model %T: %w",
-			strings.ToLower(actorStr), m.internals.ReflectValue.Interface(), err,
+			strings.ToLower(actorStr), m.internals.object, err,
 		))
 	}
 
@@ -1395,7 +1438,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 		// sql.ErrNoRows
 		return errors.NoChanges.WithCause(fmt.Errorf(
 			"model %T was not saved: %w",
-			m.internals.ReflectValue.Interface(), sql.ErrNoRows,
+			m.internals.object, sql.ErrNoRows,
 		))
 	}
 
@@ -1425,7 +1468,7 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 }
 
 func (m *Model) DeleteObject(ctx context.Context) error {
-	var this = m.internals.ReflectValue.Interface().(attrs.Definer)
+	var this = m.internals.object
 	var defs = attrs.Define(ctx, this)
 	var prim = defs.Primary()
 	if prim == nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -24,11 +25,66 @@ type ModelSignal struct {
 // please use [ModelSignal] instead.
 type SignalSave = ModelSignal
 
+// trackedSignal wraps a signals.Signal to track external listener registrations with a lock-free atomic counter.
+type trackedSignal[T any] struct {
+	raw   signals.Signal[T]
+	count atomic.Int64
+}
+
+func (s *trackedSignal[T]) Name() string { return s.raw.Name() }
+
+func (s *trackedSignal[T]) Send(ctx context.Context, data T) error {
+	return s.raw.Send(ctx, data)
+}
+
+func (s *trackedSignal[T]) Connect(ctx context.Context, recv ...signals.Receiver[T]) error {
+	if err := s.raw.Connect(ctx, recv...); err != nil {
+		return err
+	}
+	s.count.Add(int64(len(recv)))
+	return nil
+}
+
+func (s *trackedSignal[T]) Disconnect(ctx context.Context, recv ...signals.Receiver[T]) error {
+	if err := s.raw.Disconnect(ctx, recv...); err != nil {
+		return err
+	}
+	for range recv {
+		if s.count.Add(-1) < 0 {
+			s.count.Store(0)
+		}
+	}
+	return nil
+}
+
+func (s *trackedSignal[T]) Listen(ctx context.Context, fn func(context.Context, signals.Signal[T], T) error) (signals.Receiver[T], error) {
+	recv, err := s.raw.Listen(ctx, fn)
+	if err == nil {
+		s.count.Add(1)
+	}
+	return recv, err
+}
+
+func (s *trackedSignal[T]) Clear(ctx context.Context) error {
+	if err := s.raw.Clear(ctx); err != nil {
+		return err
+	}
+	s.count.Store(0)
+	return nil
+}
+
+func (s *trackedSignal[T]) hasListeners() bool {
+	return s.count.Load() > 0
+}
+
 var (
 	queries = signals.NewPool[ModelSignal]()
 
+	rawSignalModelInit     = queries.Get("queries.model.init")
+	signalModelInitTracker = &trackedSignal[ModelSignal]{raw: rawSignalModelInit}
+
 	// Signal to be executed when a model is setup.
-	SignalModelInit = queries.Get("queries.model.init")
+	SignalModelInit signals.Signal[ModelSignal] = signalModelInitTracker
 
 	// Signal to be executed before inserting / updating a model instance.
 	SignalPreModelSave = queries.Get("queries.model.pre_save")
@@ -49,6 +105,11 @@ var (
 	SignalPostModelDelete = queries.Get("queries.model.post_delete")
 )
 
+// HasModelInitListeners reports whether any external or per-model listeners are attached to SignalModelInit.
+func HasModelInitListeners() bool {
+	return signalModelInitTracker.hasListeners() || modelSignals.initListeners.Load() > 0
+}
+
 func Listen(object attrs.Definer, signal signals.Signal[ModelSignal], fn func(ctx context.Context, s signals.Signal[ModelSignal], ms ModelSignal) error) (cancel func(context.Context)) {
 	return modelSignals.listen(reflect.TypeOf(object), signal, fn)
 }
@@ -65,7 +126,7 @@ var (
 		return embedder.PostSave.Bind(ctx, ms.Instance)
 	})
 
-	_, _ = SignalModelInit.Listen(context.Background(), modelSignals.call)
+	_, _ = rawSignalModelInit.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPreModelSave.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPostModelSave.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPreModelCreate.Listen(context.Background(), modelSignals.call)
@@ -75,8 +136,9 @@ var (
 )
 
 type modelSignalReg struct {
-	mu     sync.RWMutex
-	models map[reflect.Type]*signals.Pool[ModelSignal]
+	mu            sync.RWMutex
+	models        map[reflect.Type]*signals.Pool[ModelSignal]
+	initListeners atomic.Int64
 }
 
 func (m *modelSignalReg) listen(object reflect.Type, signal signals.Signal[ModelSignal], fn func(ctx context.Context, s signals.Signal[ModelSignal], ms ModelSignal) error) (cancel func(context.Context)) {
@@ -89,11 +151,21 @@ func (m *modelSignalReg) listen(object reflect.Type, signal signals.Signal[Model
 		m.models[object] = sigs
 	}
 
+	isInit := signal.Name() == SignalModelInit.Name()
 	sig := sigs.Get(signal.Name())
 	recv, _ := sig.Listen(context.Background(), fn)
+	if isInit {
+		m.initListeners.Add(1)
+	}
 
+	var once sync.Once
 	return func(ctx context.Context) {
-		sig.Disconnect(ctx, recv)
+		once.Do(func() {
+			sig.Disconnect(ctx, recv)
+			if isInit && m.initListeners.Add(-1) < 0 {
+				m.initListeners.Store(0)
+			}
+		})
 	}
 }
 

@@ -20,15 +20,21 @@ func init() {
 var _ sql.Scanner = (*BaseContentType[any])(nil)
 var _ driver.Valuer = (*BaseContentType[any])(nil)
 
+type contentType struct {
+	rType         reflect.Type
+	rTypeElem     reflect.Type
+	pkgPath       string
+	appLabel      string
+	modelName     string
+	typeName      string
+	shortTypeName string
+	cached        bool
+}
+
 // BaseContentType is a base type for ContentType.
 // It implements the ContentType interface.
 // It uses generics to better let developers work with their content types.
-type BaseContentType[T any] struct {
-	rType     reflect.Type
-	rTypeElem reflect.Type
-	pkgPath   string
-	modelName string
-}
+type BaseContentType[T any] contentType
 
 func (c *BaseContentType[T]) DBType() dbtype.Type {
 	return dbtype.Text
@@ -63,50 +69,32 @@ type ContentType interface {
 	New() interface{}
 }
 
-// NewContentType returns a new BaseContentType.
+// NewContentType returns a cached BaseContentType from the global registry.
 // It takes the model object or a pointer to the model object as an argument.
 func NewContentType[T any](p T) *BaseContentType[T] {
-	var rType = reflect.TypeOf(p)
-	var rTypeElem = rType
-	if rType.Kind() == reflect.Ptr {
-		rTypeElem = rType.Elem()
-	}
-	return &BaseContentType[T]{
-		rType:     rType,
-		rTypeElem: rTypeElem,
-		pkgPath:   rTypeElem.PkgPath(),
-		modelName: rTypeElem.Name(),
-	}
+	return contentTypeRegistryObject.TypeRegistry().NewContentType[T](p)
 }
 
-// NewRContentType returns a new BaseContentType.
+// NewRContentType returns a cached BaseContentType from the global registry.
 // It takes the reflect.Type of the model object as an argument.
 func NewRContentType[T any](p reflect.Type) *BaseContentType[T] {
-	var rTypeElem = p
-	if p.Kind() == reflect.Ptr {
-		rTypeElem = p.Elem()
-	}
-	return &BaseContentType[T]{
-		rType:     p,
-		rTypeElem: rTypeElem,
-		pkgPath:   rTypeElem.PkgPath(),
-		modelName: rTypeElem.Name(),
-	}
+	return contentTypeRegistryObject.TypeRegistry().NewRContentType[T](p)
 }
 
-// ChangeBaseType changes the BaseContentType to a new type.
+// ChangeBaseType converts a BaseContentType pointer to another generic variant without allocating.
 func ChangeBaseType[OldT, NewT any](c *BaseContentType[OldT]) *BaseContentType[NewT] {
-	return &BaseContentType[NewT]{
-		rType:     c.rType,
-		rTypeElem: c.rTypeElem,
-		pkgPath:   c.pkgPath,
-		modelName: c.modelName,
+	if c == nil {
+		return nil
 	}
+	return (*BaseContentType[NewT])((*contentType)(c))
 }
 
 func (c *BaseContentType[T]) String() string {
 	if c == nil {
 		return ""
+	}
+	if c.typeName != "" {
+		return c.typeName
 	}
 	return fmt.Sprintf("%s.%s", c.pkgPath, c.modelName)
 }
@@ -127,6 +115,10 @@ func (c *BaseContentType[T]) PkgPath() string {
 func (c *BaseContentType[T]) AppLabel() string {
 	if c == nil {
 		return ""
+	}
+	// Return the precomputed app label when cached to avoid scanning pkgPath on every call.
+	if c.appLabel != "" || c.pkgPath == "" {
+		return c.appLabel
 	}
 
 	var lastSlash = strings.LastIndex(c.pkgPath, "/")
@@ -176,6 +168,10 @@ func (c *BaseContentType[T]) TypeName() string {
 	if c == nil {
 		return ""
 	}
+	// Return the precomputed type name to avoid allocating a string on every lookup.
+	if c.typeName != "" {
+		return c.typeName
+	}
 
 	var typeName = c.pkgPath
 	var modelName = c.modelName
@@ -193,6 +189,10 @@ func (c *BaseContentType[T]) TypeName() string {
 func (c *BaseContentType[T]) ShortTypeName() string {
 	if c == nil {
 		return ""
+	}
+	// Return the precomputed short type name to avoid allocating a string on every lookup.
+	if c.shortTypeName != "" {
+		return c.shortTypeName
 	}
 
 	var (
@@ -226,7 +226,15 @@ func (c *BaseContentType[T]) Scan(src interface{}) error {
 			)
 		}
 		var newCtype = NewContentType(registryObj.ContentObject.(T))
+		// Prevent Scan from overwriting a shared cached BaseContentType entry with a different type.
+		if c.cached {
+			if c.typeName == newCtype.typeName {
+				return nil
+			}
+			return errors.ValueError.Wrap("cannot scan into a cached BaseContentType")
+		}
 		*c = *newCtype
+		c.cached = false
 		return nil
 	case []byte:
 		return c.Scan(string(src))
@@ -267,6 +275,14 @@ func (c *BaseContentType[T]) UnmarshalJSON(data []byte) error {
 	}
 
 	var newCtype = NewContentType(registryObj.ContentObject.(T))
+	// Prevent UnmarshalJSON from overwriting a shared cached BaseContentType entry with a different type.
+	if c.cached {
+		if c.typeName == newCtype.typeName {
+			return nil
+		}
+		return errors.ValueError.Wrap("cannot unmarshal into a cached BaseContentType")
+	}
 	*c = *newCtype
+	c.cached = false
 	return nil
 }

@@ -17,7 +17,8 @@ var FieldEmbedders = bedmaking.Make[func(context.Context, *FieldsMap) error](bed
 	NameFormat: "%sFields",
 	Options: []embedders.Option{
 		embedders.OnlyDirectEmbedders(true),
-		embedders.ContextArg(true),
+		// Pass context directly because FieldEmbedders already receives the owner via Ascend and does not use RootContext.
+		embedders.Arg(true, reflect.TypeFor[context.Context]()),
 		embedders.EmbedValue(false, embedders.Ascend[Definer](1)),
 		embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
 	},
@@ -56,6 +57,11 @@ func (d *FieldsMap) Set(name string, f Field) (replaced bool) {
 	}
 
 	f.BindToDefinitions(d.ref)
+
+	// Track the first primary field here so fields added via FieldEmbedders also set PrimaryField.
+	if d.ref != nil && d.ref.PrimaryField == "" && f.IsPrimary() {
+		d.ref.PrimaryField = name
+	}
 
 	if _, ok := d.items[name]; ok {
 		replaced = true
@@ -113,10 +119,6 @@ func Make[T1 Definer, T2 any](ctx context.Context, d T1, fieldDefinitions ...T2)
 		if err != nil {
 			assert.Fail("define (%T): %v", d, err)
 			continue
-		}
-
-		if defs.PrimaryField == "" && f.IsPrimary() {
-			defs.PrimaryField = f.Name()
 		}
 
 		defs.ObjectFields.Set(f.Name(), f)

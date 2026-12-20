@@ -11,7 +11,7 @@ require (
 	github.com/Nigel2392/goldcrest v1.1.0
 	github.com/Nigel2392/mux/v2 v2.0.5
 	github.com/Nigel2392/tags v1.0.0
-	github.com/Nigel2392/versatile v1.1.3
+	github.com/Nigel2392/versatile v1.1.4
 	github.com/PuerkitoBio/goquery v1.10.3
 	github.com/a-h/templ v0.3.1020
 	github.com/alexedwards/scs/v2 v2.9.0
@@ -33,7 +33,7 @@ require (
 	github.com/stretchr/testify v1.11.1
 	github.com/urfave/cli/v2 v2.27.7
 	golang.org/x/crypto v0.59.0
-	golang.org/x/exp v0.0.0-20261128033645-f63ec7c7eed0
+	golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1
 	golang.org/x/net v0.63.0
 	golang.org/x/oauth2 v0.36.0
 	golang.org/x/term v0.48.0

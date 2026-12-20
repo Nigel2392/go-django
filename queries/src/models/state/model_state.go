@@ -7,6 +7,12 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 )
 
+// initialEntry stores a field's snapshot value in a compact slice to avoid per-row map allocations.
+type initialEntry struct {
+	name  string
+	value interface{}
+}
+
 // ModelState represents the state of a model instance,
 // tracking which fields have been changed since the last reset.
 //
@@ -18,15 +24,12 @@ type ModelState struct {
 	// which this state belongs to.
 	model *attrs.ObjectDefinitions
 
-	// changed fields, used to track which fields have been changed
+	// changed fields, lazily allocated on first mutation or diff.
 	changed map[string]struct{}
 
-	// initial is a map of initial values for the model's fields
-	//
-	// These are the primitive values of the fields
-	// which are retrieved from the fields Value() method,
-	// which normally returns the database compatible value
-	initial map[string]interface{}
+	// initial stores field snapshot values in a flat slice backed by initialBuf for small models.
+	initial    []initialEntry
+	initialBuf [4]initialEntry
 }
 
 // initState initializes the model state for the given model.
@@ -35,13 +38,27 @@ func New(model *attrs.ObjectDefinitions) *ModelState {
 		return nil
 	}
 
-	var state = &ModelState{
-		model: model,
-	}
-
-	state.Reset()
-
+	var state = &ModelState{}
+	state.Init(model)
 	return state
+}
+
+// Init initializes an existing ModelState value in place for the given model definitions.
+func (m *ModelState) Init(model *attrs.ObjectDefinitions) {
+	if m == nil || model == nil {
+		return
+	}
+	m.model = model
+	m.Reset()
+}
+
+func (m *ModelState) findInitial(fieldName string) int {
+	for i := range m.initial {
+		if m.initial[i].name == fieldName {
+			return i
+		}
+	}
+	return -1
 }
 
 // checkState checks if the model's state is changed,
@@ -54,18 +71,25 @@ func (m *ModelState) checkState() {
 		panic("model state is not properly initialized: model is nil")
 	}
 
-	// if the model's state is not changed, we can skip the update
+	// Compare fields against their initial snapshots using positional fast path before fallback scan.
+	i := 0
 	for name, field := range m.model.ObjectFields.Iter() {
 		var value = field.GetValue()
 
-		// if the value is not equal to the initial value,
-		// we need to mark the field as changed
-		var initialValue, ok = m.initial[name]
-		if !ok || !reflect.DeepEqual(value, initialValue) {
-			m.changed[name] = struct{}{}
+		var idx = -1
+		if i < len(m.initial) && m.initial[i].name == name {
+			idx = i
 		} else {
-			// if the value is equal to the initial value,
-			// we need to remove the field from the changed map
+			idx = m.findInitial(name)
+		}
+		i++
+
+		if idx < 0 || !reflect.DeepEqual(value, m.initial[idx].value) {
+			if m.changed == nil {
+				m.changed = make(map[string]struct{}, 4)
+			}
+			m.changed[name] = struct{}{}
+		} else if m.changed != nil {
 			delete(m.changed, name)
 		}
 	}
@@ -83,7 +107,10 @@ func (m *ModelState) Mark(fieldName string) {
 		panic("model state is not properly initialized: model is nil")
 	}
 
-	// mark the field as changed
+	// Lazily allocate the changed set on first marked field.
+	if m.changed == nil {
+		m.changed = make(map[string]struct{}, 4)
+	}
 	m.changed[fieldName] = struct{}{}
 }
 
@@ -122,14 +149,14 @@ func (m *ModelState) FieldChanged(fieldName string) bool {
 
 	// if the field is not in the changed map,
 	// we need to check if it has an initial value
-	if initialValue, ok := m.initial[fieldName]; ok {
+	if idx := m.findInitial(fieldName); idx >= 0 {
 		var field, ok = m.model.Field(fieldName)
 		if !ok {
 			return false // field does not exist in the model
 		}
 
 		var value = field.GetValue()
-		return !reflect.DeepEqual(value, initialValue)
+		return !reflect.DeepEqual(value, m.initial[idx].value)
 	}
 
 	return false
@@ -145,12 +172,12 @@ func (m *ModelState) InitialValue(fieldName string) (interface{}, bool) {
 		panic("model state is not properly initialized: model is nil")
 	}
 
-	initialValue, ok := m.initial[fieldName]
-	if !ok {
+	idx := m.findInitial(fieldName)
+	if idx < 0 {
 		return nil, false // field does not have an initial value
 	}
 
-	return initialValue, true
+	return m.initial[idx].value, true
 }
 
 // Reset clears the changed fields and initial values and
@@ -165,13 +192,28 @@ func (m *ModelState) Reset() {
 		panic("model state is not properly initialized: model is nil")
 	}
 
-	m.changed = make(map[string]struct{})
-	m.initial = make(map[string]interface{})
+	// Clear changed map in place without allocating when no fields have been marked.
+	if len(m.changed) > 0 {
+		clear(m.changed)
+	}
 
-	if m.model != nil {
-		for name, field := range m.model.ObjectFields.Iter() {
-			m.initial[name] = field.GetValue()
-		}
+	n := m.model.ObjectFields.Len()
+	switch {
+	case n == 0:
+		m.initial = m.initialBuf[:0]
+	case cap(m.initial) >= n:
+		m.initial = m.initial[:0]
+	case n <= len(m.initialBuf):
+		m.initial = m.initialBuf[:0]
+	default:
+		m.initial = make([]initialEntry, 0, n)
+	}
+
+	for name, field := range m.model.ObjectFields.Iter() {
+		m.initial = append(m.initial, initialEntry{
+			name:  name,
+			value: field.GetValue(),
+		})
 	}
 }
 
@@ -187,5 +229,13 @@ func (m *ModelState) ResetFieldState(fieldName string) {
 	}
 
 	delete(m.changed, fieldName)
-	m.initial[fieldName] = field.GetValue()
+	val := field.GetValue()
+	if idx := m.findInitial(fieldName); idx >= 0 {
+		m.initial[idx].value = val
+		return
+	}
+	m.initial = append(m.initial, initialEntry{
+		name:  fieldName,
+		value: val,
+	})
 }
