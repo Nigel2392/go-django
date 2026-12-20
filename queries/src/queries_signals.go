@@ -98,6 +98,12 @@ var (
 	// Signal to be executed after inserting a model instance.
 	SignalPostModelCreate = queries.Get("queries.model.post_create")
 
+	// Signal to be executed before updating a model instance.
+	SignalPreModelUpdate = queries.Get("queries.model.pre_update")
+
+	// Signal to be executed after updating a model instance.
+	SignalPostModelUpdate = queries.Get("queries.model.post_update")
+
 	// Signal to be executed before deleting a model instance.
 	SignalPreModelDelete = queries.Get("queries.model.pre_delete")
 
@@ -131,6 +137,8 @@ var (
 	_, _ = SignalPostModelSave.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPreModelCreate.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPostModelCreate.Listen(context.Background(), modelSignals.call)
+	_, _ = SignalPreModelUpdate.Listen(context.Background(), modelSignals.call)
+	_, _ = SignalPostModelUpdate.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPreModelDelete.Listen(context.Background(), modelSignals.call)
 	_, _ = SignalPostModelDelete.Listen(context.Background(), modelSignals.call)
 )

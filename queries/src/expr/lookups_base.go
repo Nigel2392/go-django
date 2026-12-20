@@ -125,6 +125,9 @@ func (l *PatternLookup) NormalizeArgs(inf *ExpressionInfo, value []any) ([]any, 
 	}
 
 	var valStr = rVal.String()
+	if l.Identifier == LOOKUP_IEXACT {
+		return []any{valStr}, nil
+	}
 	var normalizedValue = inf.Lookups.PrepForLikeQuery(
 		valStr,
 	)
@@ -239,17 +242,16 @@ func (l *InLookup) NormalizeArgs(inf *ExpressionInfo, values []any) ([]any, erro
 
 func (l *InLookup) Resolve(inf *ExpressionInfo, resolvedExpression ResolvedExpression, values []any) func(sb builder.Builder) {
 	return func(sb builder.Builder) {
+		if len(values) == 0 {
+			sb.WriteString("1 = 0")
+			return
+		}
 
 		inf.Lookups.FormatLookupExpr(
 			sb, l.Identifier, resolvedExpression,
 		)
 
 		sb.WriteString(" IN (")
-
-		if len(values) == 0 {
-			sb.WriteString(")")
-			return
-		}
 
 		for i, val := range values {
 			if i > 0 {

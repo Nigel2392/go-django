@@ -129,24 +129,8 @@ type ObjectActor struct {
 // If the object does not implement the respective actor interface, the method called
 // will return the context unchanged and no error.
 func Actor(obj attrs.Definer) *ObjectActor {
-	var (
-		_, canBeforeSave   = obj.(ActsBeforeSave)
-		_, canAfterSave    = obj.(ActsAfterSave)
-		_, canBeforeCreate = obj.(ActsBeforeCreate)
-		_, canAfterCreate  = obj.(ActsAfterCreate)
-		_, canBeforeUpdate = obj.(ActsBeforeUpdate)
-		_, canAfterUpdate  = obj.(ActsAfterUpdate)
-		_, canBeforeDelete = obj.(ActsBeforeDelete)
-		_, canAfterDelete  = obj.(ActsAfterDelete)
-		_, canAfterQuery   = obj.(ActsAfterQuery)
-		actOnSave          = canBeforeSave || canAfterSave
-		actOnCreate        = canBeforeCreate || canAfterCreate
-		actOnUpdate        = canBeforeUpdate || canAfterUpdate
-		actOnDelete        = canBeforeDelete || canAfterDelete
-	)
-
-	if !actOnSave && !actOnCreate && !actOnUpdate && !actOnDelete && !canAfterQuery {
-		return &ObjectActor{} // no-ops if obj is nil
+	if obj == nil {
+		return &ObjectActor{}
 	}
 
 	return &ObjectActor{
@@ -165,6 +149,23 @@ func (s *ObjectActor) sendSig(sig signals.Signal[ModelSignal], ctx context.Conte
 	return nil
 }
 
+func (s *ObjectActor) handleActorErr(which actorFlag, err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, errors.NotImplemented) {
+		logger.Warnf(
+			"Skipped %s for object %T: %s",
+			which, s.obj, attrs.ToString(s.obj),
+		)
+		return nil
+	}
+	return fmt.Errorf(
+		"failed to execute %s for object %T: %w",
+		which, s.obj, err,
+	)
+}
+
 func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Context, error) {
 	// no op if the wrapper is nil
 	if s == nil {
@@ -176,101 +177,23 @@ func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Con
 		return ctx, nil
 	}
 
-	// if the object does not implement the actor interface, we just return the context unchanged
-	// this is to avoid having to write a lot of boilerplate code for each actor interface
-	// if the object implements the actor interface, we will skip the early return directly below
-	var fn func(ctx context.Context) error
-	switch which {
-	case actsBeforeSave:
-		fn = func(ctx context.Context) error {
-			if saver, ok := s.obj.(ActsBeforeSave); ok {
-				return saver.BeforeSave(ctx)
-			}
-			// we have not yet checked if the actor has been seen, wrap the signal
-			if err := s.sendSig(SignalPreModelSave, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsAfterSave:
-		fn = func(ctx context.Context) error {
-			if saver, ok := s.obj.(ActsAfterSave); ok {
-				return saver.AfterSave(ctx)
-			}
-			// we have not yet checked if the actor has been seen, wrap the signal
-			if err := s.sendSig(SignalPostModelSave, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsBeforeCreate:
-		fn = func(ctx context.Context) error {
-			if creator, ok := s.obj.(ActsBeforeCreate); ok {
-				return creator.BeforeCreate(ctx)
-			}
-			// we have not yet checked if the actor has been seen, wrap the signal
-			if err := s.sendSig(SignalPreModelCreate, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsAfterCreate:
-		fn = func(ctx context.Context) error {
-			if creator, ok := s.obj.(ActsAfterCreate); ok {
-				return creator.AfterCreate(ctx)
-			}
-			// we have not yet checked if the actor has been seen, wrap the signal
-			if err := s.sendSig(SignalPostModelCreate, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsBeforeUpdate:
-		if updater, ok := s.obj.(ActsBeforeUpdate); ok {
-			fn = updater.BeforeUpdate
-		}
-	case actsAfterUpdate:
-		if updater, ok := s.obj.(ActsAfterUpdate); ok {
-			fn = updater.AfterUpdate
-		}
-	case actsBeforeDelete:
-		fn = func(ctx context.Context) error {
-			if deleter, ok := s.obj.(ActsBeforeDelete); ok {
-				// we have not yet checked if the actor has been seen, wrap the signal
-				return deleter.BeforeDelete(ctx)
-			}
-			if err := s.sendSig(SignalPreModelDelete, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsAfterDelete:
-		fn = func(ctx context.Context) error {
-			if deleter, ok := s.obj.(ActsAfterDelete); ok {
-				// we have not yet checked if the actor has been seen, wrap the signal
-				return deleter.AfterDelete(ctx)
-			}
-			if err := s.sendSig(SignalPostModelDelete, ctx); err != nil {
-				return err
-			}
-			return nil
-		}
-	case actsAfterQuery:
-		afterQuery, ok := s.obj.(ActsAfterQuery)
-		if !ok {
-			return ctx, nil
-		}
-		fn = afterQuery.AfterQuery
-	default:
+	if which < 0 || int(which) >= len(allActorEmbedders) {
 		return ctx, fmt.Errorf("unknown actor flag: %d", which)
 	}
 
-	//	// this return statement might look iffy, but it saves us from
-	//	// having to write a lot of boilerplate code for each actor interface
-	//	//
-	//	// if we are here, it means the object does not implement the
-	//	// respective actor interface, so we just return the context unchanged
-	//	return ctx, nil
+	// Fast-path AfterQuery when neither the model nor any embedded mixin defines a hook.
+	var (
+		afterQuery    ActsAfterQuery
+		hasAfterQuery bool
+		hasEmbedder   bool
+	)
+	if which == actsAfterQuery {
+		afterQuery, hasAfterQuery = s.obj.(ActsAfterQuery)
+		hasEmbedder = hasActorEmbedder(AfterQueryEmbedders, s.obj)
+		if !hasAfterQuery && !hasEmbedder {
+			return ctx, nil
+		}
+	}
 
 	if hasSeenActor(ctx, which, s.obj) {
 		return ctx, nil
@@ -282,23 +205,138 @@ func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Con
 
 	ctx = markActorSeen(ctx, which, s.obj)
 
-	// the fn can be nil, but we still need to keep going
-	// to ensure that any additional required actors are run
-	if fn != nil {
-		var err = fn(ctx)
-		var isErrSkip = errors.Is(err, errors.NotImplemented)
-		if err != nil && !isErrSkip {
-			return ctx, fmt.Errorf(
-				"failed to execute %s for object %T: %w",
-				which, s.obj, err,
-			)
+	var embReg = allActorEmbedders[which]
+	switch which {
+	case actsBeforeSave:
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if saver, ok := s.obj.(ActsBeforeSave); ok {
+			if err := s.handleActorErr(which, saver.BeforeSave(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPreModelSave, ctx)); err != nil {
+			return ctx, err
 		}
 
-		if isErrSkip {
-			logger.Warnf(
-				"Skipped %s for object %T: %s",
-				which, s.obj, attrs.ToString(s.obj),
-			)
+	case actsAfterSave:
+		if saver, ok := s.obj.(ActsAfterSave); ok {
+			if err := s.handleActorErr(which, saver.AfterSave(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPostModelSave, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsBeforeCreate:
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if creator, ok := s.obj.(ActsBeforeCreate); ok {
+			if err := s.handleActorErr(which, creator.BeforeCreate(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPreModelCreate, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsAfterCreate:
+		if creator, ok := s.obj.(ActsAfterCreate); ok {
+			if err := s.handleActorErr(which, creator.AfterCreate(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPostModelCreate, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsBeforeUpdate:
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if updater, ok := s.obj.(ActsBeforeUpdate); ok {
+			if err := s.handleActorErr(which, updater.BeforeUpdate(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPreModelUpdate, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsAfterUpdate:
+		if updater, ok := s.obj.(ActsAfterUpdate); ok {
+			if err := s.handleActorErr(which, updater.AfterUpdate(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPostModelUpdate, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsBeforeDelete:
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if deleter, ok := s.obj.(ActsBeforeDelete); ok {
+			if err := s.handleActorErr(which, deleter.BeforeDelete(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPreModelDelete, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsAfterDelete:
+		if deleter, ok := s.obj.(ActsAfterDelete); ok {
+			if err := s.handleActorErr(which, deleter.AfterDelete(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if hasActorEmbedder(embReg, s.obj) {
+			if err := s.handleActorErr(which, embReg.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if err := s.handleActorErr(which, s.sendSig(SignalPostModelDelete, ctx)); err != nil {
+			return ctx, err
+		}
+
+	case actsAfterQuery:
+		if hasAfterQuery {
+			if err := s.handleActorErr(which, afterQuery.AfterQuery(ctx)); err != nil {
+				return ctx, err
+			}
+		}
+		if hasEmbedder {
+			if err := s.handleActorErr(which, AfterQueryEmbedders.Call(s.obj, ctx)); err != nil {
+				return ctx, err
+			}
 		}
 	}
 
@@ -310,11 +348,6 @@ func (s *ObjectActor) execute(ctx context.Context, which actorFlag) (context.Con
 		// we must execute the AfterSave action
 		return s.execute(ctx, actsAfterSave)
 	default:
-		//	logger.Warnf(
-		//		"Executed %s for object %T: %s",
-		//		which, s.obj, attrs.ToString(s.obj),
-		//	)
-
 		// no additional actions to perform
 		return ctx, nil
 	}

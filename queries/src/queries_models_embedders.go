@@ -31,3 +31,56 @@ func EmbeddersQuerySet[T attrs.Definer](ctx context.Context, model T, query ...*
 	QuerySetEmbedders.Call(model, ctx, model, qs)
 	return qs
 }
+
+func makeActorEmbedder(nameFormat string) *embedders.MethodRegistry[func(context.Context) error] {
+	return bedmaking.Make[func(context.Context) error](bedmaking.Config{
+		NameFormat: nameFormat,
+		Options: []embedders.Option{
+			embedders.OnlyDirectEmbedders(true),
+			// Pass context directly (no RootContext allocation) and bind the enclosing owner via Ascend
+			// so hooks can accept concrete types, interfaces (e.g. attrs.Definer), or omit the owner.
+			embedders.Arg(true, reflect.TypeFor[context.Context]()),
+			embedders.EmbedValue(true, embedders.Ascend[any](1)),
+			embedders.EmbedValue(true, embedders.ROOT_STRUCT_FIELD),
+		},
+	})
+}
+
+// Actor lifecycle embedder registries using typename-prefixed method names (e.g. BeforeMyMixinSave, AfterMyMixinQuery).
+var (
+	BeforeSaveEmbedders   = makeActorEmbedder("Before%sSave")
+	AfterSaveEmbedders    = makeActorEmbedder("After%sSave")
+	BeforeCreateEmbedders = makeActorEmbedder("Before%sCreate")
+	AfterCreateEmbedders  = makeActorEmbedder("After%sCreate")
+	BeforeUpdateEmbedders = makeActorEmbedder("Before%sUpdate")
+	AfterUpdateEmbedders  = makeActorEmbedder("After%sUpdate")
+	BeforeDeleteEmbedders = makeActorEmbedder("Before%sDelete")
+	AfterDeleteEmbedders  = makeActorEmbedder("After%sDelete")
+	AfterQueryEmbedders   = makeActorEmbedder("After%sQuery")
+)
+
+var allActorEmbedders = [...]*embedders.MethodRegistry[func(context.Context) error]{
+	actsAfterQuery:   AfterQueryEmbedders,
+	actsBeforeSave:   BeforeSaveEmbedders,
+	actsAfterSave:    AfterSaveEmbedders,
+	actsBeforeCreate: BeforeCreateEmbedders,
+	actsAfterCreate:  AfterCreateEmbedders,
+	actsBeforeUpdate: BeforeUpdateEmbedders,
+	actsAfterUpdate:  AfterUpdateEmbedders,
+	actsBeforeDelete: BeforeDeleteEmbedders,
+	actsAfterDelete:  AfterDeleteEmbedders,
+}
+
+func registerActorEmbedders(model attrs.Definer) {
+	for _, reg := range allActorEmbedders {
+		reg.Register(model)
+	}
+}
+
+func hasActorEmbedder(reg *embedders.MethodRegistry[func(context.Context) error], obj attrs.Definer) bool {
+	if obj == nil {
+		return false
+	}
+	reg.Register(obj)
+	return reg.Count(obj) > 0
+}

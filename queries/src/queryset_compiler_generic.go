@@ -327,26 +327,26 @@ func (g *genericQueryBuilder) LogicalOpRHS() map[expr.LogicalOp]func(rhs string,
 
 var (
 	_lookups_ops_mysql = map[string]string{
-		"iexact":      "= LOWER(%s)",
-		"contains":    "LIKE LOWER(%s)",
+		"iexact":      "= %s",
+		"contains":    "LIKE %s",
 		"icontains":   "LIKE %s",
-		"startswith":  "LIKE LOWER(%s)",
-		"endswith":    "LIKE LOWER(%s)",
+		"startswith":  "LIKE %s",
+		"endswith":    "LIKE %s",
 		"istartswith": "LIKE %s",
 		"iendswith":   "LIKE %s",
 	}
 	_lookups_ops_postgres = map[string]string{
-		"iexact":      "= LOWER(%s)",
+		"iexact":      "= %s",
 		"contains":    "LIKE %s",
-		"icontains":   "LIKE LOWER(%s)",
+		"icontains":   "LIKE %s",
 		"regex":       "~ %s",
 		"startswith":  "LIKE %s",
 		"endswith":    "LIKE %s",
-		"istartswith": "LIKE LOWER(%s)",
-		"iendswith":   "LIKE LOWER(%s)",
+		"istartswith": "LIKE %s",
+		"iendswith":   "LIKE %s",
 	}
 	_lookups_ops_sqlite3 = map[string]string{
-		"iexact":      "LIKE %s ESCAPE '\\'",
+		"iexact":      "= %s",
 		"contains":    "LIKE %s ESCAPE '\\'",
 		"icontains":   "LIKE %s ESCAPE '\\'",
 		"regex":       "REGEXP %s",
@@ -1297,9 +1297,25 @@ func (g *postgresQueryBuilder) BuildUpdateQuery(
 		batch.Queue(sql, arg...)
 	}
 
-	var conner, ok = g.queryInfo.DB.(interface {
+	type pgxBatchSender interface {
 		SendBatch(context.Context, *pgx.Batch) pgx.BatchResults
-	})
+	}
+	var db any = g.DB()
+	for {
+		if _, ok := db.(pgxBatchSender); ok {
+			break
+		}
+		unwrapper, ok := db.(interface{ Unwrap() any })
+		if !ok {
+			break
+		}
+		next := unwrapper.Unwrap()
+		if next == nil || next == db {
+			break
+		}
+		db = next
+	}
+	var conner, ok = db.(pgxBatchSender)
 	if !ok {
 		panic(fmt.Errorf(
 			"cannot execute batch update, DB does not implement `SendBatch(context.Context, *pgx.Batch) pgx.BatchResults`: %T",
@@ -1317,11 +1333,15 @@ func (g *postgresQueryBuilder) BuildUpdateQuery(
 		Execute: func(query string, args ...any) (int64, error) {
 			var br = conner.SendBatch(ctx, batch)
 			defer br.Close()
-			var res, err = br.Exec()
-			if err != nil {
-				return 0, errors.Wrap(err, "failed to execute batch update")
+			var total int64
+			for range objects {
+				var res, err = br.Exec()
+				if err != nil {
+					return total, errors.Wrap(err, "failed to execute batch update")
+				}
+				total += res.RowsAffected()
 			}
-			return res.RowsAffected(), nil
+			return total, nil
 		},
 	}
 }

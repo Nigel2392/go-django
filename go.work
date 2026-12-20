@@ -2,6 +2,7 @@ go 1.27.3
 
 use (
 	.
+	../versatile
 	./cmd/go-django
 	./cmd/go-django-definitions
 	./cmd/migrator
@@ -16,7 +17,6 @@ use (
 	./examples/views
 	./nyi
 	./queries
-	../versatile
 )
 
 replace google.golang.org/genproto => google.golang.org/genproto v0.0.0-20260630182238-925bb5da69e7
