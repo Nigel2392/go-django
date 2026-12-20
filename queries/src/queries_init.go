@@ -6,6 +6,7 @@ import (
 
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/forms/fields"
@@ -186,14 +187,18 @@ var _, _ = attrs.OnModelRegister.Listen(context.Background(), func(ctx context.C
 		primary   = modelDefs.Primary()
 	)
 
-	// Store the unique together fields on the model meta
+	// Store the unique together fields on the model meta (from UniqueTogetherDefiner and embedded mixins).
+	var uqFields [][]string
 	if def, ok := meta.Meta.Model().(UniqueTogetherDefiner); ok {
-		var uqFields = def.UniqueTogether()
-		if len(uqFields) > 0 {
-			attrs.StoreOnMeta(
-				meta.Meta.Model(), MetaUniqueTogetherKey, uqFields,
-			)
-		}
+		uqFields = append(uqFields, def.UniqueTogether()...)
+	}
+	if err := migrator.MigratorUniqueTogetherEmbedders.Call(meta.Meta.Model(), &uqFields); err != nil {
+		return err
+	}
+	if len(uqFields) > 0 {
+		attrs.StoreOnMeta(
+			meta.Meta.Model(), MetaUniqueTogetherKey, uqFields,
+		)
 	}
 
 	// See [GenerateObjectsWhereClause] for the implementation details

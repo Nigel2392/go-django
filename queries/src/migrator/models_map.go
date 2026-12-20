@@ -60,6 +60,8 @@ var _, _ = core.OnModelsReady.Listen(context.Background(), func(ctx context.Cont
 			}
 
 			MigratorIndexEmbedders.Register(model)
+			MigratorConstraintEmbedders.Register(model)
+			MigratorUniqueTogetherEmbedders.Register(model)
 		}
 	}
 	return nil

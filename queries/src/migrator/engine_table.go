@@ -15,6 +15,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/contenttypes"
 	"github.com/Nigel2392/go-django/src/core/deconstruct"
+	"github.com/Nigel2392/go-django/src/utils/bedmaking"
 	"github.com/Nigel2392/versatile/embedders"
 	"github.com/elliotchance/orderedmap/v2"
 )
@@ -161,6 +162,24 @@ var MigratorIndexEmbedders = embedders.Registry[func(attrs.Definer, *[]Index)](
 	embedders.Arg(false, reflect.TypeFor[*[]Index]()),
 )
 
+var MigratorConstraintEmbedders = bedmaking.Make[func(*[]constraints.Constraint) error](bedmaking.Config{
+	NameFormat: "%sMigratorConstraints",
+	Options: []embedders.Option{
+		embedders.OnlyDirectEmbedders(true),
+		embedders.EmbedValue(true, embedders.Ascend[any](1)),
+		embedders.Arg(false, reflect.TypeFor[*[]constraints.Constraint]()),
+	},
+})
+
+var MigratorUniqueTogetherEmbedders = bedmaking.Make[func(*[][]string) error](bedmaking.Config{
+	NameFormat: "%sUniqueTogether",
+	Options: []embedders.Option{
+		embedders.OnlyDirectEmbedders(true),
+		embedders.EmbedValue(true, embedders.Ascend[any](1)),
+		embedders.Arg(false, reflect.TypeFor[*[][]string]()),
+	},
+})
+
 func NewModelTable(obj attrs.Definer) *ModelTable {
 
 	var (
@@ -230,6 +249,10 @@ func NewModelTable(obj attrs.Definer) *ModelTable {
 		t.Constraint = cDef.Constraints()
 	}
 
+	if err := MigratorConstraintEmbedders.Call(obj, &t.Constraint); err != nil {
+		panic(fmt.Errorf("error during migrator constraint initialisation: %w", err))
+	}
+
 	for head := t.Fields.Front(); head != nil; head = head.Next() {
 
 		if len(head.Value.Options) > 0 {
@@ -262,22 +285,27 @@ func NewModelTable(obj attrs.Definer) *ModelTable {
 		//		}
 	}
 
+	var uqTogether [][]string
 	if uqDef, ok := obj.(UniqueTogetherDefiner); ok {
-		uqTogether := uqDef.UniqueTogether()
-		for _, uq := range uqTogether {
-			k := uqTogetherKey(uq)
-			if _, ok := m[k]; ok {
-				// literal index defined
-				continue
-			}
-
-			t.Index = append(t.Index, Index{
-				table:      t,
-				Identifier: strings.Join(append(uq, "unique_together_idx"), "_"),
-				Fields:     uq,
-				Unique:     true,
-			})
+		uqTogether = append(uqTogether, uqDef.UniqueTogether()...)
+	}
+	if err := MigratorUniqueTogetherEmbedders.Call(obj, &uqTogether); err != nil {
+		panic(fmt.Errorf("error during migrator unique_together initialisation: %w", err))
+	}
+	for _, uq := range uqTogether {
+		k := uqTogetherKey(uq)
+		if _, ok := m[k]; ok {
+			// literal index or earlier unique_together already defined
+			continue
 		}
+		m[k] = struct{}{}
+
+		t.Index = append(t.Index, Index{
+			table:      t,
+			Identifier: strings.Join(append(slices.Clone(uq), "unique_together_idx"), "_"),
+			Fields:     uq,
+			Unique:     true,
+		})
 	}
 
 	err := MigratorIndexEmbedders.Call(obj, obj, &t.Index)

@@ -27,7 +27,13 @@ type actorEmbedderEventSink interface {
 type GenericActorMixin[E actorEmbedderEventSink] struct {
 	beforeCreateErr error
 	afterQueryErr   error
+	validateErr     error
 	skipBeforeSave  bool
+}
+
+func (m *GenericActorMixin[E]) ValidateGenericActorMixin(_ context.Context, owner E) error {
+	owner.RecordEvent("generic:Validate")
+	return m.validateErr
 }
 
 func (m *GenericActorMixin[E]) BeforeGenericActorMixinCreate(_ context.Context, owner E) error {
@@ -194,6 +200,10 @@ func (m *QSEmbedActorWithOuter) AfterQuery(ctx context.Context) error {
 	m.RecordEvent("outer:AfterQuery")
 	return m.Model.AfterQuery(ctx)
 }
+func (m *QSEmbedActorWithOuter) Validate(ctx context.Context) error {
+	m.RecordEvent("outer:Validate")
+	return m.Model.Validate(ctx)
+}
 
 // QSEmbedActorPlain implements NO Acts* interfaces at all (does not embed models.Model),
 // verifying Actor(), Create/Update/Delete, and AfterQuery all work purely via embedded mixins
@@ -311,6 +321,8 @@ func TestQuerySet_ActorEmbedders_OrderAndComposition(t *testing.T) {
 		"sibling:BeforeSave:SiblingActorMixin",
 		"outer:BeforeSave",
 		"legacy:PreSaveEmbedded",
+		"generic:Validate",
+		"outer:Validate",
 		"outer:AfterCreate",
 		"generic:AfterCreate",
 		"outer:AfterSave",
@@ -360,6 +372,8 @@ func TestQuerySet_ActorEmbedders_OrderAndComposition(t *testing.T) {
 		"sibling:BeforeSave:SiblingActorMixin",
 		"outer:BeforeSave",
 		"legacy:PreSaveEmbedded",
+		"generic:Validate",
+		"outer:Validate",
 		"outer:AfterUpdate",
 		"generic:AfterUpdate",
 		"outer:AfterSave",
@@ -493,6 +507,29 @@ func TestQuerySet_ActorEmbedders_ErrorsSkipAndDirectBoundary(t *testing.T) {
 		}
 		if !slices.Contains(created.events, "outer:BeforeSave") {
 			t.Errorf("expected outer:BeforeSave to still run after NotImplemented skip: %v", created.events)
+		}
+	})
+
+	t.Run("ValidateEmbedderAbortsBeforeOuterAndWrite", func(t *testing.T) {
+		boom := errors.New("mixin validation failed")
+		obj := &QSEmbedActorWithOuter{Name: "invalid-row"}
+		obj.GenericActorMixin.validateErr = boom
+
+		if _, err := qs.ExplicitSave().Create(obj); !errors.Is(err, boom) {
+			t.Fatalf("expected validation error %v, got %v", boom, err)
+		}
+		if !slices.Contains(obj.events, "generic:Validate") {
+			t.Errorf("expected generic:Validate to run: %v", obj.events)
+		}
+		if slices.Contains(obj.events, "outer:Validate") {
+			t.Errorf("outer:Validate should not run after embedder validation failure: %v", obj.events)
+		}
+		cnt, err := qs.Filter("Name", "invalid-row").Count()
+		if err != nil {
+			t.Fatalf("Count failed: %v", err)
+		}
+		if cnt != 0 {
+			t.Errorf("expected 0 rows persisted after validation error, got %d", cnt)
 		}
 	})
 

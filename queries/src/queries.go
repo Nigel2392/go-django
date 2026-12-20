@@ -76,6 +76,9 @@ type ContextValidator interface {
 
 // Validate allows a model to be validated before being saved to the database
 func Validate(ctx context.Context, validate any) error {
+	if err := ValidateEmbedders.Call(validate, ctx); err != nil {
+		return fmt.Errorf("error validating %T: %w", validate, err)
+	}
 
 	if validator, ok := validate.(ContextValidator); ok {
 		if err := validator.Validate(ctx); err != nil {

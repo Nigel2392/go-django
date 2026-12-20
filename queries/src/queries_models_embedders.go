@@ -46,7 +46,8 @@ func makeActorEmbedder(nameFormat string) *embedders.MethodRegistry[func(context
 	})
 }
 
-// Actor lifecycle embedder registries using typename-prefixed method names (e.g. BeforeMyMixinSave, AfterMyMixinQuery).
+// Actor and validation lifecycle embedder registries using typename-prefixed method names
+// (e.g. BeforeMyMixinSave, AfterMyMixinQuery, ValidateMyMixin).
 var (
 	BeforeSaveEmbedders   = makeActorEmbedder("Before%sSave")
 	AfterSaveEmbedders    = makeActorEmbedder("After%sSave")
@@ -57,6 +58,7 @@ var (
 	BeforeDeleteEmbedders = makeActorEmbedder("Before%sDelete")
 	AfterDeleteEmbedders  = makeActorEmbedder("After%sDelete")
 	AfterQueryEmbedders   = makeActorEmbedder("After%sQuery")
+	ValidateEmbedders     = makeActorEmbedder("Validate%s")
 )
 
 var allActorEmbedders = [...]*embedders.MethodRegistry[func(context.Context) error]{
@@ -75,6 +77,7 @@ func registerActorEmbedders(model attrs.Definer) {
 	for _, reg := range allActorEmbedders {
 		reg.Register(model)
 	}
+	ValidateEmbedders.Register(model)
 }
 
 func hasActorEmbedder(reg *embedders.MethodRegistry[func(context.Context) error], obj attrs.Definer) bool {

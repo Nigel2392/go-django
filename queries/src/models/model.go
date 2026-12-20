@@ -1375,14 +1375,11 @@ func (m *Model) SaveObject(ctx context.Context, cnf SaveConfig) (err error) {
 		anyChanges = true
 	}
 
-	validator, ok := m.internals.object.(queries.ContextValidator)
-	if ok {
-		if err := validator.Validate(ctx); err != nil {
-			return fmt.Errorf(
-				"failed to validate model %T: %w",
-				cnf.this, err,
-			)
-		}
+	if err := queries.Validate(ctx, m.internals.object); err != nil {
+		return fmt.Errorf(
+			"failed to validate model %T: %w",
+			cnf.this, err,
+		)
 	}
 
 	// if no changes were made and the force flag is not set,
