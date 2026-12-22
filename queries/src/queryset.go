@@ -105,6 +105,7 @@ type Preload struct {
 	Model      attrs.Definer
 	QuerySet   *QuerySet[attrs.Definer]
 	Field      attrs.FieldDefinition
+	isReverse  bool
 }
 
 type QuerySetPreloads struct {
@@ -139,6 +140,7 @@ func (p *QuerySetPreloads) Copy() *QuerySetPreloads {
 			Model:      preload.Model,
 			QuerySet:   querySet,
 			Field:      preload.Field,
+			isReverse:  preload.isReverse,
 		}
 
 		mapping[preload.Path] = preloads[i]
@@ -1625,6 +1627,7 @@ func (qs *QuerySet[T]) Preload(fields ...any) *QuerySet[T] {
 			loadDef, ok := qs.internals.Preload.mapping[preloadPath]
 			if !ok {
 				// only add new preload if the preload is not already present in the mapping
+				_, isForward, _ := attrs.GetRelationMeta(curr.Prev.Model, relationChain.Chain[partIdx])
 				loadDef = &Preload{
 					FieldName:  relationChain.Chain[partIdx],
 					Path:       preloadPath,
@@ -1633,6 +1636,7 @@ func (qs *QuerySet[T]) Preload(fields ...any) *QuerySet[T] {
 					Rel:        curr.Prev.FieldRel,
 					Model:      curr.Model,
 					Field:      curr.Prev.Field,
+					isReverse:  !isForward,
 				}
 
 				qs.internals.Preload.mapping[preloadPath] = loadDef

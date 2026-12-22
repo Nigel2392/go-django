@@ -153,7 +153,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__NoPreload__Authors(b *testing
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(COUNT * 2)
 
@@ -178,7 +178,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__NoPreload__Books(b *testing.B
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(TOTAL_COUNT * 4)
 
@@ -203,7 +203,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Select__OneToX(b *testing.B) 
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Books.*").
 		Limit(TOTAL_COUNT * 2)
 
@@ -242,7 +242,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Select__OneToOne(b *testing.B
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Author.*").
 		Limit(TOTAL_BOOKS * 2)
 
@@ -266,7 +266,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Select__OneToX__InitInLoop(b 
 	for b.Loop() {
 		var qs = queries.
 			GetQuerySet(&FastAttrsNoModelBenchmarkAuthor{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+			WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 			Select("*", "Books.*").
 			Limit(TOTAL_COUNT * 2)
 
@@ -300,7 +300,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Select__OneToOne__InitInLoop(
 	for b.Loop() {
 		var qs = queries.
 			GetQuerySet(&FastAttrsNoModelBenchmarkBook{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+			WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 			Select("*", "Author.*").
 			Limit(TOTAL_BOOKS * 2)
 
@@ -321,7 +321,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Preload__OneToX(b *testing.B)
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Books").
 		Limit(TOTAL_COUNT * 2)
@@ -361,7 +361,7 @@ func BenchmarkFastAttrsNoModelQuerySetForeignKeys__Preload__OneToOne(b *testing.
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("Author").
 		Limit(TOTAL_BOOKS * 2)

@@ -95,7 +95,7 @@ func BenchmarkQuerySetOneToOne__Select(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkO2OMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Through.*").
 		Limit(COUNT * 2)
 
@@ -120,7 +120,7 @@ func BenchmarkQuerySetOneToOne__Preload(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkO2OMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("Through").
 		Limit(COUNT * 2)
@@ -146,7 +146,7 @@ func BenchmarkQuerySetOneToOne__Select__Reverse(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkO2OTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "TargetReverse.*").
 		Limit(COUNT * 2)
 
@@ -171,7 +171,7 @@ func BenchmarkQuerySetOneToOne__Preload__Reverse(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkO2OTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("TargetReverse").
 		Limit(COUNT * 2)

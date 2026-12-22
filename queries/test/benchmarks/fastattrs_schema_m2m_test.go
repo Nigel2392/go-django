@@ -95,59 +95,43 @@ func (m *FastAttrsSchemaBenchmarkM2MThrough) FieldDefs(ctx context.Context) attr
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__NoPreload(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Limit(M2M_SOURCES_COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+			WithContext(ctx).
+			Select("*").
+			Limit(M2M_SOURCES_COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != M2M_SOURCES_COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, rowLen)
+		if len(rows) != M2M_SOURCES_COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__Select(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "Target.*").
-		Limit(TOTAL_M2M_THROUGHS)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, rows, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+			WithContext(ctx).
+			Select("*", "Target.*").
+			Limit(TOTAL_M2M_THROUGHS).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != M2M_SOURCES_COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, rowLen)
+		if len(rows) != M2M_SOURCES_COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
-
-		var chk *FastAttrsSchemaBenchmarkM2MSource
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		relLen := len(chk.Target.AsList())
+		relLen := len(rows[0].Object.Target.AsList())
 		if relLen != M2M_TARGETS_PER_SOURCE {
 			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", M2M_TARGETS_PER_SOURCE, relLen)
 		}
@@ -155,60 +139,44 @@ func BenchmarkFastAttrsSchemaQuerySetManyToMany__Select(b *testing.B) {
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__Select__Deep(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "Target.*", "Target.TargetReverse.*").
-		Limit(TOTAL_M2M_THROUGHS * TOTAL_M2M_THROUGHS)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+			WithContext(ctx).
+			Select("*", "Target.*", "Target.TargetReverse.*").
+			Limit(TOTAL_M2M_THROUGHS * TOTAL_M2M_THROUGHS).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != M2M_SOURCES_COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, rowLen)
+		if len(rows) != M2M_SOURCES_COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__Preload(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Preload("Target").
-		Limit(M2M_SOURCES_COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, rows, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("Target").
+			Limit(M2M_SOURCES_COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != M2M_SOURCES_COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, rowLen)
+		if len(rows) != M2M_SOURCES_COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
-
-		var chk *FastAttrsSchemaBenchmarkM2MSource
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		relLen := len(chk.Target.AsList())
+		relLen := len(rows[0].Object.Target.AsList())
 		if relLen != M2M_TARGETS_PER_SOURCE {
 			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", M2M_TARGETS_PER_SOURCE, relLen)
 		}
@@ -216,50 +184,31 @@ func BenchmarkFastAttrsSchemaQuerySetManyToMany__Preload(b *testing.B) {
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__Preload__Deep(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Preload("Target", "Target.TargetReverse").
-		Limit(M2M_SOURCES_COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, rows, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("Target", "Target.TargetReverse").
+			Limit(M2M_SOURCES_COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != M2M_SOURCES_COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, rowLen)
+		if len(rows) != M2M_SOURCES_COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
 
-		var chk *FastAttrsSchemaBenchmarkM2MSource
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		lst := chk.Target.AsList()
-		relLen := len(lst)
-		if relLen != M2M_TARGETS_PER_SOURCE {
-			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", M2M_TARGETS_PER_SOURCE, relLen)
+		lst := rows[0].Object.Target.AsList()
+		if len(lst) != M2M_TARGETS_PER_SOURCE {
+			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", M2M_TARGETS_PER_SOURCE, len(lst))
 		}
 
 		if M2M_TARGETS_COUNT > 0 && M2M_TARGETS_PER_SOURCE > 0 {
-			var chkDst *FastAttrsSchemaBenchmarkM2MTarget
-			for _, target := range lst {
-				chkDst = target.Object
-				break
-			}
-
-			relLen = len(chkDst.TargetReverse.AsList())
+			relLen := len(lst[0].Object.TargetReverse.AsList())
 			if relLen != M2M_TARGETS_PER_SOURCE {
 				b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", M2M_TARGETS_PER_SOURCE, relLen)
 			}

@@ -155,7 +155,7 @@ func BenchmarkFastAttrsNoModelQuerySetO2ONoThrough__Select(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkO2ONoThroughMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Target.*").
 		Limit(COUNT * 2)
 
@@ -180,7 +180,7 @@ func BenchmarkFastAttrsNoModelQuerySetO2ONoThrough__Preload(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkO2ONoThroughMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("Target").
 		Limit(COUNT * 2)
@@ -206,7 +206,7 @@ func BenchmarkFastAttrsNoModelQuerySetO2ONoThrough__Select__Reverse(b *testing.B
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkO2ONoThroughTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "MainReverse.*").
 		Limit(COUNT * 2)
 
@@ -231,7 +231,7 @@ func BenchmarkFastAttrsNoModelQuerySetO2ONoThrough__Preload__Reverse(b *testing.
 
 	var qs = queries.
 		GetQuerySet(&FastAttrsNoModelBenchmarkO2ONoThroughTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("MainReverse").
 		Limit(COUNT * 2)

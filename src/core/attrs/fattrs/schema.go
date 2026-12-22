@@ -2,6 +2,7 @@ package fattrs
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
 	"reflect"
 	"strings"
@@ -9,7 +10,6 @@ import (
 	"unsafe"
 
 	"github.com/Nigel2392/go-django/internal/once"
-	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-signals"
@@ -33,27 +33,8 @@ type eface struct {
 	data unsafe.Pointer
 }
 
-type bindable[MODEL attrs.Definer] interface {
-	bind(m MODEL, base unsafe.Pointer, defs attrs.Definitions) attrs.Field
-}
-
-type schemaField[MODEL attrs.Definer, VALUE any] struct {
-	opts  *ptrFieldOpts[MODEL, VALUE]
-	schem *schema[MODEL]
-}
-
-func (f *schemaField[M, V]) bind(m M, base unsafe.Pointer, defs attrs.Definitions) attrs.Field {
-	var ptr *V
-	if f.opts.sfld != nil {
-		ptr = (*V)(unsafe.Add(base, f.opts.sfld.Offset))
-	}
-
-	return &ptrField[M, V]{
-		opts: f.opts,
-		obj:  m,
-		val:  ptr,
-		defs: defs,
-	}
+func efaceData(v any) unsafe.Pointer {
+	return (*eface)(unsafe.Pointer(&v)).data
 }
 
 type schema[MODEL attrs.Definer] struct {
@@ -90,18 +71,78 @@ func (s *schema[M]) Field[VALUE any](ptr *VALUE, conf ...PtrFieldConfig[M, VALUE
 
 	opts := ptrFieldConfigToOptions(proto, c)
 	opts.sfld = &sf
+	proto.opts = opts
+	proto.pending = nil
 
 	schemIdx := len(s.fields)
-	s.fields = append(s.fields, &schemaField[M, VALUE]{
-		opts:  opts,
-		schem: s,
-	})
+	s.fields = append(s.fields, newSchemaField(opts, proto, s))
 
 	s.idx[name] = schemIdx
 
 	if opts.IsPrimary() && s.primaryIdx < 0 {
 		s.primaryIdx = schemIdx
 	}
+}
+
+func (s *schema[M]) bindDefs(ctx context.Context, m M, base unsafe.Pointer) *schemaDefs[M] {
+	d := &schemaDefs[M]{
+		ctx:   ctx,
+		obj:   m,
+		base:  base,
+		schem: s,
+	}
+
+	if s.hasEmbedders {
+		if err := attrs.FieldEmbedders.Call(d.obj, d.ctx, (*schemaFieldMap[M])(d)); err != nil {
+			panic(fmt.Errorf("[fattrs.Schema.Bind/%T]: embedder returned error: %w", d.obj, err))
+		}
+	}
+
+	return d
+}
+
+func (s *schema[M]) scan(m M, base unsafe.Pointer, idx int, v any, d *schemaDefs[M]) error {
+	return s.fields[idx].scan(m, base, d, v)
+}
+
+func (s *schema[M]) getValue(m M, base unsafe.Pointer, idx int, d *schemaDefs[M]) any {
+	return s.fields[idx].getValue(m, base, idx, d)
+}
+
+func (s *schema[M]) setValue(m M, base unsafe.Pointer, idx int, v any, force bool, d *schemaDefs[M]) error {
+	return s.fields[idx].setValue(m, base, d, v, force)
+}
+
+func (s *schema[M]) value(m M, base unsafe.Pointer, idx int) (driver.Value, error) {
+	return s.fields[idx].value(m, base)
+}
+
+func (s *schema[M]) validate(m M, base unsafe.Pointer, idx int) error {
+	return s.fields[idx].validate(m, base)
+}
+
+func (s *schema[M]) GetValue(m M, name string) (any, bool) {
+	i, ok := s.idx[name]
+	if !ok {
+		return nil, false
+	}
+	return s.getValue(m, efaceData(m), i, nil), true
+}
+
+func (s *schema[M]) SetValue(m M, name string, v any, force bool) error {
+	i, ok := s.idx[name]
+	if !ok {
+		return fmt.Errorf("fattrs.schema.SetValue(%T): field %q not found", m, name)
+	}
+	return s.setValue(m, efaceData(m), i, v, force, nil)
+}
+
+func (s *schema[M]) Scan(m M, name string, v any) error {
+	i, ok := s.idx[name]
+	if !ok {
+		return fmt.Errorf("fattrs.schema.Scan(%T): field %q not found", m, name)
+	}
+	return s.scan(m, efaceData(m), i, v, nil)
 }
 
 type Setup[MODEL attrs.Definer] = schema[MODEL]
@@ -154,6 +195,17 @@ func (s *Schema[M]) __bindSchema() *schema[M] {
 		s.Make(schem, obj)
 	}
 
+	var anyObj any = obj
+	protoDefs := &schemaDefs[M]{
+		ctx:   context.Background(),
+		obj:   obj,
+		base:  (*eface)(unsafe.Pointer(&anyObj)).data,
+		schem: schem,
+	}
+	for _, f := range schem.fields {
+		f.protoField().BindToDefinitions(protoDefs)
+	}
+
 	return schem
 }
 
@@ -168,184 +220,5 @@ func (s *Schema[M]) boundSchema() *schema[M] {
 
 func (s *Schema[M]) Bind(ctx context.Context, m M) attrs.Definitions {
 	var schem = s.boundSchema()
-	var anyM any = m
-	var d = &schemaDefs[M]{
-		ctx:    ctx,
-		obj:    m,
-		base:   (*eface)(unsafe.Pointer(&anyM)).data,
-		schem:  schem,
-		fields: make([]attrs.Field, len(schem.fields)),
-	}
-
-	if schem.hasEmbedders {
-		if err := attrs.FieldEmbedders.Call(d.obj, d.ctx, (*schemaFieldMap[M])(d)); err != nil {
-			panic(fmt.Errorf("[fattrs.Schema.Bind/%T]: embedder returned error: %w", d.obj, err))
-		}
-	}
-
-	return d
-}
-
-type schemaDefs[M attrs.Definer] struct {
-	ctx    context.Context
-	obj    M
-	base   unsafe.Pointer
-	schem  *schema[M]
-	fields []attrs.Field
-	extra  []attrs.Field
-}
-
-type schemaFieldMap[M attrs.Definer] schemaDefs[M]
-
-func (m *schemaFieldMap[M]) Get(name string) (attrs.Field, bool) {
-	return (*schemaDefs[M])(m).Field(name)
-}
-
-func (m *schemaFieldMap[M]) Set(name string, f attrs.Field) (replaced bool) {
-	d := (*schemaDefs[M])(m)
-
-	if ub, ok := f.(attrs.UnboundField); ok {
-		var err error
-		f, err = ub.BindField(d.ctx, d.obj)
-		if err != nil {
-			assert.Fail("bind (%T): %v", d.obj, err)
-		}
-	}
-
-	f.BindToDefinitions(d)
-
-	if i, ok := d.schem.idx[name]; ok {
-		d.fields[i] = f
-		return true
-	}
-
-	for i, ef := range d.extra {
-		if ef.Name() == name {
-			d.extra[i] = f
-			return true
-		}
-	}
-
-	d.extra = append(d.extra, f)
-	return false
-}
-
-func (m *schemaFieldMap[M]) Len() int {
-	return (*schemaDefs[M])(m).Len()
-}
-
-func (d *schemaDefs[M]) fieldAt(i int) attrs.Field {
-	if f := d.fields[i]; f != nil {
-		return f
-	}
-
-	f := d.schem.fields[i].bind(d.obj, d.base, d)
-	d.fields[i] = f
-	return f
-}
-
-func (d *schemaDefs[M]) Context() context.Context {
-	return d.ctx
-}
-
-func (d *schemaDefs[M]) TableName() string {
-	return d.schem.tableName
-}
-
-func (d *schemaDefs[M]) Instance() attrs.Definer {
-	return d.obj
-}
-
-func (d *schemaDefs[M]) Field(name string) (attrs.Field, bool) {
-	if i, ok := d.schem.idx[name]; ok {
-		return d.fieldAt(i), true
-	}
-
-	for _, f := range d.extra {
-		if f.Name() == name {
-			return f, true
-		}
-	}
-
-	return nil, false
-}
-
-func (d *schemaDefs[M]) Primary() attrs.Field {
-	if d.schem.primaryIdx >= 0 {
-		return d.fieldAt(d.schem.primaryIdx)
-	}
-
-	for _, f := range d.extra {
-		if f.IsPrimary() {
-			return f
-		}
-	}
-
-	return nil
-}
-
-func (d *schemaDefs[M]) Fields() []attrs.Field {
-	for i := range d.fields {
-		d.fieldAt(i)
-	}
-
-	if len(d.extra) == 0 {
-		return d.fields
-	}
-
-	out := make([]attrs.Field, 0, len(d.fields)+len(d.extra))
-	out = append(out, d.fields...)
-	out = append(out, d.extra...)
-	return out
-}
-
-func (d *schemaDefs[M]) Len() int {
-	return len(d.fields) + len(d.extra)
-}
-
-func (d *schemaDefs[M]) Get(name string) interface{} {
-	f, ok := d.Field(name)
-	if !ok {
-		return assert.Fail("get (%T): field %q not found in %T", d.obj, name, d.obj)
-	}
-
-	return f.GetValue()
-}
-
-func (d *schemaDefs[M]) Set(name string, value interface{}) error {
-	f, ok := d.Field(name)
-	if !ok {
-		return assert.Fail("set (%T): field %q not found in %T", d.obj, name, d.obj)
-	}
-
-	return f.SetValue(value, false)
-}
-
-func (d *schemaDefs[M]) ForceSet(name string, value interface{}) error {
-	f, ok := d.Field(name)
-	if !ok {
-		return assert.Fail("set (%T): field %q not found in %T", d.obj, name, d.obj)
-	}
-
-	return f.SetValue(value, true)
-}
-
-func (d *schemaDefs[M]) SignalChange(f attrs.Field, value interface{}) {
-	if attrs.ContextHasFlag(d.ctx, attrs.CtxFlagDeferSignals) {
-		return
-	}
-
-	if m, ok := any(d.obj).(attrs.CanSignalChanged); ok {
-		m.SignalChange(f, value)
-	}
-}
-
-func (d *schemaDefs[M]) SignalReset(f attrs.Field) {
-	if attrs.ContextHasFlag(d.ctx, attrs.CtxFlagDeferSignals) {
-		return
-	}
-
-	if m, ok := any(d.obj).(attrs.CanSignalChanged); ok {
-		m.SignalReset(f)
-	}
+	return schem.bindDefs(ctx, m, efaceData(m))
 }

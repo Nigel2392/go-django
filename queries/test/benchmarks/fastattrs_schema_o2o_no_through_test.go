@@ -70,95 +70,83 @@ func (t *FastAttrsSchemaBenchmarkO2ONoThroughMain) FieldDefs(ctx context.Context
 }
 
 func BenchmarkFastAttrsSchemaQuerySetO2ONoThrough__Select(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "Target.*").
-		Limit(COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughMain{}).
+			WithContext(ctx).
+			Select("*", "Target.*").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT || rows[0].Object.Target == nil {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetO2ONoThrough__Preload(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughMain{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		SelectRelated("Target").
-		Limit(COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughMain{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("Target").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT || rows[0].Object.Target == nil {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetO2ONoThrough__Select__Reverse(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "MainReverse.*").
-		Limit(COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}).
+			WithContext(ctx).
+			Select("*", "MainReverse.*").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT || rows[0].Object.MainReverse == nil {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetO2ONoThrough__Preload__Reverse(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		SelectRelated("MainReverse").
-		Limit(COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("MainReverse").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT || rows[0].Object.MainReverse == nil {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
 	}
 }
@@ -192,22 +180,19 @@ func TestFastAttrsSchemaQuerySetO2ONoThrough__Preload(t *testing.T) {
 		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughMain{}).
 		WithContext(fast_o2oTestContext).
 		Select("*").
-		SelectRelated("Target").
+		Preload("Target").
 		Limit(COUNT * 2)
 
-	var rowLen, rows, err = qs.IterAll()
+	var rows, err = qs.All()
 	if err != nil {
 		t.Fatalf("error while querying objects: %v", err)
 	}
-	if rowLen != COUNT {
-		t.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+	if len(rows) != COUNT {
+		t.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 	}
-	for row, err := range rows {
-		if err != nil {
-			t.Fatalf("error while querying objects: %v", err)
-		}
-		if row.Object.Target == nil {
-			t.Fatalf("query returned nil related row")
+	for _, row := range rows {
+		if row.Object.Target == nil || row.Object.Target.Name == "" {
+			t.Fatalf("query returned nil or unloaded related row")
 		}
 	}
 }
@@ -241,22 +226,19 @@ func TestFastAttrsSchemaQuerySetO2ONoThrough__Preload__Reverse(t *testing.T) {
 		GetQuerySet(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}).
 		WithContext(fast_o2oTestContext).
 		Select("*").
-		SelectRelated("MainReverse").
+		Preload("MainReverse").
 		Limit(COUNT * 2)
 
-	var rowLen, rows, err = qs.IterAll()
+	var rows, err = qs.All()
 	if err != nil {
 		t.Fatalf("error while querying objects: %v", err)
 	}
-	if rowLen != COUNT {
-		t.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+	if len(rows) != COUNT {
+		t.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 	}
-	for row, err := range rows {
-		if err != nil {
-			t.Fatalf("error while querying objects: %v", err)
-		}
-		if row.Object.MainReverse == nil {
-			t.Fatalf("query returned nil or empty related row")
+	for _, row := range rows {
+		if row.Object.MainReverse == nil || row.Object.MainReverse.Title == "" {
+			t.Fatalf("query returned nil or unloaded related row")
 		}
 	}
 }

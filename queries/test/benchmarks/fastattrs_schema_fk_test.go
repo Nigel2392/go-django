@@ -64,215 +64,171 @@ func (b *FastAttrsSchemaBenchmarkBook) FieldDefs(ctx context.Context) attrs.Defi
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__NoPreload__Authors(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Limit(COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
+			WithContext(ctx).
+			Select("*").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__NoPreload__Books(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Limit(TOTAL_COUNT * 4)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var count, _, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
+			WithContext(ctx).
+			Select("*").
+			Limit(TOTAL_BOOKS * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if count != TOTAL_BOOKS {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, count)
+		if len(rows) != TOTAL_BOOKS {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Select__OneToX(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "Books.*").
-		Limit(TOTAL_COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, rows, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
+			WithContext(ctx).
+			Select("*", "Books.*").
+			Limit(TOTAL_COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
-
-		var chk *FastAttrsSchemaBenchmarkAuthor
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		if relLen := len(chk.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
+		if relLen := len(rows[0].Object.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
 			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", BOOKS_PER_AUTHOR, relLen)
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Select__OneToOne(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*", "Author.*").
-		Limit(TOTAL_BOOKS * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rows, err = qs.All()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
+			WithContext(ctx).
+			Select("*", "Author.*").
+			Limit(TOTAL_BOOKS * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if len(rows) != TOTAL_BOOKS {
+		if len(rows) != TOTAL_BOOKS || rows[0].Object.Author == nil {
 			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Select__OneToX__InitInLoop(b *testing.B) {
-	for b.Loop() {
-		var qs = queries.
-			GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-			Select("*", "Books.*").
-			Limit(TOTAL_COUNT * 2)
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
+	b.ResetTimer()
 
-		var rowLen, rows, err = qs.IterAll()
+	for b.Loop() {
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
+			WithContext(ctx).
+			Select("*", "Books.*").
+			Limit(TOTAL_COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
-
-		var chk *FastAttrsSchemaBenchmarkAuthor
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		if relLen := len(chk.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
+		if relLen := len(rows[0].Object.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
 			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", BOOKS_PER_AUTHOR, relLen)
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Select__OneToOne__InitInLoop(b *testing.B) {
-	for b.Loop() {
-		var qs = queries.
-			GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-			Select("*", "Author.*").
-			Limit(TOTAL_BOOKS * 2)
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
+	b.ResetTimer()
 
-		var rows, err = qs.All()
+	for b.Loop() {
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
+			WithContext(ctx).
+			Select("*", "Author.*").
+			Limit(TOTAL_BOOKS * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if len(rows) != TOTAL_BOOKS {
+		if len(rows) != TOTAL_BOOKS || rows[0].Object.Author == nil {
 			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, len(rows))
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Preload__OneToX(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		Preload("Books").
-		Limit(TOTAL_COUNT * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rowLen, rows, err = qs.IterAll()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkAuthor{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("Books").
+			Limit(COUNT * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if rowLen != COUNT {
-			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, rowLen)
+		if len(rows) != COUNT {
+			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", COUNT, len(rows))
 		}
-
-		var chk *FastAttrsSchemaBenchmarkAuthor
-		for row, err := range rows {
-			if err != nil {
-				b.Fatalf("error while querying objects: %v", err)
-			}
-			chk = row.Object
-			break
-		}
-
-		if relLen := len(chk.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
+		if relLen := len(rows[0].Object.Books.AsList()); relLen != BOOKS_PER_AUTHOR {
 			b.Fatalf("query returned incorrect number of related rows, wanted: %d, got: %d", BOOKS_PER_AUTHOR, relLen)
 		}
 	}
 }
 
 func BenchmarkFastAttrsSchemaQuerySetForeignKeys__Preload__OneToOne(b *testing.B) {
-	b.StopTimer()
-
-	var qs = queries.
-		GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
-		Select("*").
-		SelectRelated("Author").
-		Limit(TOTAL_BOOKS * 2)
-
-	b.StartTimer()
+	ctx := drivers.SetLogSQLContext(context.Background(), false)
 	b.ResetTimer()
 
 	for b.Loop() {
-		var rows, err = qs.All()
+		var rows, err = queries.
+			GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
+			WithContext(ctx).
+			Select("*").
+			Preload("Author").
+			Limit(TOTAL_BOOKS * 2).
+			All()
 		if err != nil {
 			b.Fatalf("error while querying objects: %v", err)
 		}
-		if len(rows) != TOTAL_BOOKS {
+		if len(rows) != TOTAL_BOOKS || rows[0].Object.Author == nil {
 			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, len(rows))
 		}
 	}
@@ -387,7 +343,7 @@ func TestFastAttrsSchemaQuerySetForeignKeys__Preload__OneToOne(t *testing.T) {
 		GetQuerySet(&FastAttrsSchemaBenchmarkBook{}).
 		WithContext(drivers.SetLogSQLContext(t.Context(), false)).
 		Select("*").
-		SelectRelated("Author").
+		Preload("Author").
 		Limit(TOTAL_BOOKS * 2)
 
 	var rows, err = qs.All()
@@ -398,8 +354,8 @@ func TestFastAttrsSchemaQuerySetForeignKeys__Preload__OneToOne(t *testing.T) {
 		t.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", TOTAL_BOOKS, len(rows))
 	}
 	for _, row := range rows {
-		if row.Object.Author == nil {
-			t.Fatalf("query returned nil related row")
+		if row.Object.Author == nil || row.Object.Author.Name == "" {
+			t.Fatalf("query returned nil or unloaded related row")
 		}
 	}
 }

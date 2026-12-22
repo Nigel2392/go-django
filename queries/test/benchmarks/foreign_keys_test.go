@@ -102,7 +102,7 @@ func BenchmarkQuerySetForeignKeys__NoPreload__Authors(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkAuthorModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(COUNT * 2)
 
@@ -127,7 +127,7 @@ func BenchmarkQuerySetForeignKeys__NoPreload__Books(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkBookModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(TOTAL_COUNT * 4)
 
@@ -152,7 +152,7 @@ func BenchmarkQuerySetForeignKeys__Select__OneToX(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkAuthorModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Books.*").
 		Limit(TOTAL_COUNT * 2)
 
@@ -191,7 +191,7 @@ func BenchmarkQuerySetForeignKeys__Select__OneToOne(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkBookModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Author.*").
 		Limit(TOTAL_BOOKS * 2)
 
@@ -216,7 +216,7 @@ func BenchmarkQuerySetForeignKeys__Select__OneToX__InitInLoop(b *testing.B) {
 	for b.Loop() {
 		var qs = queries.
 			GetQuerySet(&BenchmarkAuthorModel{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+			WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 			Select("*", "Books.*").
 			Limit(TOTAL_COUNT * 2)
 
@@ -250,7 +250,7 @@ func BenchmarkQuerySetForeignKeys__Select__OneToOne__InitInLoop(b *testing.B) {
 	for b.Loop() {
 		var qs = queries.
 			GetQuerySet(&BenchmarkBookModel{}).
-			WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+			WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 			Select("*", "Author.*").
 			Limit(TOTAL_BOOKS * 2)
 
@@ -271,7 +271,7 @@ func BenchmarkQuerySetForeignKeys__Preload__OneToX(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkAuthorModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Books").
 		Limit(TOTAL_COUNT * 2)
@@ -311,7 +311,7 @@ func BenchmarkQuerySetForeignKeys__Preload__OneToOne(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkBookModel{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		SelectRelated("Author").
 		Limit(TOTAL_BOOKS * 2)

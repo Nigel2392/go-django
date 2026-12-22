@@ -54,9 +54,6 @@ func (a *ProviderAccount) FieldDefs(ctx context.Context) attrs.Definitions {
 				Attributes: map[string]interface{}{
 					attrs.AttrUniqueKey: true,
 				},
-				IsZero: func(s string) bool {
-					return s == ""
-				},
 			}
 		}),
 		paymentField(a, "Enabled", &a.Enabled, attrs.Config{Blank: true, Default: true}),

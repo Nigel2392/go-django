@@ -14,14 +14,44 @@ import (
 	"github.com/Nigel2392/versatile"
 )
 
+func isZeroPK(v any) bool {
+	switch k := v.(type) {
+	case nil:
+		return true
+	case uint64:
+		return k == 0
+	case int64:
+		return k == 0
+	case int:
+		return k == 0
+	case uint:
+		return k == 0
+	case int32:
+		return k == 0
+	case uint32:
+		return k == 0
+	case string:
+		return k == ""
+	case bool:
+		return !k
+	case versatile.IsZeroer:
+		return k.IsZero()
+	default:
+		return versatile.IsZero(v)
+	}
+}
+
 const orderedMapHashThreshold = 16
 
+type keyed interface {
+	uniqueKey() any
+}
+
 // orderedMap is a lightweight ordered unique collection.
-// It preserves insertion order via a slice and uses linear search over a small key slice
+// It preserves insertion order via a slice and uses linear search over entries
 // before promoting to a map once the entry count reaches orderedMapHashThreshold.
-type orderedMap[V any] struct {
+type orderedMap[V keyed] struct {
 	entries   []V
-	keys      []any
 	index     map[any]int
 	overwrite bool
 }
@@ -35,9 +65,9 @@ func (s *orderedMap[V]) get(key any) (V, bool) {
 		}
 		return s.entries[idx], true
 	}
-	for i, k := range s.keys {
-		if k == key {
-			return s.entries[i], true
+	for _, e := range s.entries {
+		if e.uniqueKey() == key {
+			return e, true
 		}
 	}
 	var zero V
@@ -58,8 +88,8 @@ func (s *orderedMap[V]) set(key any, value V) bool {
 		return true
 	}
 
-	for i, k := range s.keys {
-		if k == key {
+	for i, e := range s.entries {
+		if e.uniqueKey() == key {
 			if s.overwrite {
 				s.entries[i] = value
 				return true
@@ -68,18 +98,16 @@ func (s *orderedMap[V]) set(key any, value V) bool {
 		}
 	}
 
-	if len(s.keys) >= orderedMapHashThreshold {
-		s.index = make(map[any]int, len(s.keys)*2)
-		for i, k := range s.keys {
-			s.index[k] = i
+	if len(s.entries) >= orderedMapHashThreshold {
+		s.index = make(map[any]int, len(s.entries)*2)
+		for i, e := range s.entries {
+			s.index[e.uniqueKey()] = i
 		}
-		s.keys = nil
 		s.index[key] = len(s.entries)
 		s.entries = append(s.entries, value)
 		return true
 	}
 
-	s.keys = append(s.keys, key)
 	s.entries = append(s.entries, value)
 	return true
 }
@@ -88,25 +116,54 @@ func (s *orderedMap[V]) length() int {
 	return len(s.entries)
 }
 
-type orderedSet[V any] struct {
-	orderedMap[V]
+type orderedSet[V comparable] struct {
+	entries []V
+	index   map[V]int
 }
 
-func newOrderedSet[V any](cap int) *orderedSet[V] {
+func newOrderedSet[V comparable](cap int) *orderedSet[V] {
 	s := &orderedSet[V]{}
 	if cap > 0 {
 		s.entries = make([]V, 0, cap)
 		if cap > orderedMapHashThreshold {
-			s.index = make(map[any]int, cap)
-		} else {
-			s.keys = make([]any, 0, cap)
+			s.index = make(map[V]int, cap)
 		}
 	}
 	return s
 }
 
 func (s *orderedSet[V]) set(key V) bool {
-	return s.orderedMap.set(key, key)
+	if s.index != nil {
+		if _, ok := s.index[key]; ok {
+			return false
+		}
+		s.index[key] = len(s.entries)
+		s.entries = append(s.entries, key)
+		return true
+	}
+
+	for _, e := range s.entries {
+		if e == key {
+			return false
+		}
+	}
+
+	if len(s.entries) >= orderedMapHashThreshold {
+		s.index = make(map[V]int, len(s.entries)*2)
+		for i, e := range s.entries {
+			s.index[e] = i
+		}
+		s.index[key] = len(s.entries)
+		s.entries = append(s.entries, key)
+		return true
+	}
+
+	s.entries = append(s.entries, key)
+	return true
+}
+
+func (s *orderedSet[V]) length() int {
+	return len(s.entries)
 }
 
 // objectRelation contains metadata about the list of related objects and
@@ -141,6 +198,11 @@ type object struct {
 	relations []objectRelation
 }
 
+func (o *object) uniqueKey() any         { return o.uniqueValue }
+func (o *object) UniqueKey() any         { return o.uniqueValue }
+func (o *object) Model() attrs.Definer   { return o.obj }
+func (o *object) Through() attrs.Definer { return o.through }
+
 func (o *object) getOrAddRelation(name string, relTyp attrs.RelationType) *objectRelation {
 	for i := range o.relations {
 		if o.relations[i].name == name {
@@ -161,6 +223,10 @@ func (o *object) getOrAddRelation(name string, relTyp attrs.RelationType) *objec
 type rootObject struct {
 	object      object
 	annotations map[string]any // Annotations for the root object
+}
+
+func (r *rootObject) uniqueKey() any {
+	return r.object.uniqueValue
 }
 
 // rows represents a collection of root objects.
@@ -396,7 +462,7 @@ chainLoop:
 		// ManyToOne and OneToOne relations are special cases where the primary key can be zero.
 		//
 		// This also means that any deeper relations cannot be traversed, I.E. we break the loop.
-		if versatile.IsZero(part.uniqueValue) && !(part.relTyp == attrs.RelManyToOne || part.relTyp == attrs.RelOneToOne) {
+		if isZeroPK(part.uniqueValue) && !(part.relTyp == attrs.RelManyToOne || part.relTyp == attrs.RelOneToOne) {
 			break chainLoop
 		}
 
@@ -548,7 +614,7 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 		}
 
 		relType := preload.Rel.Type()
-		if relType == attrs.RelManyToOne || relType == attrs.RelOneToOne {
+		if relType == attrs.RelManyToOne || (relType == attrs.RelOneToOne && !preload.isReverse) {
 			// Forward relations are queried and attached using the parent's foreign key.
 			pks = newOrderedSet[any](0)
 			parentObjects = make(map[any][]*object, len(seenObj.objects))
@@ -575,7 +641,7 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 
 					var val = attrs.PrimaryKey(ctx, field)
 					// fmt.Printf("TARGETFIELD: %s %T %T\n", targetField.Name(), val, targetField.Instance())
-					if versatile.IsZero(val) {
+					if isZeroPK(val) {
 						zeroCount++
 						continue
 					}
@@ -740,10 +806,10 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 		}
 	}
 
-	var addRelations func(*object, uint64, string) error
+	var addRelations func(*object, uint64) error
 	// addRelations is a recursive function that traverses the object and its relations,
 	// and sets the related objects on the provided parent object.
-	addRelations = func(obj *object, depth uint64, objPath string) error {
+	addRelations = func(obj *object, depth uint64) error {
 
 		if len(obj.relations) > 0 && obj.uniqueValue == nil {
 			// panic(fmt.Sprintf("object %T has no primary key, cannot deduplicate relations", obj.obj))
@@ -761,35 +827,20 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 					continue
 				}
 
-				var newObjPath = objPath
-				if newObjPath == "" {
-					newObjPath = relName
-				} else {
-					newObjPath = fmt.Sprintf("%s.%s", newObjPath, relName)
-				}
-
-				if err := addRelations(relatedObj, depth+1, newObjPath); err != nil {
+				if err := addRelations(relatedObj, depth+1); err != nil {
 					return fmt.Errorf("object %T: %w", obj, err)
 				}
 
-				var throughObj attrs.Definer
 				if relatedObj.through != nil {
-					// If there is a through object, we need to add it to the related objects
-					throughObj = relatedObj.through
-
 					// If the related object implements ThroughModelSetter, we set the through model
 					// directly on the object here as opposed to in the [setRelatedObjects] function.
 					// This is to avoid complex and unreadable code in the [setRelatedObjects] switch case.
 					if def, ok := relatedObj.obj.(ThroughModelSetter); ok {
-						def.SetThroughModel(throughObj)
+						def.SetThroughModel(relatedObj.through)
 					}
 				}
 
-				relatedObjects = append(relatedObjects, &baseRelation{
-					uniqueValue: relatedObj.uniqueValue,
-					object:      relatedObj.obj,
-					through:     throughObj,
-				})
+				relatedObjects = append(relatedObjects, relatedObj)
 			}
 
 			// aways set the related objects on the parent object
@@ -823,7 +874,7 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 			}
 
 			if len(obj.object.relations) > 0 || r.forEach != nil {
-				if err := addRelations(&obj.object, 0, ""); err != nil {
+				if err := addRelations(&obj.object, 0); err != nil {
 					yield(nil, fmt.Errorf("failed to add relations for object with primary key %v: %w", obj.object.uniqueValue, err))
 					return
 				}
@@ -921,7 +972,7 @@ func (r *rows[T]) buildChainParts(ctx context.Context, actualField *scannableFie
 		}
 		var primaryVal = pk
 
-		if primaryVal == nil || versatile.IsZero(primaryVal) {
+		if primaryVal == nil || isZeroPK(primaryVal) {
 			if defs == nil {
 				defs = attrs.Define(ctx, inst)
 			}
@@ -937,7 +988,7 @@ func (r *rows[T]) buildChainParts(ctx context.Context, actualField *scannableFie
 		}
 
 		// var preload *Preload
-		if (cur.relType == attrs.RelManyToMany || cur.relType == attrs.RelOneToMany) && versatile.IsZero(pk) {
+		if (cur.relType == attrs.RelManyToMany || cur.relType == attrs.RelOneToMany) && isZeroPK(pk) {
 
 			/*
 				the commented out code might be useful in the future

@@ -284,7 +284,7 @@ func BenchmarkFastAttrsEmbedderNoModelForeignKeys__NoPreload__Authors(b *testing
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderNoModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(COUNT * 2)
 	b.StartTimer()
@@ -304,7 +304,7 @@ func BenchmarkFastAttrsEmbedderNoModelForeignKeys__Select__OneToX(b *testing.B) 
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderNoModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Books.*").
 		Limit(TOTAL_COUNT * 2)
 	b.StartTimer()
@@ -333,7 +333,7 @@ func BenchmarkFastAttrsEmbedderNoModelForeignKeys__Preload__OneToX(b *testing.B)
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderNoModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Books").
 		Limit(TOTAL_COUNT * 2)
@@ -363,7 +363,7 @@ func BenchmarkFastAttrsEmbedderModelForeignKeys__NoPreload__Authors(b *testing.B
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(COUNT * 2)
 	b.StartTimer()
@@ -383,7 +383,7 @@ func BenchmarkFastAttrsEmbedderModelForeignKeys__Select__OneToX(b *testing.B) {
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Books.*").
 		Limit(TOTAL_COUNT * 2)
 	b.StartTimer()
@@ -412,7 +412,7 @@ func BenchmarkFastAttrsEmbedderModelForeignKeys__Preload__OneToX(b *testing.B) {
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderModelAuthor{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Books").
 		Limit(TOTAL_COUNT * 2)
@@ -589,7 +589,7 @@ func BenchmarkFastAttrsEmbedderQuerySetManyToMany__Select__Deep(b *testing.B) {
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Target.*", "Target.TargetReverse.*").
 		Limit(TOTAL_M2M_THROUGHS * TOTAL_M2M_THROUGHS)
 	b.StartTimer()
@@ -609,7 +609,7 @@ func BenchmarkFastAttrsEmbedderQuerySetManyToMany__Preload__Deep(b *testing.B) {
 	b.StopTimer()
 	qs := queries.
 		GetQuerySet(&FastAttrsEmbedderM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Target", "Target.TargetReverse").
 		Limit(M2M_SOURCES_COUNT * 2)

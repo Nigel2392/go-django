@@ -137,7 +137,7 @@ func BenchmarkQuerySetManyToMany__NoPreload(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Limit(M2M_SOURCES_COUNT * 2)
 
@@ -162,7 +162,7 @@ func BenchmarkQuerySetManyToMany__Select(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Target.*").
 		Limit(TOTAL_M2M_THROUGHS * 2)
 
@@ -202,7 +202,7 @@ func BenchmarkQuerySetManyToMany__Select__Deep(b *testing.B) {
 	// Forces the ORM to JOIN through the target and back out to the reverse relation
 	var qs = queries.
 		GetQuerySet(&BenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*", "Target.*", "Target.TargetReverse.*").
 		Limit(TOTAL_M2M_THROUGHS * TOTAL_M2M_THROUGHS)
 
@@ -227,7 +227,7 @@ func BenchmarkQuerySetManyToMany__Preload(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Target").
 		Limit(M2M_SOURCES_COUNT * 2)
@@ -267,7 +267,7 @@ func BenchmarkQuerySetManyToMany__Preload__Deep(b *testing.B) {
 
 	var qs = queries.
 		GetQuerySet(&BenchmarkM2MSource{}).
-		WithContext(drivers.SetLogSQLContext(b.Context(), false)).
+		WithContext(drivers.SetLogSQLContext(context.Background(), false)).
 		Select("*").
 		Preload("Target", "Target.TargetReverse").
 		Limit(M2M_SOURCES_COUNT * 2)
