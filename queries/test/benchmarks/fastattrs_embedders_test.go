@@ -25,7 +25,7 @@ func (m *EmbedderNameMixin[Owner]) SetupEmbedded(ctx context.Context, owner Owne
 	return nil
 }
 
-func (m *EmbedderNameMixin[Owner]) EmbedderNameMixinFields(ctx context.Context, owner Owner, fields *attrs.FieldsMap) error {
+func (m *EmbedderNameMixin[Owner]) EmbedderNameMixinFields(ctx context.Context, owner Owner, fields attrs.FieldMap) error {
 	fields.Set("Name", fattrs.NewField(owner, "Name", func() fattrs.FieldConfig[Owner] {
 		return fattrs.FieldConfig[Owner]{
 			Config:   attrs.Config{},
@@ -58,7 +58,7 @@ func (m *EmbedderBooksMixin[Owner]) SetupEmbedded(ctx context.Context, owner Own
 	return nil
 }
 
-func (m *EmbedderBooksMixin[Owner]) EmbedderBooksMixinFields(ctx context.Context, owner Owner, fields *attrs.FieldsMap) error {
+func (m *EmbedderBooksMixin[Owner]) EmbedderBooksMixinFields(ctx context.Context, owner Owner, fields attrs.FieldMap) error {
 	fields.Set("Books", fattrs.Field(owner, "Books", &m.Books, func() fattrs.PtrFieldConfig[Owner, *queries.RelRevFK[attrs.Definer]] {
 		return fattrs.PtrFieldConfig[Owner, *queries.RelRevFK[attrs.Definer]]{}
 	}))
@@ -76,7 +76,7 @@ func (m *EmbedderTitleMixin[Owner]) SetupEmbedded(ctx context.Context, owner Own
 	return nil
 }
 
-func (m *EmbedderTitleMixin[Owner]) EmbedderTitleMixinFields(ctx context.Context, owner Owner, fields *attrs.FieldsMap) error {
+func (m *EmbedderTitleMixin[Owner]) EmbedderTitleMixinFields(ctx context.Context, owner Owner, fields attrs.FieldMap) error {
 	fields.Set("Title", fattrs.NewField(owner, "Title", func() fattrs.FieldConfig[Owner] {
 		return fattrs.FieldConfig[Owner]{
 			Config:   attrs.Config{},

@@ -338,7 +338,7 @@ func (t *TranslatableMixin[T]) AdminTranslatableMixinHeaderActions(r *http.Reque
 	*items = append(*items, TranslatableAdminHeaderComponent{Request: r, QueryParam: LOCALE_PARAM})
 }
 
-func (n *TranslatableMixin[E]) TranslatableMixinFields(ctx context.Context, obj E, m *attrs.FieldsMap) error {
+func (n *TranslatableMixin[E]) TranslatableMixinFields(ctx context.Context, obj E, m attrs.FieldMap) error {
 	if !trans.Enabled(ctx) {
 		return nil
 	}

@@ -27,7 +27,7 @@ func (m *ID[T]) SetID(v T) {
 }
 
 // IDFields registers the primary "ID" field backed directly by &m.Value unless already defined.
-func (m *ID[T]) IDFields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (m *ID[T]) IDFields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	if _, exists := fields.Get("ID"); exists {
 		return nil
 	}
@@ -42,7 +42,7 @@ type Primary[T any] struct {
 }
 
 // PrimaryFields registers the primary "ID" field backed directly by &m.ID unless already defined.
-func (m *Primary[T]) PrimaryFields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (m *Primary[T]) PrimaryFields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	if _, exists := fields.Get("ID"); exists {
 		return nil
 	}

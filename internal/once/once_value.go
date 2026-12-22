@@ -6,17 +6,17 @@ import (
 )
 
 // Copied from the stdlib sync package to easily
-// provide a Once function with an error return
-// Once is an object that will perform exactly one action.
+// provide a OnceValue type with a cached return value.
+// OnceValue is an object that will perform exactly one action.
 //
-// A Once must not be copied after first use.
+// A OnceValue must not be copied after first use.
 //
 // In the terminology of [the Go memory model],
 // the return from f “synchronizes before”
 // the return from any call of once.Do(f).
 //
 // [the Go memory model]: https://go.dev/ref/mem
-type Once struct {
+type OnceValue[T any] struct {
 
 	// done indicates whether the action has been performed.
 	// It is first in the struct because it is used in the hot path.
@@ -25,17 +25,17 @@ type Once struct {
 	// and fewer instructions (to calculate offset) on other architectures.
 	done   atomic.Bool
 	m      sync.Mutex
-	result error
+	result T
 }
 
 // Do calls the function f if and only if Do is being called for the
-// first time for this instance of [Once]. In other words, given
+// first time for this instance of [OnceValue]. In other words, given
 //
-//	var once Once
+//	var once OnceValue
 //
 // if once.Do(f) is called multiple times, only the first call will invoke f,
 // even if f has a different value in each invocation. A new instance of
-// Once is required for each function to execute.
+// OnceValue is required for each function to execute.
 //
 // Do is intended for initialization that must be run exactly once. Since f
 // is niladic, it may be necessary to use a function literal to capture the
@@ -48,7 +48,7 @@ type Once struct {
 //
 // If f panics, Do considers it to have returned; future calls of Do return
 // without calling f.
-func (o *Once) Do(f func() error) error {
+func (o *OnceValue[T]) Do(f func() T) T {
 	// Note: Here is an incorrect implementation of Do:
 	//
 	//	if o.done.CompareAndSwap(false, true) {
@@ -71,11 +71,11 @@ func (o *Once) Do(f func() error) error {
 	return o.result
 }
 
-func (o *Once) Done() bool {
+func (o *OnceValue[T]) Done() bool {
 	return o.done.Load()
 }
 
-func (o *Once) doSlow(f func() error) {
+func (o *OnceValue[T]) doSlow(f func() T) {
 	o.m.Lock()
 	defer o.m.Unlock()
 	if !o.done.Load() {

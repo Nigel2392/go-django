@@ -85,7 +85,7 @@ func (n *TreeNode[E]) SetupEmbedded(_ context.Context, embedder attrs.Definer) e
 	return nil
 }
 
-func (n *TreeNode[E]) TreeNodeFields(ctx context.Context, obj E, m *attrs.FieldsMap) error {
+func (n *TreeNode[E]) TreeNodeFields(ctx context.Context, obj E, m attrs.FieldMap) error {
 	fields, err := n.Fields(ctx, obj)
 	if err != nil {
 		return err

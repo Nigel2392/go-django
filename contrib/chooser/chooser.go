@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"reflect"
 
-	"github.com/Nigel2392/go-django/contrib/chooser/internal/once"
+	"github.com/Nigel2392/go-django/internal/once"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/assert"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -62,7 +62,7 @@ type ChooserDefinition[T attrs.Definer] struct {
 	MediaFn         func() media.Media
 	URLArgsForRoute func(context.Context, *ChooserDefinition[T]) []any
 	Route           *mux.Route
-	once            once.Once
+	once            once.OnceErr
 
 	listPermissionsFn func(req *http.Request) []string
 	canCreateFn       func(req *http.Request) bool

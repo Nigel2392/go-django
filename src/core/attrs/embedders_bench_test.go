@@ -68,7 +68,7 @@ type FieldSub1 struct {
 	Extra1 string
 }
 
-func (s *FieldSub1) FieldSub1Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub1) FieldSub1Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra1", fattrs.Field(owner, "Extra1", &s.Extra1, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -77,7 +77,7 @@ type FieldSub2 struct {
 	Extra2 string
 }
 
-func (s *FieldSub2) FieldSub2Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub2) FieldSub2Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra2", fattrs.Field(owner, "Extra2", &s.Extra2, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -86,7 +86,7 @@ type FieldSub3 struct {
 	Extra3 string
 }
 
-func (s *FieldSub3) FieldSub3Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub3) FieldSub3Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra3", fattrs.Field(owner, "Extra3", &s.Extra3, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -95,7 +95,7 @@ type FieldSub4 struct {
 	Extra4 string
 }
 
-func (s *FieldSub4) FieldSub4Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub4) FieldSub4Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra4", fattrs.Field(owner, "Extra4", &s.Extra4, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -104,7 +104,7 @@ type FieldSub5 struct {
 	Extra5 string
 }
 
-func (s *FieldSub5) FieldSub5Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub5) FieldSub5Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra5", fattrs.Field(owner, "Extra5", &s.Extra5, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -113,7 +113,7 @@ type FieldSub6 struct {
 	Extra6 string
 }
 
-func (s *FieldSub6) FieldSub6Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FieldSub6) FieldSub6Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra6", fattrs.Field(owner, "Extra6", &s.Extra6, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -129,7 +129,7 @@ func (s *FullSub1) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub1) FullSub1Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub1) FullSub1Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra1", fattrs.Field(owner, "Extra1", &s.Extra1, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -144,7 +144,7 @@ func (s *FullSub2) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub2) FullSub2Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub2) FullSub2Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra2", fattrs.Field(owner, "Extra2", &s.Extra2, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -159,7 +159,7 @@ func (s *FullSub3) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub3) FullSub3Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub3) FullSub3Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra3", fattrs.Field(owner, "Extra3", &s.Extra3, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -174,7 +174,7 @@ func (s *FullSub4) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub4) FullSub4Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub4) FullSub4Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra4", fattrs.Field(owner, "Extra4", &s.Extra4, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -189,7 +189,7 @@ func (s *FullSub5) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub5) FullSub5Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub5) FullSub5Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra5", fattrs.Field(owner, "Extra5", &s.Extra5, emptyCfg[attrs.Definer, string]))
 	return nil
 }
@@ -204,7 +204,7 @@ func (s *FullSub6) SetupEmbedded(ctx context.Context, owner attrs.Definer) error
 	return nil
 }
 
-func (s *FullSub6) FullSub6Fields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (s *FullSub6) FullSub6Fields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	fields.Set("Extra6", fattrs.Field(owner, "Extra6", &s.Extra6, emptyCfg[attrs.Definer, string]))
 	return nil
 }

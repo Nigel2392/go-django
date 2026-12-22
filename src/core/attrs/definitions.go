@@ -13,14 +13,20 @@ import (
 	"github.com/Nigel2392/versatile/embedders"
 )
 
-var FieldEmbedders = bedmaking.Make[func(context.Context, *FieldsMap) error](bedmaking.Config{
+type FieldMap interface {
+	Get(name string) (f Field, ok bool)
+	Set(name string, f Field) (replaced bool)
+	Len() int
+}
+
+var FieldEmbedders = bedmaking.Make[func(context.Context, FieldMap) error](bedmaking.Config{
 	NameFormat: "%sFields",
 	Options: []embedders.Option{
 		embedders.OnlyDirectEmbedders(true),
 		// Pass context directly because FieldEmbedders already receives the owner via Ascend and does not use RootContext.
 		embedders.Arg(true, reflect.TypeFor[context.Context]()),
 		embedders.EmbedValue(false, embedders.Ascend[Definer](1)),
-		embedders.Arg(false, reflect.TypeFor[*FieldsMap]()),
+		embedders.Arg(false, reflect.TypeFor[FieldMap]()),
 	},
 })
 

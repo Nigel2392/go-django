@@ -48,7 +48,6 @@ type PtrFieldConfig[MODEL attrs.Definer, VALUE any] struct {
 	Flags    fieldFlag
 	Validate func(obj MODEL, value VALUE) error
 	New      func() VALUE
-	IsZero   func(VALUE) bool
 }
 
 type Config[MODEL attrs.Definer, VALUE any] = PtrFieldConfig[MODEL, VALUE]
@@ -68,7 +67,8 @@ type ptrFieldOpts[MODEL attrs.Definer, VALUE any] struct {
 	newValue      func() VALUE                       //   8B [56..63] fills CL0
 	validateValue func(obj MODEL, value VALUE) error //   8B [64..71]
 	bindError     func(error)                        //   8B [72..79]
-	attrs.Config                                     // 296B [80..375] cold; ptrdata ends at 304B
+	sfld          *reflect.StructField               //   8B optional cached struct field (set by Schema)
+	attrs.Config                                     // 296B cold
 }
 
 func (p *ptrFieldOpts[MODEL, VALUE]) errorBound(err error) {
@@ -461,6 +461,10 @@ func (r *ptrField[M, V]) IsReverse() bool {
 //	}
 
 func (r *ptrField[M, V]) StructField() *reflect.StructField {
+	if r.opts != nil && r.opts.sfld != nil {
+		return r.opts.sfld
+	}
+
 	var rv = reflect.TypeOf(r.obj)
 	if rv.Kind() == reflect.Pointer {
 		rv = rv.Elem()

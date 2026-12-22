@@ -33,7 +33,7 @@ type Timestamps struct {
 }
 
 // TimestampsFields registers CreatedAt (AutoNowAdd) and UpdatedAt (AutoNow) via zero-reflection fattrs.Field.
-func (t *Timestamps) TimestampsFields(ctx context.Context, owner attrs.Definer, fields *attrs.FieldsMap) error {
+func (t *Timestamps) TimestampsFields(ctx context.Context, owner attrs.Definer, fields attrs.FieldMap) error {
 	if _, exists := fields.Get("CreatedAt"); !exists {
 		fields.Set("CreatedAt", fattrs.Field(owner, "CreatedAt", &t.CreatedAt, confCreatedAt))
 	}

@@ -122,6 +122,13 @@ func TestMain(m *testing.M) {
 	attrs.RegisterModel(&FastAttrsEmbedderM2MThrough{})
 	attrs.RegisterModel(&FastAttrsEmbedderM2MSource{})
 	attrs.RegisterModel(&FastAttrsEmbedderM2MTarget{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkBook{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkAuthor{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkO2ONoThroughMain{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkM2MThrough{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkM2MSource{})
+	attrs.RegisterModel(&FastAttrsSchemaBenchmarkM2MTarget{})
 
 	attrs.ResetDefinitions.Send(context.Background(), nil)
 

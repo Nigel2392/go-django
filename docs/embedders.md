@@ -167,19 +167,19 @@ Source: `src/core/attrs/definitions.go`
 
 ### `attrs.FieldEmbedders` — `<TypeName>Fields`
 
-- **Registry signature:** `func(context.Context, *FieldsMap) error`
+- **Registry signature:** `func(context.Context, FieldMap) error`
 - **Method name:** `<TypeName>Fields` (exported types only; generic suffix stripped)
 - **OnlyDirectEmbedders:** `true`
 - **Parameters (in order):**
   1. `ctx context.Context` — *optional* (`ContextArg(true)`)
   2. `owner Definer` — *required* (`EmbedValue(false, Ascend[Definer](1))`; may use the concrete parent type `E`)
-  3. `fields *attrs.FieldsMap` — *required* (`Arg(false, *FieldsMap)`)
+  3. `fields attrs.FieldMap` — *required* (`Arg(false, FieldMap)`)
 - **When registered:** `attrs.RegisterModel` (`src/core/attrs/meta.go`).
 - **When invoked:** Inside `attrs.Make` (`src/core/attrs/definitions.go`), after unpacking explicit field definitions passed to `attrs.Make(...)`. Panics if any embedder returns an error.
 - **Purpose:** Allow embedded mixins to contribute `attrs.Field` definitions (columns, relations, form fields) to any model that embeds them.
 
 ```go
-func (m *MyMixin[E]) MyMixinFields(ctx context.Context, owner E, fields *attrs.FieldsMap) error {
+func (m *MyMixin[E]) MyMixinFields(ctx context.Context, owner E, fields attrs.FieldMap) error {
 	fields.Set("ExternalID", fattrs.Field(owner, "ExternalID", &m.ExternalID))
 	return nil
 }
