@@ -144,9 +144,10 @@ type scanPlan struct {
 	models []attrs.Definer
 	defs   []attrs.Definitions
 	// pks holds the normalized primary key per slot for the current row when pkIsPrimitive is true.
-	pks []any
-	buf []scannableField
-	out []*scannableField
+	pks    []any
+	cached []bool
+	buf    []scannableField
+	out    []*scannableField
 }
 
 // compileScanPlan pre-compiles a scan plan from query field info.
@@ -390,6 +391,7 @@ func compileScanPlan[T attrs.FieldDefinition](
 	plan.models = make([]attrs.Definer, len(plan.modelSlots))
 	plan.defs = make([]attrs.Definitions, len(plan.modelSlots))
 	plan.pks = make([]any, len(plan.modelSlots))
+	plan.cached = make([]bool, len(plan.modelSlots))
 	plan.buf = make([]scannableField, len(plan.entries))
 	plan.out = make([]*scannableField, plan.totalFields)
 
@@ -407,9 +409,11 @@ func (plan *scanPlan) apply(
 	rootPK any,
 ) []*scannableField {
 	// Reuse caller-provided root definitions and PK when available so cached roots survive attrs.Context cache clears.
+	clear(plan.cached)
 	plan.models[0] = root
 	if rootDefs != nil {
 		plan.defs[0] = rootDefs
+		plan.cached[0] = true
 	} else {
 		plan.defs[0] = attrs.Define(ctx, root)
 	}
@@ -495,6 +499,7 @@ func (plan *scanPlan) apply(
 			plan.models[i] = cached.obj
 			plan.defs[i] = cached.defs
 			plan.pks[i] = cached.pk
+			plan.cached[i] = true
 			continue
 		}
 
@@ -572,8 +577,8 @@ func (plan *scanPlan) apply(
 			continue
 		}
 
-		// Regular field: look up by name
-		if plan.defs[e.slotIdx] == nil {
+		// Regular field: look up by name (skip already-cached slots when checkNil is enabled)
+		if plan.defs[e.slotIdx] == nil || (plan.checkNil && plan.cached[e.slotIdx]) {
 			sf.field = nil
 			sf.idx = outputIdx
 			plan.out[outputIdx] = sf

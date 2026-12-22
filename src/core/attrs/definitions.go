@@ -100,8 +100,7 @@ func (d *FieldsMap) Iter() iter.Seq2[string, Field] {
 // For information about the arguments, see the
 // [UnpackFieldsFromArgs] function.
 func Make[T1 Definer, T2 any](ctx context.Context, d T1, fieldDefinitions ...T2) *ObjectDefinitions {
-
-	if !IsAttributeContext(ctx) {
+	if requireAttributeContext && !IsAttributeContext(ctx) {
 		panic("attribute context is required")
 	}
 

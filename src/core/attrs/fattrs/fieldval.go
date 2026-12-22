@@ -699,7 +699,7 @@ func (r *ptrField[M, V]) Scan(v any) error {
 		return r.wasSet(any(*r.val).(sql.Scanner).Scan(v))
 	}
 
-	wasSet, err := scan.Scan(r.val, v, scan.SF_DEFAULT)
+	wasSet, err := scan.Scan(r.val, v, scan.SF_DEFAULT|scan.SF_COPY)
 	if err != nil {
 		return err
 	}

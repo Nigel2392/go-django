@@ -838,7 +838,7 @@ func (f *FieldDef) Scan(value any) error {
 		return scanner.Scan(value)
 	}
 
-	wasSet, err := scan.RScan(f.field_v.Addr(), value, scan.SF_CONVS)
+	wasSet, err := scan.RScan(f.field_v.Addr(), value, scan.SF_CONVS|scan.SF_COPY)
 	if err != nil {
 		return err
 	}

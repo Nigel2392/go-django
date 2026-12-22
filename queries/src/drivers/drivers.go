@@ -249,6 +249,7 @@ const (
 	SF_SQL_SCANNER = scan.SF_SQL_SCANNER
 	SF_STRCONV     = scan.SF_STRCONV
 	SF_REFLECTCONV = scan.SF_REFLECTCONV
+	SF_COPY        = scan.SF_COPY
 	SF_CONVS       = scan.SF_CONVS
 	SF_DEFAULT     = scan.SF_DEFAULT
 )

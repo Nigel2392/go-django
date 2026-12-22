@@ -142,10 +142,7 @@ func (c *Context) Listen(sig ContextFlag, fn func() error) {
 	}
 }
 
-// This is basically required.
-//
-// If you pass a non- attribute context to a struct that requires it,
-// you will panic.
+// IsAttributeContext reports whether ctx carries an attribute ContextFlag or *Context.
 func IsAttributeContext(ctx context.Context) bool {
 	var val = ctx.Value(attrsContextKey{})
 	if val == nil {
@@ -232,22 +229,30 @@ type eface struct {
 	data unsafe.Pointer
 }
 
-func Define(ctx context.Context, model Definer) Definitions {
+var (
+	__defaultCtx = context.WithValue(context.Background(), attrsContextKey{}, CtxFlagNone)
+	__bgCtx      = context.Background()
+	__todoCtx    = context.TODO()
+)
 
-	var (
-		face = (*eface)(unsafe.Pointer(&model))
-		val  = ctx.Value(attrsContextKey{})
-	)
-	if val == nil {
+func Define(ctx context.Context, model Definer) Definitions {
+	if ctx == __bgCtx || ctx == __todoCtx {
+		if requireAttributeContext {
+			return model.FieldDefs(__defaultCtx)
+		}
+		return model.FieldDefs(ctx)
+	}
+
+	val := ctx.Value(attrsContextKey{})
+	if requireAttributeContext && val == nil {
 		// this prevents panics.
-		// the only right way to call FieldDefs() on a model is though [Definition].
+		// the only right way to call FieldDefs() on a model is through [Define].
 		ctx = context.WithValue(ctx, attrsContextKey{}, CtxFlagNone)
 		return model.FieldDefs(ctx)
 	}
 
 	c, ok := val.(*Context)
 	if !ok {
-		// not *Context but still valid
 		return model.FieldDefs(ctx)
 	}
 
@@ -257,6 +262,7 @@ func Define(ctx context.Context, model Definer) Definitions {
 		clear(c.fieldsMap)
 	}
 
+	face := (*eface)(unsafe.Pointer(&model))
 	defs, ok := c.fieldsMap[face.data]
 	if !ok {
 		defs = model.FieldDefs(ctx)

@@ -1,6 +1,7 @@
 package drivers
 
 import (
+	"bytes"
 	"database/sql"
 	"database/sql/driver"
 	"encoding/json/v2"
@@ -369,7 +370,7 @@ func (v *Bytes) Scan(src any) error {
 	case string:
 		*v = Bytes(srcV)
 	case []byte:
-		*v = Bytes(srcV)
+		*v = Bytes(bytes.Clone(srcV))
 	case nil:
 		return nil
 	default:
@@ -385,7 +386,7 @@ func (v *BLOB) Scan(src any) error {
 	case string:
 		*v = BLOB(srcV)
 	case []byte:
-		*v = BLOB(srcV)
+		*v = BLOB(bytes.Clone(srcV))
 	case nil:
 		return nil
 	default:

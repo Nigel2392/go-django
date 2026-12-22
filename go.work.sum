@@ -250,6 +250,7 @@ github.com/Knetic/govaluate v3.0.1-0.20171022003610-9aa49832a739+incompatible/go
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/Nigel2392/errors v1.0.1/go.mod h1:AV6mIkaeDgEi9vJKMpG9/6ni4fRnSnrqcfXWwjKbGHE=
 github.com/Nigel2392/goldcrest v1.0.7/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
+github.com/Nigel2392/goldcrest v1.0.8/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
 github.com/Nigel2392/mux v1.6.1 h1:gnoN5DnCWrRFJwDA9WQMW9RkYktU+3p6+qzyD3uqWp4=
 github.com/Nigel2392/mux v1.6.1/go.mod h1:kJKdmtgm9XfV6luZYDxrnxCzhlcTWTf7msdDxn2Dpzo=
 github.com/Nigel2392/versatile v1.0.7 h1:QMrkDRdAF3E1LWS/flmWWEyFoKIQUnNjmBaoMVqH0nc=
