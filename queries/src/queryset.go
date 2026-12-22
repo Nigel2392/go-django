@@ -3078,13 +3078,9 @@ func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], erro
 	}
 
 	var (
-		ctx, attrCtx = attrs.AttributeContext(qs.Context())
-		resultIndex  = 0
+		ctx         = attrs.ContextWithFlags(qs.Context(), attrs.CtxFlagDeferSignals, true)
+		resultIndex = 0
 	)
-
-	attrCtx.Flags = attrs.CtxFlagDeferSignals
-
-	defer attrCtx.Reset()
 
 	var plan = compileScanPlan(qs.internals.Fields, qs.internals.Model.Object, true)
 	for row, err := range results {
@@ -3191,7 +3187,12 @@ func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], erro
 			// otherwise, we should use the through object to
 			// generate the unique value to not clash with other objects
 			if !usingAutoKey && throughObj == nil {
-				uniqueValue, err = GetUniqueKey(ctx, rootRow.object)
+				var rootKeyTarget any = rootRow.object
+				if plan.defs[0] != nil {
+					rootKeyTarget = plan.defs[0]
+				}
+
+				uniqueValue, err = GetUniqueKey(ctx, rootKeyTarget)
 				switch {
 				case err != nil && errors.Is(err, errors.NoUniqueKey) && rows.hasMultiRelations:
 					return 0, nil, errors.Wrapf(

@@ -158,24 +158,24 @@ func (s *Schema[M]) __bindSchema() *schema[M] {
 }
 
 func (s *Schema[M]) boundSchema() *schema[M] {
-	if !definitionsReady.Load() {
+	if !definitionsReady.Load() { // rebind until models are actually ready
 		return s.__bindSchema()
 	}
+
+	// when models are actually ready, use the once func.
 	return s.schem.Do(s.__bindSchema)
 }
 
 func (s *Schema[M]) Bind(ctx context.Context, m M) attrs.Definitions {
-	var (
-		schem     = s.boundSchema()
-		anyM  any = m
-		d         = &schemaDefs[M]{
-			ctx:    ctx,
-			obj:    m,
-			base:   (*eface)(unsafe.Pointer(&anyM)).data,
-			schem:  schem,
-			fields: make([]attrs.Field, len(schem.fields)),
-		}
-	)
+	var schem = s.boundSchema()
+	var anyM any = m
+	var d = &schemaDefs[M]{
+		ctx:    ctx,
+		obj:    m,
+		base:   (*eface)(unsafe.Pointer(&anyM)).data,
+		schem:  schem,
+		fields: make([]attrs.Field, len(schem.fields)),
+	}
 
 	if schem.hasEmbedders {
 		if err := attrs.FieldEmbedders.Call(d.obj, d.ctx, (*schemaFieldMap[M])(d)); err != nil {

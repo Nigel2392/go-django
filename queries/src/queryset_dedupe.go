@@ -14,36 +14,72 @@ import (
 	"github.com/Nigel2392/versatile"
 )
 
+const orderedMapHashThreshold = 16
+
 // orderedMap is a lightweight ordered unique collection.
-// It preserves insertion order via a slice and provides
-// O(1) deduplication via a map from key to slice index.
+// It preserves insertion order via a slice and uses linear search over a small key slice
+// before promoting to a map once the entry count reaches orderedMapHashThreshold.
 type orderedMap[V any] struct {
 	entries   []V
+	keys      []any
 	index     map[any]int
 	overwrite bool
 }
 
 func (s *orderedMap[V]) get(key any) (V, bool) {
-	idx, ok := s.index[key]
-	if !ok {
-		var zero V
-		return zero, false
+	if s.index != nil {
+		idx, ok := s.index[key]
+		if !ok {
+			var zero V
+			return zero, false
+		}
+		return s.entries[idx], true
 	}
-	return s.entries[idx], true
+	for i, k := range s.keys {
+		if k == key {
+			return s.entries[i], true
+		}
+	}
+	var zero V
+	return zero, false
 }
 
 func (s *orderedMap[V]) set(key any, value V) bool {
-	if s.index == nil {
-		s.index = make(map[any]int)
-	}
-	if idx, ok := s.index[key]; ok {
-		if s.overwrite {
-			s.entries[idx] = value
-			return true
+	if s.index != nil {
+		if idx, ok := s.index[key]; ok {
+			if s.overwrite {
+				s.entries[idx] = value
+				return true
+			}
+			return false
 		}
-		return false
+		s.index[key] = len(s.entries)
+		s.entries = append(s.entries, value)
+		return true
 	}
-	s.index[key] = len(s.entries)
+
+	for i, k := range s.keys {
+		if k == key {
+			if s.overwrite {
+				s.entries[i] = value
+				return true
+			}
+			return false
+		}
+	}
+
+	if len(s.keys) >= orderedMapHashThreshold {
+		s.index = make(map[any]int, len(s.keys)*2)
+		for i, k := range s.keys {
+			s.index[k] = i
+		}
+		s.keys = nil
+		s.index[key] = len(s.entries)
+		s.entries = append(s.entries, value)
+		return true
+	}
+
+	s.keys = append(s.keys, key)
 	s.entries = append(s.entries, value)
 	return true
 }
@@ -57,11 +93,16 @@ type orderedSet[V any] struct {
 }
 
 func newOrderedSet[V any](cap int) *orderedSet[V] {
-	return &orderedSet[V]{
-		overwrite: false,
-		entries:   make([]V, 0, cap),
-		index:     make(map[any]int, cap),
+	s := &orderedSet[V]{}
+	if cap > 0 {
+		s.entries = make([]V, 0, cap)
+		if cap > orderedMapHashThreshold {
+			s.index = make(map[any]int, cap)
+		} else {
+			s.keys = make([]any, 0, cap)
+		}
 	}
+	return s
 }
 
 func (s *orderedSet[V]) set(key V) bool {
@@ -71,6 +112,7 @@ func (s *orderedSet[V]) set(key V) bool {
 // objectRelation contains metadata about the list of related objects and
 // the relation type itself.
 type objectRelation struct {
+	name    string
 	relTyp  attrs.RelationType
 	objects orderedMap[*object]
 }
@@ -96,7 +138,21 @@ type object struct {
 	obj attrs.Definer
 
 	// the direct relations of the object (multiple)
-	relations map[string]*objectRelation
+	relations []objectRelation
+}
+
+func (o *object) getOrAddRelation(name string, relTyp attrs.RelationType) *objectRelation {
+	for i := range o.relations {
+		if o.relations[i].name == name {
+			return &o.relations[i]
+		}
+	}
+	o.relations = append(o.relations, objectRelation{
+		name:    name,
+		relTyp:  relTyp,
+		objects: orderedMap[*object]{overwrite: true},
+	})
+	return &o.relations[len(o.relations)-1]
 }
 
 // the rootObject provides the top layer of the [rows] structure.
@@ -344,17 +400,7 @@ chainLoop:
 			break chainLoop
 		}
 
-		var next, ok = current.relations[part.chain]
-		if !ok {
-			if current.relations == nil {
-				current.relations = make(map[string]*objectRelation)
-			}
-			next = &objectRelation{
-				relTyp:  part.relTyp,
-				objects: orderedMap[*object]{overwrite: true},
-			}
-			current.relations[part.chain] = next
-		}
+		var next = current.getOrAddRelation(part.chain, part.relTyp)
 
 		child, ok := next.objects.get(part.uniqueValue)
 		if !ok {
@@ -362,11 +408,13 @@ chainLoop:
 			child = &object{
 				uniqueValue: part.uniqueValue,
 				obj:         part.object,
+				fieldDefs:   part.defs,
 			}
 
 			if part.through != nil {
 				// If there is a through object, we need to set it
 				child.through = part.through
+				child.throughDefs = part.throughDefs
 			}
 
 			next.objects.set(part.uniqueValue, child)
@@ -674,18 +722,7 @@ func (r *rows[T]) queryPreloads(ctx context.Context, preload *Preload) error {
 		}
 
 		for _, parentObj := range parentObjs {
-			relationMap, ok := parentObj.relations[preload.FieldName]
-			if !ok {
-				if parentObj.relations == nil {
-					parentObj.relations = make(map[string]*objectRelation)
-				}
-				relationMap = &objectRelation{
-					relTyp:  preload.Rel.Type(),
-					objects: orderedMap[*object]{overwrite: true},
-				}
-				parentObj.relations[preload.FieldName] = relationMap
-			}
-
+			relationMap := parentObj.getOrAddRelation(preload.FieldName, preload.Rel.Type())
 			relationMap.objects.set(primaryVal, obj)
 		}
 	}
@@ -715,7 +752,9 @@ func (r *rows[T]) compile(ctx context.Context) (count int, rowIter iter.Seq2[*Ro
 			)
 		}
 
-		for relName, rel := range obj.relations {
+		for i := range obj.relations {
+			rel := &obj.relations[i]
+			relName := rel.name
 			var relatedObjects = make([]Relation, 0, rel.objects.length())
 			for _, relatedObj := range rel.objects.entries {
 				if relatedObj == nil {
@@ -840,7 +879,9 @@ type chainPart struct {
 	chain       string
 	uniqueValue any
 	object      attrs.Definer
+	defs        attrs.Definitions
 	through     attrs.Definer
+	throughDefs attrs.Definitions
 }
 
 // buildChainParts builds a chain of parts from the actual field to the parent field.
@@ -937,7 +978,9 @@ func (r *rows[T]) buildChainParts(ctx context.Context, actualField *scannableFie
 			chain:       cur.chainPart,
 			uniqueValue: pk,
 			object:      inst,
+			defs:        defs,
 			through:     cur.through,
+			throughDefs: cur.throughDefs,
 		}
 
 		idx++
@@ -955,7 +998,11 @@ func (r *rows[T]) buildChainParts(ctx context.Context, actualField *scannableFie
 	//
 	// this logic is kept in line in [QuerySet.All] before generating the root row.
 	if len(validChain) > 0 && validChain[0].through != nil {
-		var uq, err = GetUniqueKey(ctx, validChain[0].through)
+		var throughKeyTarget any = validChain[0].through
+		if validChain[0].throughDefs != nil {
+			throughKeyTarget = validChain[0].throughDefs
+		}
+		var uq, err = GetUniqueKey(ctx, throughKeyTarget)
 		if err != nil {
 			panic(fmt.Sprintf("error getting unique key for through model %T: %v", validChain[0].through, err))
 		}

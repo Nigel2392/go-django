@@ -566,13 +566,9 @@ func (plan *scanPlan) apply(
 		sf.defs = plan.defs[e.slotIdx]
 		sf.pk = plan.pks[e.slotIdx]
 
-		// Phantom entry: use primary field, not part of output
+		// Phantom entry: internal chain node, not part of output
 		if e.isPhantom {
-			if plan.defs[e.slotIdx] != nil {
-				sf.field = plan.defs[e.slotIdx].Primary()
-			} else {
-				sf.field = nil
-			}
+			sf.field = nil
 			sf.idx = -1
 			continue
 		}
