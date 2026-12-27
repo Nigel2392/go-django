@@ -1,7 +1,8 @@
 $dirname = Split-Path -Parent $MyInvocation.MyCommand.Path
 $dirname = Split-Path -Leaf $dirname
 
-$BASE_TEST_DIR = "./src/... ./queries/... ./contrib/..."
+$CORE_TEST_DIR = "./src/..."
+$DB_TEST_DIR = "./queries/... ./contrib/..."
 $DOCKER_COMPOSE_FILE = "./test-databases.docker-compose.yml"
 
 # Reset test docker containers
@@ -101,6 +102,29 @@ $errors = @(
 
 )
 
+# Run DB-agnostic core tests once globally
+$coreCmd = "go test -p=1 -tags=`"testing_auth test`" --timeout=30s"
+if ($flags.verbose) {
+    $coreCmd += " -v"
+}
+if ($flags.failslow -ne $true) {
+    $coreCmd += " --failfast"
+}
+$coreCmd += " $CORE_TEST_DIR"
+
+Write-Host "Running core tests (db-agnostic)"
+Write-Host "Command: $coreCmd"
+Write-Host "----------------------------------------"
+Invoke-Expression $coreCmd
+if ($LASTEXITCODE -ne 0) {
+    $errors += "core"
+    Write-Host "Core tests failed"
+    Write-Host "----------------------------------------"
+} else {
+    Write-Host "Core tests passed"
+    Write-Host "----------------------------------------"
+}
+
 # Run tests for each database type
 foreach ($Database in $testsToRun) {
 
@@ -112,7 +136,7 @@ foreach ($Database in $testsToRun) {
         $cmd += " --failfast"
     }
     
-    $cmd += " $BASE_TEST_DIR"
+    $cmd += " $DB_TEST_DIR"
 
     Write-Host "Running tests for $Database"
     Write-Host "Command: $cmd"

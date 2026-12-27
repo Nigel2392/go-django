@@ -148,7 +148,7 @@ func (f *FieldInfo[T]) WriteFields(sb *builder.BaseBuilder, inf *expr.Expression
 
 	// If the field has a through relation, write the fields of the through relation first
 	//
-	// This logic matches in [getScannableFields]
+	// This logic matches [Scanner] and [compileValuePlan].
 	if f.Through != nil {
 		for _, field := range f.Through.Fields {
 			if written {

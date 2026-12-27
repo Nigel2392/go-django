@@ -30,6 +30,7 @@ import (
 	"github.com/Nigel2392/go-django/contrib/treenode"
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
+	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	django "github.com/Nigel2392/go-django/src"
@@ -234,10 +235,34 @@ func newCategoryTestEnv(t *testing.T, user authentication.User, perms *testPermT
 		return env.user
 	}))
 
-	tables := quest.Table(t, &categories.Category{})
+	tables := quest.Table(t, &translations.Locale{}, &categories.Category{})
 	tables.IfNotExists = true
 	tables.Create()
 	t.Cleanup(tables.Drop)
+
+	seedTags := []trans.Tag{
+		trans.DefaultLocale(),
+		trans.English,
+		trans.Dutch,
+		trans.German,
+		trans.French,
+		trans.CountryBelgium,
+		trans.NewTag("nl", countries.BE),
+		trans.FromCountry(countries.DE),
+	}
+	seenLocales := make(map[string]struct{}, len(seedTags))
+	seedLocales := make([]*translations.Locale, 0, len(seedTags))
+	for _, tag := range seedTags {
+		key := tag.String()
+		if _, ok := seenLocales[key]; ok {
+			continue
+		}
+		seenLocales[key] = struct{}{}
+		seedLocales = append(seedLocales, &translations.Locale{LanguageTag: tag})
+	}
+	if _, err := queries.GetQuerySet(&translations.Locale{}).WithContext(t.Context()).BulkCreate(seedLocales); err != nil {
+		t.Fatalf("seed locales failed: %v", err)
+	}
 
 	schema, err := migrator.GetSchemaEditor(db.Driver())
 	if err != nil {
@@ -1697,12 +1722,12 @@ func TestCategoryTreeAdminMoveView(t *testing.T) {
 		t.Fatalf("Phones moved across locales: URLPath=%q", got)
 	}
 
-	// 6. Nonexistent / invalid ID -> 404.
+	// 6. Nonexistent -> 404, invalid ID -> 400.
 	if rec := env.get("/staff/apps/shop/category/move/99999/"); rec.Code != http.StatusNotFound {
 		t.Fatalf("GET nonexistent move -> %d, want 404", rec.Code)
 	}
-	if rec := env.get("/staff/apps/shop/category/move/not-an-id/"); rec.Code != http.StatusNotFound {
-		t.Fatalf("GET invalid move -> %d, want 404", rec.Code)
+	if rec := env.get("/staff/apps/shop/category/move/not-an-id/"); rec.Code != http.StatusBadRequest {
+		t.Fatalf("GET invalid move -> %d, want 400", rec.Code)
 	}
 }
 

@@ -133,6 +133,8 @@ func Retrieve(nameOrType any) (*Driver, bool) {
 		return v, true
 	case interface{ Driver() driver.Driver }:
 		return Retrieve(reflect.TypeOf(v.Driver()))
+	case interface{ Driver() *Driver }:
+		return v.Driver(), true
 	}
 	panic("nameOrType must be a string, reflect.Type, or driver.Driver")
 }
@@ -157,14 +159,13 @@ func Open(ctx context.Context, driverName, dsn string, opts ...OpenOption) (Data
 
 // DatabaseError converts a driver error to a [errors.DatabaseError] and a boolean indicating
 // whether the driver was able to convert the error.
-func DatabaseError(driverOrName any, err error) (errors.DatabaseError, error, bool) {
+func DatabaseError(driverOrName any, err error) (errors.DatabaseError, error) {
 	var d, ok = Retrieve(driverOrName)
 	if !ok || d == nil || d.BuildDatabaseError == nil {
-		return nil, err, false
+		return nil, err
 	}
 
-	var dbErr = d.BuildDatabaseError(err)
-	return dbErr, dbErr, true
+	return d.BuildDatabaseError(err), nil
 }
 
 // databaseError is used internally to convert a driver error to a

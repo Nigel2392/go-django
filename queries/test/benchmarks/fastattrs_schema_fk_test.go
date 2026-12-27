@@ -31,9 +31,8 @@ var (
 				Default: uint64(0),
 			})
 			s.Field(&m.Title)
-			s.Field(&m.Author, fattrs.Config[*FastAttrsSchemaBenchmarkBook, *FastAttrsSchemaBenchmarkAuthor]{
-				Column:        "author_id",
-				RelForeignKey: attrs.Relate(&FastAttrsSchemaBenchmarkAuthor{}, "", nil),
+			s.ForeignKey(&m.Author, fastSchemaAuthorSchema, fattrs.Config[*FastAttrsSchemaBenchmarkBook, *FastAttrsSchemaBenchmarkAuthor]{
+				Column: "author_id",
 				Attributes: map[string]interface{}{
 					attrs.AttrReverseAliasKey: "Books",
 				},

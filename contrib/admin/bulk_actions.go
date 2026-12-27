@@ -119,13 +119,19 @@ func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request,
 		// Filter the queryset by selected primary keys only after validating bulk action permissions so unauthorized requests cannot alter the view queryset.
 		var listSelected = r.PostForm["list__row_select"]
 		if len(listSelected) > 0 {
-			var meta = attrs.GetModelMeta(m.BulkActions.Model.GetObject())
-			var defs = meta.Definitions()
-			var primaryField = defs.Primary()
+			var obj = m.BulkActions.Model.GetObject()
+			var primaryField = attrs.GetModelMeta(obj).Primary()
+			var parsedPKs, err = queries.ParsePrimaryKeys(obj, listSelected)
+			if err != nil {
+				return nil, nil, except.Fail(
+					http.StatusBadRequest,
+					trans.T(r.Context(), "Invalid primary key"),
+				)
+			}
 
 			qs = qs.Filter(
 				fmt.Sprintf("%s__in", primaryField.Name()),
-				listSelected,
+				parsedPKs,
 			)
 		}
 

@@ -641,7 +641,7 @@ func TestVirtualFieldsQuerySetRelatedSubqueryLookupFilter(t *testing.T) {
 	defer rootDelete(0)
 
 	var rows, err = queries.GetQuerySet(&TestStructSubueryVFRelatedRoot{}).
-		Select("*", "Related.*").
+		Select("*", "Related.*", "Related.TargetTestStruct.*").
 		Filter("Related.TestStructName__in", []string{
 			strings.ToUpper(refObjs[0].Name),
 			strings.ToUpper(refObjs[1].Name),

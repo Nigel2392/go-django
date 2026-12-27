@@ -1294,6 +1294,9 @@ func TestPermBulk_CustomActionSingleAndMultiplePermissions(t *testing.T) {
 	// 4. PermissionsFn AND Permissions on BaseBulkAction must BOTH pass
 	t.Run("permissions_fn_combined_with_permissions_slice", func(t *testing.T) {
 		resetAll()
+		if _, err := queries.GetQuerySet(&TestItem{}).Filter("ID", item1.ID).Select("Active").Update(&TestItem{Active: true}); err != nil {
+			t.Fatalf("failed to reset item1.Active: %v", err)
+		}
 		p := newMockPermissionTester(false)
 		p.AllowAdmin = false
 		p.Grant(

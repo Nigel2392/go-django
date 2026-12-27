@@ -474,6 +474,14 @@ func (r *ptrField[M, V]) StructField() *reflect.StructField {
 	return fld
 }
 
+func (r *ptrField[M, V]) CanDirectScan() bool {
+	if r.defs != nil && reflect.TypeOf(r.obj) != reflect.TypeOf(r.defs.Instance()) {
+		return false
+	}
+	opts := r.useOpts()
+	return bitcheck.Isnt(opts.flags, schemaDirectScanSkipFlags) && isDirectDestType[V]() && r.Rel() == nil && r.StructField() != nil
+}
+
 func (r *ptrField[M, V]) Name() string {
 	if r.opts != nil {
 		return r.opts.fieldName

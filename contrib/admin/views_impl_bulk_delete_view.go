@@ -83,16 +83,23 @@ func (v AdminBulkDeleteView[T]) Bind(_ http.ResponseWriter, r *http.Request) (vi
 		))
 	}
 
-	primary := attrs.GetModelMeta(v.Model.GetObject()).Definitions().Primary()
+	primary := attrs.GetModelMeta(v.Model.GetObject()).Primary()
 	if primary == nil {
 		return nil, except.RaiseInternalServerError(
 			trans.T(r.Context(), "Model %s has no primary key field", v.Model.GetLabel(r.Context())),
 		)
 	}
 
+	parsedPKs, err := queries.ParsePrimaryKeys(v.Model.GetObject(), pkList)
+	if err != nil {
+		return denyOrErr(except.RaiseBadRequest(
+			trans.T(r.Context(), "Invalid primary key in bulk delete"),
+		))
+	}
+
 	qs := v.getQuerySet(r, adminSite)
 	rows, err := qs.
-		Filter(fmt.Sprintf("%s__in", primary.Name()), pkList).
+		Filter(fmt.Sprintf("%s__in", primary.Name()), parsedPKs).
 		All()
 	if err != nil {
 		if except.GetServerError(err) != nil {

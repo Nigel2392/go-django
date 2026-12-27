@@ -11,15 +11,6 @@ import (
 )
 
 var (
-	fast_schema_m2mRel = attrs.Relate(
-		&FastAttrsSchemaBenchmarkM2MTarget{},
-		"", &attrs.ThroughModel{
-			This:   &FastAttrsSchemaBenchmarkM2MThrough{},
-			Source: "SourceModel",
-			Target: "TargetModel",
-		},
-	)
-
 	fastSchemaM2MSourceSchema = &fattrs.Schema[*FastAttrsSchemaBenchmarkM2MSource]{
 		TableName: "fast_m2m_source_bench",
 		Make: func(s *fattrs.Setup[*FastAttrsSchemaBenchmarkM2MSource], m *FastAttrsSchemaBenchmarkM2MSource) {
@@ -28,8 +19,7 @@ var (
 				Default: uint64(0),
 			})
 			s.Field(&m.Title)
-			s.Field(&m.Target, fattrs.Config[*FastAttrsSchemaBenchmarkM2MSource, *queries.RelM2M[*FastAttrsSchemaBenchmarkM2MTarget, *FastAttrsSchemaBenchmarkM2MThrough]]{
-				RelManyToMany: fast_schema_m2mRel,
+			s.ManyToMany(&m.Target, fastSchemaM2MTargetSchema, fastSchemaM2MThroughSchema, "SourceModel", "TargetModel", fattrs.Config[*FastAttrsSchemaBenchmarkM2MSource, *queries.RelM2M[*FastAttrsSchemaBenchmarkM2MTarget, *FastAttrsSchemaBenchmarkM2MThrough]]{
 				Attributes: map[string]interface{}{
 					attrs.AttrReverseAliasKey: "TargetReverse",
 				},
@@ -112,6 +102,47 @@ func BenchmarkFastAttrsSchemaQuerySetManyToMany__NoPreload(b *testing.B) {
 			b.Fatalf("query returned incorrect number of rows, wanted: %d, got: %d", M2M_SOURCES_COUNT, len(rows))
 		}
 	}
+}
+
+// Repeated targets have distinct forward links but share the results of the
+// reverse preload. Match by ID so this also tests unordered query results.
+func TestSchemaPreloadSharedTarget(t *testing.T) {
+	rows, err := queries.GetQuerySet(&FastAttrsSchemaBenchmarkM2MSource{}).
+		Select("*").
+		Preload("Target", "Target.TargetReverse").
+		All()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	seen := make(map[uint64]*FastAttrsSchemaBenchmarkM2MTarget)
+	for _, row := range rows {
+		for _, link := range row.Object.Target.AsList() {
+			target, through := link.Object, link.ThroughObject
+			if through == nil || through.SourceModel != row.Object.ID || through.TargetModel != target.ID {
+				t.Fatalf("incorrect through model for %d -> %d: %+v", row.Object.ID, target.ID, through)
+			}
+			first := seen[target.ID]
+			if first == nil {
+				seen[target.ID] = target
+				continue
+			}
+			if first == target {
+				t.Fatalf("target %d was shared across different forward links", target.ID)
+			}
+			a, b := first.TargetReverse.AsList(), target.TargetReverse.AsList()
+			if len(a) != M2M_TARGETS_PER_SOURCE || len(b) != len(a) {
+				t.Fatalf("unexpected reverse counts %d and %d", len(a), len(b))
+			}
+			for i := range a {
+				if a[i].Object != b[i].Object || a[i].ThroughObject != b[i].ThroughObject {
+					t.Fatalf("reverse link %d of target %d was scanned twice", i, target.ID)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("expected at least one target shared by two sources")
 }
 
 func BenchmarkFastAttrsSchemaQuerySetManyToMany__Select(b *testing.B) {

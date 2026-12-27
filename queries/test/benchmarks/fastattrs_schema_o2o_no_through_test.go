@@ -35,10 +35,9 @@ var (
 				Default: int32(0),
 			})
 			s.Field(&m.Title)
-			s.Field(&m.Target, fattrs.Config[*FastAttrsSchemaBenchmarkO2ONoThroughMain, *FastAttrsSchemaBenchmarkO2ONoThroughTarget]{
+			s.OneToOne(&m.Target, fastSchemaO2OTargetSchema, fattrs.Config[*FastAttrsSchemaBenchmarkO2ONoThroughMain, *FastAttrsSchemaBenchmarkO2ONoThroughTarget]{
 				Config: attrs.Config{
-					Column:      "target_id",
-					RelOneToOne: attrs.Relate(&FastAttrsSchemaBenchmarkO2ONoThroughTarget{}, "", nil),
+					Column: "target_id",
 					Attributes: map[string]interface{}{
 						attrs.AttrReverseAliasKey: "MainReverse",
 					},

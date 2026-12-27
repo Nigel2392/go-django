@@ -95,6 +95,10 @@ type queryWrapperPGX[T pgxQuerier] struct {
 	d    *Driver
 }
 
+func (r *queryWrapperPGX[T]) Driver() *Driver {
+	return r.d
+}
+
 func (c *queryWrapperPGX[T]) Unwrap() any {
 	if unwrapper, ok := any(c.conn).(Unwrapper); ok {
 		return unwrapper.Unwrap()
@@ -117,7 +121,7 @@ func (c *queryWrapperPGX[T]) ExecContext(ctx context.Context, query string, args
 	if err != nil {
 		return nil, databaseError(c.d, err)
 	}
-	return &pgResult{CommandTag: result}, nil
+	return &pgResult{CommandTag: result, d: c.d}, nil
 }
 
 func (c *queryWrapperPGX[T]) QueryRowContext(ctx context.Context, query string, args ...any) SQLRow {
@@ -259,6 +263,10 @@ type pgxRows struct {
 	d *Driver
 }
 
+func (r *pgxRows) Driver() *Driver {
+	return r.d
+}
+
 func (r *pgxRows) Close() error {
 	r.Rows.Close()
 	return nil
@@ -291,6 +299,10 @@ type pgxRow struct {
 	d *Driver
 }
 
+func (r *pgxRow) Driver() *Driver {
+	return r.d
+}
+
 func (r *pgxRow) Scan(dest ...any) error {
 	err := r.Row.Scan(dest...)
 	return databaseError(r.d, err)
@@ -305,6 +317,11 @@ func (r *pgxRow) Err() error {
 
 type pgResult struct {
 	pgconn.CommandTag
+	d *Driver
+}
+
+func (r *pgResult) Driver() *Driver {
+	return r.d
 }
 
 func (p *pgResult) LastInsertId() (int64, error) {

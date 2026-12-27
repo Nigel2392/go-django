@@ -654,7 +654,12 @@ func (qs *TreeQuerySet[E]) AllNodes() ([]E, error) {
 }
 
 func (qs *TreeQuerySet[E]) GetNodeByID(id any) (v E, err error) {
-	row, err := qs.Filter(qs.Meta().PrimaryKey().Name(), id).Get()
+	pk := qs.Meta().PrimaryKey()
+	pkVal, err := queries.ParseFieldValue(pk, id)
+	if err != nil {
+		return v, err
+	}
+	row, err := qs.Filter(pk.Name(), pkVal).Get()
 	if err != nil {
 		return v, err
 	}

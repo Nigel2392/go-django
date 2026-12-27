@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 	sqlite3 "github.com/mattn/go-sqlite3"
 )
 
@@ -162,6 +163,70 @@ func TestMySQLDatabaseError(t *testing.T) {
 	}
 }
 
+func TestPostgresDatabaseError(t *testing.T) {
+	tests := []struct {
+		name     string
+		pgErr    *pgconn.PgError
+		expected errors.DatabaseError
+	}{
+		{"UniqueViolation", &pgconn.PgError{Code: "23505"}, errors.UniqueViolation},
+		{"ForeignKeyViolation", &pgconn.PgError{Code: "23503"}, errors.ForeignKeyViolation},
+		{"NotNullViolation", &pgconn.PgError{Code: "23502"}, errors.NullViolation},
+		{"CheckViolation", &pgconn.PgError{Code: "23514"}, errors.CheckViolation},
+		{"ExclusionViolation", &pgconn.PgError{Code: "23P01"}, errors.ConstraintViolation},
+		{"InvalidTextRepresentation", &pgconn.PgError{Code: "22P02"}, errors.DBTypeMismatch},
+		{"NumericOutOfRange", &pgconn.PgError{Code: "22003"}, errors.DBTypeMismatch},
+		{"CannotCoerce", &pgconn.PgError{Code: "42846"}, errors.InvalidCast},
+		{"StringTooLong", &pgconn.PgError{Code: "22001"}, errors.StringTooLong},
+		{"DateOutOfRange", &pgconn.PgError{Code: "22008"}, errors.DateOutOfRange},
+		{"DivisionByZero", &pgconn.PgError{Code: "22012"}, errors.DivisionByZero},
+		{"EncodingError", &pgconn.PgError{Code: "22021"}, errors.EncodingError},
+		{"SyntaxError", &pgconn.PgError{Code: "42601"}, errors.SyntaxError},
+		{"UndefinedTable", &pgconn.PgError{Code: "42P01"}, errors.InvalidTable},
+		{"DuplicateTable", &pgconn.PgError{Code: "42P07"}, errors.TableExists},
+		{"UndefinedColumn", &pgconn.PgError{Code: "42703"}, errors.InvalidColumn},
+		{"DuplicateColumn", &pgconn.PgError{Code: "42701"}, errors.ColumnExists},
+		{"AmbiguousColumn", &pgconn.PgError{Code: "42702"}, errors.AmbiguousColumn},
+		{"UndefinedFunction", &pgconn.PgError{Code: "42883"}, errors.FunctionNotImplemented},
+		{"PermissionDenied", &pgconn.PgError{Code: "42501"}, errors.PermissionDenied},
+		{"UnsupportedFeature", &pgconn.PgError{Code: "0A000"}, errors.UnsupportedFeature},
+		{"Deadlock", &pgconn.PgError{Code: "40P01"}, errors.DeadlockDetected},
+		{"SerializationFailure", &pgconn.PgError{Code: "40001"}, errors.SerializationFailure},
+		{"NoTransaction", &pgconn.PgError{Code: "25P01"}, errors.NoTransaction},
+		{"TransactionStarted", &pgconn.PgError{Code: "25001"}, errors.TransactionStarted},
+		{"SavepointFailed", &pgconn.PgError{Code: "3B001"}, errors.SavepointFailed},
+		{"LockNotAvailable", &pgconn.PgError{Code: "55P03"}, errors.QueryTimeout},
+		{"QueryCanceled", &pgconn.PgError{Code: "57014"}, errors.QueryCanceled},
+		{"TooManyConnections", &pgconn.PgError{Code: "53300"}, errors.TooManyConnections},
+		{"OutOfMemory", &pgconn.PgError{Code: "53200"}, errors.OutOfMemory},
+		{"DiskFull", &pgconn.PgError{Code: "53100"}, errors.DiskFull},
+		{"IOError", &pgconn.PgError{Code: "58030"}, errors.IOError},
+		{"ConnectionFailed", &pgconn.PgError{Code: "08001"}, errors.ConnectionFailed},
+		{"ConnectionClosed", &pgconn.PgError{Code: "08003"}, errors.ConnectionClosed},
+		{"ConnectionLost", &pgconn.PgError{Code: "08006"}, errors.ConnectionLost},
+		{"ProtocolError", &pgconn.PgError{Code: "08P01"}, errors.ProtocolError},
+		{"AuthFailed", &pgconn.PgError{Code: "28P01"}, errors.AuthenticationFailed},
+		{"DataCorrupted", &pgconn.PgError{Code: "XX001"}, errors.CorruptedData},
+		{"Fallback_Syntax", &pgconn.PgError{Code: "99999", Message: "some syntax error"}, errors.SyntaxError},
+		{"UnknownError", &pgconn.PgError{Code: "99999", Message: "some unknown error"}, errors.InternalError},
+	}
+
+	d, _ := drivers.Retrieve(drivers.POSTGRES_DRIVER_NAME)
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := d.BuildDatabaseError(test.pgErr)
+			if got == nil {
+				t.Errorf("Expected %v, got nil", test.expected)
+				return
+			}
+			if got.Code() != test.expected.Code() {
+				t.Errorf("Expected code %s, got %s", test.expected.Code(), got.Code())
+			}
+		})
+	}
+}
+
 type testDatabaseError struct {
 	execStr         string
 	exec            func(ctx context.Context, which string, db drivers.Database) (any, error)
@@ -180,9 +245,8 @@ func whichIs(which string, exclusions []string) bool {
 
 func TestDatabaseErrors(t *testing.T) {
 	var which, db = testdb.Open()
-	if which == "postgres" || which == "mysql_local" {
-		// postgres is unsupported FOR NOW
-		t.Skip("Skipping database error tests for PostgreSQL (NYI) and MySQL Local (unsupported)")
+	if which == "mysql_local" {
+		t.Skip("Skipping database error tests for MySQL Local (unsupported)")
 		return
 	}
 

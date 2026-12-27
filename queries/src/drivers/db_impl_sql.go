@@ -43,6 +43,10 @@ type queryWrapper[T stdlibQuerier] struct {
 	d    *Driver
 }
 
+func (r *queryWrapper[T]) Driver() *Driver {
+	return r.d
+}
+
 func (d *queryWrapper[T]) Unwrap() any {
 	if unwrapper, ok := any(d.conn).(Unwrapper); ok {
 		return unwrapper.Unwrap()
@@ -168,9 +172,17 @@ func (r *sqlRowWrapper) Err() error {
 	return databaseError(r.d, r.Row.Err())
 }
 
+func (r *sqlRowWrapper) Driver() *Driver {
+	return r.d
+}
+
 type sqlRowsWrapper struct {
 	*sql.Rows
 	d *Driver
+}
+
+func (r *sqlRowsWrapper) Driver() *Driver {
+	return r.d
 }
 
 func (r *sqlRowsWrapper) Scan(dest ...any) error {

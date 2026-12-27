@@ -65,10 +65,7 @@ func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.Relatio
 		))
 	}
 
-	var (
-		fieldType  = field.Type()
-		fieldValue = field.GetValue()
-	)
+	var fieldValue = field.GetValue()
 
 	switch relTyp {
 	case attrs.RelManyToOne:
@@ -86,22 +83,27 @@ func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.Relatio
 			relatedObject = relatedObjects[0].Model()
 		}
 
-		switch {
-		case fieldType.Implements(_TYP_RELVALUE):
-			// If the field is a RelationValue, we can set the related object directly
-			var rel = fieldValue.(RelationValue)
+		switch rel := fieldValue.(type) {
+		case RelationValue:
 			rel.SetValue(relatedObject)
 			field.SetValue(rel, true)
-
-		case fieldType.Implements(_TYP_DEFINER):
-			// If the field is a Definer, we can set the related object directly
-			// This is useful for fields that are not RelationValue but still need to be set
+		case attrs.Definer:
 			field.SetValue(relatedObject, true)
 		default:
-			return errors.TypeMismatch.WithCause(fmt.Errorf(
-				"expected field %s to be a RelationValue or Definer, got %s",
-				relName, fieldType,
-			))
+			fieldType := field.Type()
+			switch {
+			case fieldType.Implements(_TYP_RELVALUE):
+				var rel = fieldValue.(RelationValue)
+				rel.SetValue(relatedObject)
+				field.SetValue(rel, true)
+			case fieldType.Implements(_TYP_DEFINER):
+				field.SetValue(relatedObject, true)
+			default:
+				return errors.TypeMismatch.WithCause(fmt.Errorf(
+					"expected field %s to be a RelationValue or Definer, got %s",
+					relName, fieldType,
+				))
+			}
 		}
 
 	case attrs.RelOneToMany:
@@ -117,31 +119,33 @@ func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.Relatio
 			dm.DataStore().SetValue(relName, related)
 		}
 
-		switch {
-		case fieldType == reflect.TypeOf(related):
-			// If the field is a slice of Definer, we can set the related objects directly
+		switch rel := fieldValue.(type) {
+		case []attrs.Definer:
 			field.SetValue(related, true)
-
-		case fieldType.Implements(_TYP_MULTI_RELVALUE):
-			// If the field is a RelationValue, we can set the related objects directly
-			var rel = fieldValue.(MultiRelationValue)
+		case MultiRelationValue:
 			rel.SetValues(related)
 			field.SetValue(rel, true)
-
-		case fieldType.Kind() == reflect.Slice:
-			// If the field is a slice, we can set the related objects directly after
-			// converting them to the appropriate type.
-			var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
-			for i, relatedObj := range relatedObjects {
-				slice.Index(i).Set(reflect.ValueOf(relatedObj.Model()))
-			}
-			field.SetValue(slice.Interface(), true)
-
 		default:
-			return errors.TypeMismatch.WithCause(fmt.Errorf(
-				"expected field %s to be a MultiRelationValue, slice of Definer, or slice of Relation, got %s",
-				relName, fieldType,
-			))
+			fieldType := field.Type()
+			switch {
+			case fieldType == reflect.TypeOf(related):
+				field.SetValue(related, true)
+			case fieldType.Implements(_TYP_MULTI_RELVALUE):
+				var rel = fieldValue.(MultiRelationValue)
+				rel.SetValues(related)
+				field.SetValue(rel, true)
+			case fieldType.Kind() == reflect.Slice:
+				var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
+				for i, relatedObj := range relatedObjects {
+					slice.Index(i).Set(reflect.ValueOf(relatedObj.Model()))
+				}
+				field.SetValue(slice.Interface(), true)
+			default:
+				return errors.TypeMismatch.WithCause(fmt.Errorf(
+					"expected field %s to be a MultiRelationValue, slice of Definer, or slice of Relation, got %s",
+					relName, fieldType,
+				))
+			}
 		}
 
 	case attrs.RelOneToOne:
@@ -159,32 +163,38 @@ func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.Relatio
 			relatedObject = relatedObjects[0]
 		}
 
-		switch {
-		case fieldType.Implements(_TYP_RELVALUE):
-			var rel = fieldValue.(RelationValue)
+		switch rel := fieldValue.(type) {
+		case RelationValue:
 			rel.SetValue(relatedObject.Model())
 			field.SetValue(rel, true)
-
-		case fieldType.Implements(_TYP_THROUGH_RELVALUE):
-			// If the field is a SettableThroughRelation, we can set the related object directly
-			var rel = fieldValue.(ThroughRelationValue)
+		case ThroughRelationValue:
 			rel.SetValue(relatedObject.Model(), relatedObject.Through())
 			field.SetValue(rel, true)
-
-		case fieldType.Implements(_TYP_REL):
-			// If the field is a Relation, we can set the related object directly
+		case Relation:
 			field.SetValue(relatedObject, true)
-
-		case fieldType.Implements(_TYP_DEFINER):
-
-			// If the field is a Definer, we can set the related object directly
+		case attrs.Definer:
 			field.SetValue(relatedObject.Model(), true)
-
 		default:
-			return errors.TypeMismatch.WithCause(fmt.Errorf(
-				"expected field %s to be a RelationValue, ThroughRelationValue, Relation, or Definer, got %s",
-				relName, fieldType,
-			))
+			fieldType := field.Type()
+			switch {
+			case fieldType.Implements(_TYP_RELVALUE):
+				var rel = fieldValue.(RelationValue)
+				rel.SetValue(relatedObject.Model())
+				field.SetValue(rel, true)
+			case fieldType.Implements(_TYP_THROUGH_RELVALUE):
+				var rel = fieldValue.(ThroughRelationValue)
+				rel.SetValue(relatedObject.Model(), relatedObject.Through())
+				field.SetValue(rel, true)
+			case fieldType.Implements(_TYP_REL):
+				field.SetValue(relatedObject, true)
+			case fieldType.Implements(_TYP_DEFINER):
+				field.SetValue(relatedObject.Model(), true)
+			default:
+				return errors.TypeMismatch.WithCause(fmt.Errorf(
+					"expected field %s to be a RelationValue, ThroughRelationValue, Relation, or Definer, got %s",
+					relName, fieldType,
+				))
+			}
 		}
 
 	case attrs.RelManyToMany:
@@ -195,47 +205,51 @@ func setRelatedObjects(ctx context.Context, relName string, relTyp attrs.Relatio
 			dm.DataStore().SetValue(relName, relatedObjects)
 		}
 
-		switch {
-		case fieldType.Implements(_TYP_MULTI_THROUGH_RELVALUE):
-			// If the field is a SettableMultiRelation, we can set the related objects directly
-			var rel = fieldValue.(MultiThroughRelationValue)
+		switch rel := fieldValue.(type) {
+		case MultiThroughRelationValue:
 			rel.SetValues(relatedObjects)
 			field.SetValue(rel, true)
-
-		case fieldType.Implements(_TYP_MULTI_RELVALUE):
-			// If the field is a SettableMultiRelation, we can set the related objects directly
-			var rel = fieldValue.(MultiRelationValue)
+		case MultiRelationValue:
 			var definerList = make([]attrs.Definer, len(relatedObjects))
 			for i, relatedObj := range relatedObjects {
 				definerList[i] = relatedObj.Model()
 			}
 			rel.SetValues(definerList)
 			field.SetValue(rel, true)
-
-		case fieldType.Kind() == reflect.Slice && fieldType.Elem().Implements(_TYP_REL):
-			// If the field is a slice, we can set the related objects directly
-			var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
-			for i, relatedObj := range relatedObjects {
-				slice.Index(i).Set(reflect.ValueOf(relatedObj))
-			}
-			// fieldDefs.Set(relName, slice.Interface())
-			field.SetValue(slice.Interface(), true)
-
-		case fieldType.Kind() == reflect.Slice && fieldType.Elem().Implements(_TYP_DEFINER):
-			// If the field is a slice of Definer, we can set the related objects directly
-			var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
-			for i, relatedObj := range relatedObjects {
-				var relatedDefiner = relatedObj.Model()
-				slice.Index(i).Set(reflect.ValueOf(relatedDefiner))
-			}
-			// fieldDefs.Set(relName, slice.Interface())
-			field.SetValue(slice.Interface(), true)
-
 		default:
-			return errors.TypeMismatch.WithCause(fmt.Errorf(
-				"expected field %s to be a SettableMultiRelation, SettableMultiThroughRelation, or a slice of Relation/Definer, got %s",
-				relName, fieldType,
-			))
+			fieldType := field.Type()
+			switch {
+			case fieldType.Implements(_TYP_MULTI_THROUGH_RELVALUE):
+				var rel = fieldValue.(MultiThroughRelationValue)
+				rel.SetValues(relatedObjects)
+				field.SetValue(rel, true)
+			case fieldType.Implements(_TYP_MULTI_RELVALUE):
+				var rel = fieldValue.(MultiRelationValue)
+				var definerList = make([]attrs.Definer, len(relatedObjects))
+				for i, relatedObj := range relatedObjects {
+					definerList[i] = relatedObj.Model()
+				}
+				rel.SetValues(definerList)
+				field.SetValue(rel, true)
+			case fieldType.Kind() == reflect.Slice && fieldType.Elem().Implements(_TYP_REL):
+				var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
+				for i, relatedObj := range relatedObjects {
+					slice.Index(i).Set(reflect.ValueOf(relatedObj))
+				}
+				field.SetValue(slice.Interface(), true)
+			case fieldType.Kind() == reflect.Slice && fieldType.Elem().Implements(_TYP_DEFINER):
+				var slice = reflect.MakeSlice(fieldType, len(relatedObjects), len(relatedObjects))
+				for i, relatedObj := range relatedObjects {
+					var relatedDefiner = relatedObj.Model()
+					slice.Index(i).Set(reflect.ValueOf(relatedDefiner))
+				}
+				field.SetValue(slice.Interface(), true)
+			default:
+				return errors.TypeMismatch.WithCause(fmt.Errorf(
+					"expected field %s to be a SettableMultiRelation, SettableMultiThroughRelation, or a slice of Relation/Definer, got %s",
+					relName, fieldType,
+				))
+			}
 		}
 	default:
 		// panic(fmt.Sprintf("unknown relation type %s for field %s in %T", relTyp, relName, obj))

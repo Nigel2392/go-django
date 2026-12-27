@@ -85,10 +85,17 @@ func (rl *RelFK[T]) GetValue() attrs.Definer {
 	return rl.Object
 }
 
+type relEntry[V any] struct {
+	key any
+	val V
+}
+
+func (e relEntry[V]) uniqueKey() any { return e.key }
+
 type RelRevFK[ModelType attrs.Definer] struct {
-	Parent          *ParentInfo                            `json:"-"` // The parent model instance
-	relations       *orderedmap.OrderedMap[any, ModelType] `json:"-"` // The related objects
-	relatedQuerySet *RelOneToManyQuerySet[ModelType]       `json:"-"` // The query set for this relation
+	Parent          *ParentInfo                        `json:"-"` // The parent model instance
+	relations       orderedMap[relEntry[ModelType]]    `json:"-"` // The related objects
+	relatedQuerySet *RelOneToManyQuerySet[ModelType]   `json:"-"` // The query set for this relation
 }
 
 func (rl *RelRevFK[T]) MarshalJSON() ([]byte, error) {
@@ -118,23 +125,30 @@ func (rl *RelRevFK[T]) CCopy(ctx context.Context, state *clone.State, dst *RelRe
 		}
 	}
 
-	return state.Copy(
-		ctx, &dst.relations, rl.relations,
-		clone.StateCopyCaller[**orderedmap.OrderedMap[any, T], *orderedmap.OrderedMap[any, T], *RelRevFK[T]]{
-			Dst:  &dst.relations,
-			Src:  rl.relations,
-			From: rl,
-		},
-	)
+	if n := rl.relations.length(); n > 0 {
+		dst.relations.reset(n, true)
+		for i := range rl.relations.entries {
+			var valCopy T
+			if err := state.Copy(
+				ctx, &valCopy, rl.relations.entries[i].val,
+				clone.StateCopyCaller[*T, T, *RelRevFK[T]]{
+					Dst:  &valCopy,
+					Src:  rl.relations.entries[i].val,
+					From: rl,
+				},
+			); err != nil {
+				return err
+			}
+			dst.relations.set(rl.relations.entries[i].key, relEntry[T]{key: rl.relations.entries[i].key, val: valCopy})
+		}
+	}
+	return nil
 }
 
 func (rl *RelRevFK[T]) BindToModel(parent attrs.Definer, parentField attrs.Field) error {
 	rl.Parent = &ParentInfo{
 		Object: parent,
 		Field:  parentField,
-	}
-	if rl.relations == nil {
-		rl.relations = orderedmap.NewOrderedMap[any, T]()
 	}
 	return nil
 }
@@ -147,16 +161,18 @@ func (rl *RelRevFK[T]) Objects() *RelOneToManyQuerySet[T] {
 }
 
 func (rl *RelRevFK[T]) Cache() *orderedmap.OrderedMap[any, T] {
-	if rl.relations == nil {
-		rl.relations = orderedmap.NewOrderedMap[any, T]()
+	m := orderedmap.NewOrderedMap[any, T]()
+	for i := range rl.relations.entries {
+		m.Set(rl.relations.entries[i].key, rl.relations.entries[i].val)
 	}
-	return rl.relations
+	return m
 }
 
 // SetValues sets the related objects on the relation.
 func (rl *RelRevFK[T]) SetValues(objects []attrs.Definer) {
-	if rl.relations == nil {
-		rl.relations = orderedmap.NewOrderedMap[any, T]()
+	rl.relations.overwrite = true
+	if rl.relations.entries == nil && len(objects) > 0 {
+		rl.relations.entries = make([]relEntry[T], 0, len(objects))
 	}
 
 	for _, obj := range objects {
@@ -178,19 +194,19 @@ func (rl *RelRevFK[T]) SetValues(objects []attrs.Definer) {
 			}
 		}
 
-		rl.relations.Set(uniqueKey, obj.(T))
+		rl.relations.set(uniqueKey, relEntry[T]{key: uniqueKey, val: obj.(T)})
 	}
 }
 
 // GetValues returns the related objects on the relation.
 func (rl *RelRevFK[T]) GetValues() []attrs.Definer {
-	if rl == nil || rl.relations == nil {
+	if rl == nil || rl.relations.length() == 0 {
 		return nil
 	}
 
-	var relatedObjects = make([]attrs.Definer, 0, rl.relations.Len())
-	for relHead := rl.relations.Front(); relHead != nil; relHead = relHead.Next() {
-		relatedObjects = append(relatedObjects, relHead.Value)
+	var relatedObjects = make([]attrs.Definer, len(rl.relations.entries))
+	for i := range rl.relations.entries {
+		relatedObjects[i] = rl.relations.entries[i].val
 	}
 	return relatedObjects
 }
@@ -199,12 +215,12 @@ func (rl *RelRevFK[T]) EmbedderBoundary() {}
 
 // Objects returns the related objects as a slice of ModelType.
 func (rl *RelRevFK[T]) AsList() []T {
-	if rl == nil || rl.relations == nil {
+	if rl == nil || rl.relations.length() == 0 {
 		return nil
 	}
-	var relatedObjects = make([]T, 0, rl.relations.Len())
-	for relHead := rl.relations.Front(); relHead != nil; relHead = relHead.Next() {
-		relatedObjects = append(relatedObjects, relHead.Value)
+	var relatedObjects = make([]T, len(rl.relations.entries))
+	for i := range rl.relations.entries {
+		relatedObjects[i] = rl.relations.entries[i].val
 	}
 	return relatedObjects
 }
@@ -323,11 +339,9 @@ func (rl *RelO2O[T1, T2]) GetValue() (obj attrs.Definer, through attrs.Definer) 
 // This implements the [SettableMultiThroughRelation] interface, which allows setting
 // the related objects and their through objects.
 type RelM2M[ModelType, ThroughModelType attrs.Definer] struct {
-	Parent          *ParentInfo                                                      // The parent model instance
-	relations       *orderedmap.OrderedMap[any, RelO2O[ModelType, ThroughModelType]] // can be changed to slice if needed
-	relatedQuerySet *RelManyToManyQuerySet[ModelType]                                // The query set for this relation
-
-	// relations []RelO2O[T1, T2] // can be changed to OrderedMap if needed
+	Parent          *ParentInfo                                             // The parent model instance
+	relations       orderedMap[relEntry[RelO2O[ModelType, ThroughModelType]]] // The related objects
+	relatedQuerySet *RelManyToManyQuerySet[ModelType]                       // The query set for this relation
 }
 
 func (_ *RelM2M[T1, T2]) EmbedderBoundary() {}
@@ -355,14 +369,24 @@ func (rl *RelM2M[T1, T2]) CCopy(ctx context.Context, state *clone.State, dst *Re
 		}
 	}
 
-	return state.Copy(
-		ctx, &dst.relations, rl.relations,
-		clone.StateCopyCaller[**orderedmap.OrderedMap[any, RelO2O[T1, T2]], *orderedmap.OrderedMap[any, RelO2O[T1, T2]], *RelM2M[T1, T2]]{
-			Dst:  &dst.relations,
-			Src:  rl.relations,
-			From: rl,
-		},
-	)
+	if n := rl.relations.length(); n > 0 {
+		dst.relations.reset(n, true)
+		for i := range rl.relations.entries {
+			var valCopy RelO2O[T1, T2]
+			if err := state.Copy(
+				ctx, &valCopy, rl.relations.entries[i].val,
+				clone.StateCopyCaller[*RelO2O[T1, T2], RelO2O[T1, T2], *RelM2M[T1, T2]]{
+					Dst:  &valCopy,
+					Src:  rl.relations.entries[i].val,
+					From: rl,
+				},
+			); err != nil {
+				return err
+			}
+			dst.relations.set(rl.relations.entries[i].key, relEntry[RelO2O[T1, T2]]{key: rl.relations.entries[i].key, val: valCopy})
+		}
+	}
+	return nil
 }
 
 func (rl *RelM2M[T1, T2]) ParentInfo() *ParentInfo {
@@ -378,10 +402,11 @@ func (rl *RelM2M[T1, T2]) BindToModel(parent attrs.Definer, parentField attrs.Fi
 }
 
 func (rl *RelM2M[T1, T2]) Cache() *orderedmap.OrderedMap[any, RelO2O[T1, T2]] {
-	if rl.relations == nil {
-		rl.relations = orderedmap.NewOrderedMap[any, RelO2O[T1, T2]]()
+	m := orderedmap.NewOrderedMap[any, RelO2O[T1, T2]]()
+	for i := range rl.relations.entries {
+		m.Set(rl.relations.entries[i].key, rl.relations.entries[i].val)
 	}
-	return rl.relations
+	return m
 }
 
 func (rl *RelM2M[T1, T2]) Objects() *RelManyToManyQuerySet[T1] {
@@ -414,13 +439,11 @@ func (rl *RelM2M[T1, T2]) SetValues(rel []Relation) {
 	}
 
 	if len(rel) == 0 {
-		rl.relations = orderedmap.NewOrderedMap[any, RelO2O[T1, T2]]()
-		// rl.relations = make([]RelO2O[T1, T2], 0)
+		rl.relations.reset(0, true)
 		return
 	}
 
-	rl.relations = orderedmap.NewOrderedMap[any, RelO2O[T1, T2]]()
-	// rl.relations = make([]RelO2O[T1, T2], 0, len(rel))
+	rl.relations.reset(len(rel), true)
 	for _, r := range rel {
 		if r == nil {
 			continue
@@ -431,8 +454,6 @@ func (rl *RelM2M[T1, T2]) SetValues(rel []Relation) {
 			Object:        r.Model().(T1),
 			ThroughObject: r.Through().(T2),
 		}
-
-		// rl.relations = append(rl.relations, o2o)
 
 		var uniqueKey any
 		if canPk, ok := r.(canUniqueKey); ok {
@@ -449,43 +470,37 @@ func (rl *RelM2M[T1, T2]) SetValues(rel []Relation) {
 			}
 		}
 
-		rl.relations.Set(uniqueKey, o2o)
+		rl.relations.set(uniqueKey, relEntry[RelO2O[T1, T2]]{key: uniqueKey, val: o2o})
 	}
 }
 
 // GetValues returns the related objects and their through objects.
 func (rl *RelM2M[T1, T2]) GetValues() []Relation {
-	if rl == nil || rl.relations == nil {
+	if rl == nil || rl.relations.length() == 0 {
 		return nil
 	}
-	// var relatedObjects = make([]Relation, len(rl.relations))
-	// for i, rel := range rl.relations {
-	// relatedObjects[i] = &rel
-	// }
-	// return relatedObjects
-	var relatedObjects = make([]Relation, 0, rl.relations.Len())
-	for relHead := rl.relations.Front(); relHead != nil; relHead = relHead.Next() {
-		relatedObjects = append(relatedObjects, &relHead.Value)
+	var relatedObjects = make([]Relation, len(rl.relations.entries))
+	for i := range rl.relations.entries {
+		relatedObjects[i] = &rl.relations.entries[i].val
 	}
 	return relatedObjects
 }
 
 func (rl *RelM2M[T1, T2]) AsList() []RelO2O[T1, T2] {
-	if rl == nil || rl.relations == nil {
+	if rl == nil || rl.relations.length() == 0 {
 		return nil
 	}
 
-	var relatedObjects = make([]RelO2O[T1, T2], 0, rl.relations.Len())
-	for relHead := rl.relations.Front(); relHead != nil; relHead = relHead.Next() {
-		relatedObjects = append(relatedObjects, relHead.Value)
+	var relatedObjects = make([]RelO2O[T1, T2], len(rl.relations.entries))
+	for i := range rl.relations.entries {
+		relatedObjects[i] = rl.relations.entries[i].val
 	}
 	return relatedObjects
 }
 
 func (rl *RelM2M[T1, T2]) Len() int {
-	if rl == nil || rl.relations == nil {
+	if rl == nil {
 		return 0
 	}
-	// return len(rl.relations)
-	return rl.relations.Len()
+	return rl.relations.length()
 }

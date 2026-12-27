@@ -2,14 +2,147 @@ package queries
 
 import (
 	"context"
+	"database/sql/driver"
 	"fmt"
+	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/attrutils"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/models"
+	"github.com/Nigel2392/versatile/scan"
 )
+
+// ParseFieldValue coerces raw into the field's concrete Go type using static
+// FieldDefinition metadata (without allocating a model instance) and returns
+// the database-ready value (calling driver.Valuer when implemented).
+// Returns errors.ValueError on conversion failure and errors.FieldNull on nil/zero.
+func ParseFieldValue(field attrs.FieldDefinition, raw any) (any, error) {
+	if field == nil {
+		return nil, errors.FieldNotFound.Wrap("field definition is nil")
+	}
+
+	for rel := field.Rel(); rel != nil; rel = field.Rel() {
+		target := rel.Field()
+		if target == nil {
+			if tm := attrs.GetModelMeta(rel.Model()); tm != nil {
+				target = tm.Primary()
+			}
+		}
+		if target == nil || target == field {
+			break
+		}
+		field = target
+	}
+
+	if raw == nil {
+		return nil, errors.FieldNull.Wrapf("field %q cannot be null", field.Name())
+	}
+
+	ft := field.Type()
+	if ft == nil {
+		return nil, errors.ValueError.Wrapf("field %q has nil type", field.Name())
+	}
+	if ft.Kind() == reflect.Pointer {
+		ft = ft.Elem()
+	}
+
+	rt := reflect.TypeOf(raw)
+	for rt.Kind() == reflect.Pointer {
+		rv := reflect.ValueOf(raw)
+		if rv.IsNil() {
+			return nil, errors.FieldNull.Wrapf("field %q cannot be null", field.Name())
+		}
+		if dv, ok := raw.(driver.Valuer); ok {
+			val, err := dv.Value()
+			if err != nil {
+				return nil, errors.ValueError.WithCause(err)
+			}
+			if val == nil || fields.IsZero(val) {
+				return nil, errors.FieldNull.Wrapf("field %q cannot be null", field.Name())
+			}
+			return val, nil
+		}
+		raw = rv.Elem().Interface()
+		rt = rv.Elem().Type()
+	}
+
+	if rt == ft {
+		return unwrapFieldValue(field, raw)
+	}
+
+	dst := reflect.New(ft)
+	wasSet, err := scan.RScan(dst, raw, scan.SF_DEFAULT)
+	if err != nil {
+		return nil, errors.ValueError.WithCause(err)
+	}
+	if !wasSet {
+		if sc, ok := dst.Interface().(attrs.Scanner); ok {
+			if err := sc.ScanAttribute(raw); err != nil {
+				return nil, errors.ValueError.WithCause(err)
+			}
+			wasSet = true
+		}
+	}
+	if !wasSet {
+		return nil, errors.ValueError.Wrapf("cannot convert %T to %s for field %q", raw, ft, field.Name())
+	}
+
+	if dv, ok := dst.Interface().(driver.Valuer); ok {
+		val, err := dv.Value()
+		if err != nil {
+			return nil, errors.ValueError.WithCause(err)
+		}
+		if val == nil || fields.IsZero(val) {
+			return nil, errors.FieldNull.Wrapf("field %q cannot be null", field.Name())
+		}
+		return val, nil
+	}
+
+	return unwrapFieldValue(field, dst.Elem().Interface())
+}
+
+func unwrapFieldValue(field attrs.FieldDefinition, val any) (any, error) {
+	if dv, ok := val.(driver.Valuer); ok {
+		v, err := dv.Value()
+		if err != nil {
+			return nil, errors.ValueError.WithCause(err)
+		}
+		val = v
+	}
+	if val == nil || fields.IsZero(val) {
+		return nil, errors.FieldNull.Wrapf("field %q cannot be null", field.Name())
+	}
+	return val, nil
+}
+
+func primaryFieldDef(model attrs.Definer) attrs.FieldDefinition {
+	if attrs.IsModelRegistered(model) {
+		return attrs.GetModelMeta(model).Primary()
+	}
+	return attrs.Define(context.Background(), model).Primary()
+}
+
+// ParsePrimaryKey coerces raw into the model's primary key field type using
+// ModelMeta (no model instance allocation for registered models).
+func ParsePrimaryKey(model attrs.Definer, raw any) (any, error) {
+	return ParseFieldValue(primaryFieldDef(model), raw)
+}
+
+// ParsePrimaryKeys coerces a slice of raw values into the model's primary key type.
+func ParsePrimaryKeys[T any](model attrs.Definer, raw []T) ([]any, error) {
+	pk := primaryFieldDef(model)
+	out := make([]any, len(raw))
+	for i, v := range raw {
+		val, err := ParseFieldValue(pk, v)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = val
+	}
+	return out, nil
+}
 
 // CT_GetObject retrieves an object from the database by its identifier.
 //
@@ -51,24 +184,23 @@ func CT_ListObjectsByIDs(obj attrs.Definer) func(ctx context.Context, i []interf
 //
 // It takes an offset, limit, and a slice of IDs as parameters and returns a slice of objects of type T.
 func ListObjectsByIDs[T attrs.Definer, T2 any](object T, offset, limit uint64, ids []T2) ([]T, error) {
+	primaryField := primaryFieldDef(object)
+	parsedIDs, err := ParsePrimaryKeys(object, ids)
+	if err != nil {
+		return nil, err
+	}
 
-	var (
-		obj          = attrs.NewObject[T](context.Background(), object)
-		definitions  = attrs.Define(context.Background(), obj)
-		primaryField = definitions.Primary()
-	)
-
-	var d, err = GetQuerySet(obj).
+	var d, qErr = GetQuerySet(object).
 		Filter(
 			fmt.Sprintf("%s__in", primaryField.Name()),
-			attrutils.InterfaceList(ids)...,
+			parsedIDs...,
 		).
 		Limit(int(limit)).
 		Offset(int(offset)).
 		All()
 
-	if err != nil {
-		return nil, err
+	if qErr != nil {
+		return nil, qErr
 	}
 
 	var results = make([]T, 0, len(ids))
@@ -112,29 +244,14 @@ func ListObjects[T attrs.Definer](object T, offset, limit uint64, ordering ...st
 //
 // The identifier can be any type, but it is expected to be the primary key of the object.
 func GetObject[T attrs.Definer](object T, identifier any) (T, error) {
-	var obj = attrs.NewObject[T](context.Background(), object)
-	var (
-		defs         = attrs.Define(context.Background(), obj)
-		primaryField = defs.Primary()
-	)
-
-	if err := primaryField.SetValue(identifier, true); err != nil {
-		return obj, errors.ValueError.WithCause(err)
-	}
-
-	primaryValue, err := primaryField.Value()
+	var zero T
+	primaryField := primaryFieldDef(object)
+	primaryValue, err := ParseFieldValue(primaryField, identifier)
 	if err != nil {
-		return obj, errors.ValueError.WithCause(err)
+		return zero, err
 	}
 
-	if fields.IsZero(primaryValue) {
-		return obj, errors.FieldNull.WithCause(fmt.Errorf(
-			"primary field %q cannot be null",
-			primaryField.Name(),
-		))
-	}
-
-	d, err := GetQuerySet(obj).
+	d, err := GetQuerySet(object).
 		Filter(
 			fmt.Sprintf("%s__exact", primaryField.Name()),
 			primaryValue,
@@ -142,7 +259,7 @@ func GetObject[T attrs.Definer](object T, identifier any) (T, error) {
 		Get()
 
 	if err != nil {
-		return obj, err
+		return zero, err
 	}
 
 	return d.Object, nil

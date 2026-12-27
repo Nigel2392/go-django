@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"hash/fnv"
 	"net/url"
-	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -134,8 +133,6 @@ type _stringer interface {
 	String() string
 }
 
-var _stringerType = reflect.TypeOf((*_stringer)(nil)).Elem()
-
 // isZeroKeyVal avoids reflection in attrs.IsZero for common primitive key types while matching its exact semantics.
 func isZeroKeyVal(v any) bool {
 	switch k := v.(type) {
@@ -215,6 +212,11 @@ func GetUniqueKey(ctx context.Context, modelObject any) (any, error) {
 	switch o := modelObject.(type) {
 	case attrs.Definer:
 		obj = o
+		if !attrs.ThroughModelMeta(o).IsThroughModel {
+			if pk := attrs.PrimaryKey(ctx, o); !isZeroKeyVal(pk) {
+				return pk, nil
+			}
+		}
 		objDefs = attrs.Define(ctx, o)
 	case attrs.Definitions:
 		obj = o.Instance()

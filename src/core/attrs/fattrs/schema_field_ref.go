@@ -54,7 +54,10 @@ func (r *schemaFieldRef[M]) GetDefault() interface{}             { return r.bind
 func (r *schemaFieldRef[M]) Options(ctx context.Context) ([]attrs.Option, error) {
 	return r.bind().(schemaProto).Options(ctx)
 }
-func (r *schemaFieldRef[M]) ToString() string                       { return attrs.ToString(r.GetValue()) }
+func (r *schemaFieldRef[M]) ToString() string { return attrs.ToString(r.GetValue()) }
+func (r *schemaFieldRef[M]) CanDirectScan() bool {
+	return r.defs.schem.fields[r.idx].canDirectDest()
+}
 func (r *schemaFieldRef[M]) Scan(v any) error {
 	return r.defs.schem.scan(r.defs.obj, r.defs.base, r.idx, v, r.defs)
 }

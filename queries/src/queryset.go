@@ -3057,239 +3057,22 @@ func (qs *QuerySet[T]) IterAll() (int, iter.Seq2[*Row[T], error], error) {
 }
 
 func (qs *QuerySet[T]) iterAll(runAfterQuery bool) (int, iter.Seq2[*Row[T], error], error) {
+	resultQuery := qs.QueryAll()
+	scanner := NewScanner(qs.internals.Model.Object.(T), qs.internals.Fields)
 
-	var resultQuery = qs.QueryAll()
-	var _, results = iterQuery(resultQuery)
-
-	var runActors func(o attrs.Definer) error
-	if runAfterQuery {
-		runActors = func(o attrs.Definer) error {
-			if o == nil {
-				return nil
-			}
-			_, err := runActor(qs.context, actsAfterQuery, o)
-			return err
-		}
-	}
-
-	rows, err := newRows(
-		qs, runActors,
-	)
+	res, err := scanner.scanQuerySet(qs.context, resultQuery, qs.internals.Preload, len(qs.internals.Joins) > 0, runAfterQuery)
 	if err != nil {
-		return 0, nil, errors.NoRows.WithCause(fmt.Errorf(
-			"failed to create rows object for QuerySet.All: %w", err,
-		))
+		return 0, nil, err
 	}
 
-	var (
-		ctx         = attrs.ContextWithFlags(qs.Context(), attrs.CtxFlagDeferSignals, true)
-		resultIndex = 0
-	)
-
-	var plan = compileScanPlan(qs.internals.Fields, qs.internals.Model.Object, true)
-	for row, err := range results {
-		if err != nil {
-			return 0, nil, err
+	if qs.internals.Preload != nil && len(qs.internals.Preload.Preloads) > 0 {
+		if err := runPreloads(qs.context, qs, res.preloadMapping, res.seen); err != nil {
+			return 0, nil, errors.Wrapf(err, "failed to compile rows for QuerySet.All")
 		}
-
-		var (
-			obj      attrs.Definer
-			rootDefs attrs.Definitions
-			rootPK   any
-		)
-		if plan.rootPrimaryEntryIdx >= 0 && plan.hasMultiRelations {
-			rootEntry := plan.entries[plan.rootPrimaryEntryIdx]
-			rootSlot := plan.modelSlots[rootEntry.slotIdx]
-			rootPK = attrs.PrimaryKey(ctx, row[rootSlot.pkRowIndex])
-			robj, ok := rows.objects.get(rootPK)
-			if ok {
-				// Reuse the root object's cached definitions and boxed PK so duplicate rows skip attrs.Define and re-boxing.
-				obj = robj.object.obj
-				rootDefs = robj.object.fieldDefs
-				rootPK = robj.object.uniqueValue
-			}
-		}
-
-		if obj == nil {
-			obj = reflect.New(reflect.TypeOf(qs.internals.Model.Object).Elem()).Interface().(attrs.Definer)
-			setup(qs.context, obj)
-		}
-
-		var (
-			annotations map[string]any
-			datastore   ModelDataStore
-		)
-
-		for j, field := range plan.apply(ctx, row, obj, rootDefs, rootPK) {
-			f := field.field
-			val := row[j]
-
-			// f is nil if all relevant row indexes for related model is nil
-			if f == nil {
-				continue
-			}
-
-			if err := f.Scan(val); err != nil {
-				return 0, nil, errors.ValueError.WithCause(errors.Wrapf(
-					err, "failed to scan field %q (%T) in %T with value %v in row[%d] %v",
-					f.Name(), f, f.Instance(), val, j, row,
-				))
-			}
-
-			// If it's a virtual field not in the model, store as annotation
-			if plan.hasAliasFields {
-				if vf, ok := f.(AliasField); ok {
-					var (
-						alias = vf.Alias()
-						val   = vf.GetValue()
-					)
-					if alias == "" {
-						alias = f.Name()
-					}
-
-					val = normalizeAnnotation(vf, val)
-
-					if annotations == nil {
-						annotations = make(map[string]any)
-					}
-					annotations[alias] = val
-
-					if datastore == nil {
-						if annotator, ok := obj.(DataModel); ok {
-							datastore = annotator.DataStore()
-						}
-					}
-					if datastore != nil {
-						datastore.SetValue(alias, val)
-					}
-				}
-			}
-		}
-
-		var (
-			uniqueValue  any
-			throughObj   attrs.Definer
-			throughDefs  attrs.Definitions
-			usingAutoKey bool
-		)
-
-		// required in case the root object has a through relation bound to it
-		if rows.hasRoot() {
-			var rootRow = rows.rootRow(plan.out)
-
-			// if the root object has a through relation
-			// we should store it in the rows tree for
-			// binding it to the root.
-			throughObj = rootRow.through
-			throughDefs = rootRow.throughDefs
-			usingAutoKey = rows.useAutoKey(obj != nil, throughObj != nil)
-
-			// if the root object has no through relation
-			// we can use the unique key of the root object
-			// as the unique value for the root object.
-			//
-			// otherwise, we should use the through object to
-			// generate the unique value to not clash with other objects
-			if !usingAutoKey && throughObj == nil {
-				var rootKeyTarget any = rootRow.object
-				if plan.defs[0] != nil {
-					rootKeyTarget = plan.defs[0]
-				}
-
-				uniqueValue, err = GetUniqueKey(ctx, rootKeyTarget)
-				switch {
-				case err != nil && errors.Is(err, errors.NoUniqueKey) && rows.hasMultiRelations:
-					return 0, nil, errors.Wrapf(
-						err, "failed to get unique key for %T, but has multi relations",
-						rootRow.object,
-					)
-				case err != nil && errors.Is(err, errors.NoUniqueKey):
-					// if no unique key is found, we can use the result index as a unique value
-					// this is only valid for the root object, as it is not a relation
-					uniqueValue = resultIndex + 1
-				}
-			}
-
-			// If the root object has a through relation,
-			// we need to get the unique value from the through object
-			// if the through object is not nil, we can get the unique value from it
-			//
-			// this logic is kept in line in [buildChainParts] to ensure
-			// data consistency across the relations.
-			if throughObj != nil {
-				var throughKeyTarget any = throughObj
-				if throughDefs != nil {
-					throughKeyTarget = throughDefs
-				}
-				uniqueValue, err = GetUniqueKey(ctx, throughKeyTarget)
-				if err != nil {
-					return 0, nil, errors.Wrapf(
-						err, "failed to get unique key from through object %T",
-						throughObj,
-					)
-				}
-			}
-		}
-
-		// fake unique value for the root object is OK
-		if uniqueValue == nil || usingAutoKey {
-			if len(rows.possibleDuplicates) > 0 || len(rows.preloadMapping) > 0 {
-				uniqueValue = resultIndex + 1
-			}
-			usingAutoKey = true
-		}
-
-		// add the root object to the rows tree
-		// this has to be done before adding possible duplicate relations
-		rows.addRoot(
-			ctx, uniqueValue, obj, plan.defs[0], throughObj, throughDefs, annotations, usingAutoKey,
-		)
-
-		for _, possibleDuplicate := range rows.possibleDuplicates {
-			var scannable = plan.out[possibleDuplicate.idx]
-			var chain = rows.buildChainParts(ctx, scannable)
-			if usingAutoKey && len(chain) > 0 {
-				chain[0].uniqueValue = uniqueValue
-			}
-
-			rows.addRelationChain(chain)
-		}
-
-		resultIndex++
 	}
 
-	rowCount, rowIter, err := rows.compile(ctx)
-	if err != nil {
-		return 0, nil, errors.Wrapf(
-			err, "failed to compile rows for QuerySet.All",
-		)
-	}
-
-	return rowCount, func(yield func(*Row[T], error) bool) {
-		for row, err := range rowIter {
-			if err != nil {
-				// stop the iteration and return the error
-				yield(nil, errors.Wrapf(
-					err, "failed to iterate rows for QuerySet.All: %s", err,
-				))
-				break
-			}
-
-			if qs.forEachRow != nil {
-				if err := qs.forEachRow(qs, row); err != nil {
-					// stop the iteration and return the error
-					yield(nil, errors.Wrapf(
-						err, "failed to execute forEachRow for QuerySet.All: %s", err,
-					))
-					break
-				}
-			}
-
-			if !yield(row, nil) {
-				break
-			}
-		}
-	}, nil
+	count, rowIter := res.iter(qs, runAfterQuery)
+	return count, rowIter, nil
 }
 
 // All is used to retrieve all rows from the database.
@@ -3347,61 +3130,35 @@ func (qs *QuerySet[T]) Values(fields ...any) ([]map[string]any, error) {
 		resultQuery       = qs.QueryAll(fields...)
 		preAlloc, results = iterQuery(resultQuery)
 		list              = make([]map[string]any, 0, preAlloc)
-		plan              = compileScanPlan(qs.internals.Fields, qs.internals.Model.Object, false)
+		plan              = compileValuePlan(qs.internals.Fields, qs.internals.Model.Object)
+		rowVals           = make([]any, len(plan.cols))
 	)
 	for row, err := range results {
 		if err != nil {
 			return nil, err
 		}
 
-		var (
-			obj    = reflect.New(reflect.TypeOf(qs.internals.Model.Object).Elem()).Interface().(attrs.Definer)
-			values = make(map[string]any, len(row))
-		)
+		if err = plan.scanRow(qs.context, row, rowVals); err != nil {
+			return nil, err
+		}
 
-		plan.apply(qs.context, row, obj, nil, nil)
-
-		for j, field := range plan.out {
-			var f = field.field
-			var val = row[j]
-
-			if err = f.Scan(val); err != nil {
-				return nil, errors.ValueError.WithCause(fmt.Errorf(
-					"failed to scan field %q in %T: %w",
-					f.Name(), row, err,
-				))
-			}
-
-			// generate dict key for the field
-			var key string
-			var value = f.GetValue()
-			if vf, ok := f.(AliasField); ok {
-				key = vf.Alias()
-				value = normalizeAnnotation(vf, value)
-			} else if len(field.chainKey) > 0 {
-				key = strings.Join(
-					append([]string{field.chainKey}, f.Name()),
-					".",
-				)
-			} else {
-				key = f.Name()
-			}
-
-			if key == "" {
+		var values = make(map[string]any, len(plan.cols))
+		for j, col := range plan.cols {
+			if col.key == "" {
 				panic(fmt.Errorf(
 					"QuerySet.Values: empty key for field %q in %T",
-					f.Name(), row,
+					col.name, row,
 				))
 			}
 
-			if _, ok := values[key]; ok {
+			if _, ok := values[col.key]; ok {
 				return nil, errors.ValueError.WithCause(fmt.Errorf(
 					"QuerySet.Values: duplicate key %q for field %q in %T",
-					key, f.Name(), row,
+					col.key, col.name, row,
 				))
 			}
 
-			values[key] = value
+			values[col.key] = rowVals[j]
 		}
 
 		list = append(list, values)
@@ -3442,34 +3199,21 @@ func (qs *QuerySet[T]) IterValuesList(fields ...any) (preAlloc int, loop iter.Se
 	var (
 		resultQuery          = qs.QueryAll(fields...)
 		preallocate, results = iterQuery(resultQuery)
-		plan                 = compileScanPlan(qs.internals.Fields, qs.internals.Model.Object, false)
+		plan                 = compileValuePlan(qs.internals.Fields, qs.internals.Model.Object)
 	)
 
 	preAlloc = preallocate
 	loop = func(yield func([]interface{}, error) bool) {
-	outer:
 		for row, err := range results {
 			if err != nil {
 				yield(row, err)
 				break
 			}
 
-			var obj = reflect.New(reflect.TypeOf(qs.internals.Model.Object).Elem()).Interface().(attrs.Definer)
-			var fields = plan.apply(qs.context, row, obj, nil, nil)
-			var values = make([]any, len(fields))
-			for j, field := range fields {
-				var f = field.field
-				var val = row[j]
-
-				if err = f.Scan(val); err != nil {
-					yield(values, errors.ValueError.WithCause(fmt.Errorf(
-						"failed to scan field %q in %T: %w",
-						f.Name(), row, err,
-					)))
-					break outer
-				}
-
-				values[j] = normalizeAnnotation(f, f.GetValue())
+			var values = make([]any, len(plan.cols))
+			if err = plan.scanRow(qs.context, row, values); err != nil {
+				yield(values, err)
+				break
 			}
 
 			if !yield(values, nil) {
@@ -3534,35 +3278,37 @@ func (qs *QuerySet[T]) Aggregate(annotations map[string]expr.Expression) (map[st
 	}
 
 	var (
-		row           = results[0]
-		out           = make(map[string]any)
-		_, scannables = getScannableFields(
-			qs.context, qs.internals.Fields,
-			attrs.NewObject[attrs.Definer](qs.context, qs.internals.Model.Object),
-			nil, nil,
-		)
+		row = results[0]
+		out = make(map[string]any)
+		idx = 0
 	)
 
-	for i, field := range scannables {
-		if vf, ok := field.field.(AliasField); ok {
-			if err := vf.Scan(row[i]); err != nil {
-				return nil, errors.ValueError.WithCause(errors.Wrapf(
-					err, "failed to scan field %q (%T) in %T",
-					vf.Name(), vf, qs.internals.Model.Object,
-				))
-			}
+	for _, info := range qs.internals.Fields {
+		if info.Through != nil {
+			idx += len(info.Through.Fields)
+		}
+		for _, f := range info.Fields {
+			if vf, ok := any(f).(AliasField); ok {
+				if err := vf.Scan(row[idx]); err != nil {
+					return nil, errors.ValueError.WithCause(errors.Wrapf(
+						err, "failed to scan field %q (%T) in %T",
+						vf.Name(), vf, qs.internals.Model.Object,
+					))
+				}
 
-			// If the value is a byte slice, convert it to a string
-			// It is highly unlikely that a byte slice will be used as an annotation,
-			// thus we convert it to a string in case the database driver returns the wrong type.
-			// This is a workaround for some drivers that return []byte instead of string.
-			// This should also be done in [All], [ValuesList] and [Values].
-			var value = vf.GetValue()
-			if bytes, ok := value.([]byte); ok {
-				value = string(bytes)
-			}
+				// If the value is a byte slice, convert it to a string
+				// It is highly unlikely that a byte slice will be used as an annotation,
+				// thus we convert it to a string in case the database driver returns the wrong type.
+				// This is a workaround for some drivers that return []byte instead of string.
+				// This should also be done in [All], [ValuesList] and [Values].
+				var value = vf.GetValue()
+				if bytes, ok := value.([]byte); ok {
+					value = string(bytes)
+				}
 
-			out[vf.Alias()] = value
+				out[vf.Alias()] = value
+			}
+			idx++
 		}
 	}
 
@@ -3935,7 +3681,6 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 
 	var (
 		createInfos = make([]UpdateInfo, 0, len(objects))
-		planInfo    *FieldInfo[attrs.Field]
 
 		primary attrs.Field
 	)
@@ -3948,7 +3693,7 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 	defer attrsContext.Reset()
 
 	var isCommitContext = IsCommitContext(qs.context)
-	for i, object := range objects {
+	for _, object := range objects {
 		var err error
 		object, err = setup(ctx, object)
 		if err != nil {
@@ -3986,10 +3731,6 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 			},
 			Chain:  make([]string, 0),
 			Values: make([]any, 0, len(fields)),
-		}
-
-		if i == 0 {
-			planInfo = &info.FieldInfo
 		}
 
 		for _, field := range fields {
@@ -4066,18 +3807,7 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 		createInfos = append(createInfos, info)
 	}
 
-	var (
-		plan    *scanPlan
-		support = qs.compiler.SupportsReturning()
-	)
-
-	if support == drivers.SupportsReturningColumns {
-		plan = compileScanPlan(
-			[]*FieldInfo[attrs.Field]{planInfo},
-			qs.internals.Model.Object,
-			false,
-		)
-	}
+	var support = qs.compiler.SupportsReturning()
 
 	var results [][]any
 	if isCommitContext {
@@ -4203,13 +3933,11 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 			}
 
 			var (
-				resLen  = len(results[i])
-				newDefs = attrs.Define(ctx, row)
-				prim    = newDefs.Primary()
+				resLen   = len(results[i])
+				newDefs  = attrs.Define(ctx, row)
+				prim     = newDefs.Primary()
+				ciFields = createInfos[i].Fields
 			)
-
-			// Pass already-defined newDefs into apply to avoid a duplicate attrs.Define call.
-			plan.apply(qs.context, results[i], row, newDefs, nil)
 
 			// only decrease the result length if the primary key is not set
 			//
@@ -4220,10 +3948,10 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 				resLen--
 			}
 
-			if len(plan.out) != resLen {
+			if len(ciFields) != resLen {
 				return nil, errors.LastInsertId.WithCause(fmt.Errorf(
-					"expected %d results returned after insert, got %d (len(scannables) != resLen)",
-					len(plan.out), resLen,
+					"expected %d results returned after insert, got %d (len(fields) != resLen)",
+					len(ciFields), resLen,
 				))
 			}
 
@@ -4241,8 +3969,11 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 				idx++
 			}
 
-			for j, field := range plan.out {
-				var f = field.field
+			for j, pf := range ciFields {
+				var f, ok = newDefs.Field(pf.Name())
+				if !ok {
+					return nil, errors.FieldNotFound.Wrapf("field %q not found in %T", pf.Name(), row)
+				}
 				var val = results[i][j+idx]
 
 				if err := f.Scan(val); err != nil {
@@ -4875,188 +4606,119 @@ func getDatabaseName(model attrs.Definer, database ...string) string {
 	return defaultDb
 }
 
-func getScannableFields[T attrs.FieldDefinition](ctx context.Context, fields []*FieldInfo[T], root attrs.Definer, instances map[string]attrs.Definer, parentFields map[string]*scannableField) (size int, _range iter.Seq2[int, *scannableField]) {
-	var listSize = 0
+type valueCol struct {
+	key      string
+	name     string
+	virtual  attrs.Field
+	modelIdx int
+}
+
+type valuePlan struct {
+	models []attrs.Definer
+	cols   []valueCol
+}
+
+func compileValuePlan(fields []*FieldInfo[attrs.FieldDefinition], root attrs.Definer) valuePlan {
+	var plan valuePlan
+	addModel := func(m attrs.Definer) int {
+		plan.models = append(plan.models, m)
+		return len(plan.models) - 1
+	}
+
+	colKey := func(f attrs.FieldDefinition, chainKey string) string {
+		if af, ok := any(f).(AliasField); ok {
+			return af.Alias()
+		}
+		if chainKey != "" {
+			return chainKey + "." + f.Name()
+		}
+		return f.Name()
+	}
+
+	rootIdx := -1
 	for _, info := range fields {
-		listSize += len(info.Fields)
-	}
-
-	if instances == nil {
-		instances = make(map[string]attrs.Definer)
-	}
-
-	if parentFields == nil {
-		parentFields = make(map[string]*scannableField)
-	}
-
-	var (
-		rootScannable *scannableField
-		idx           = 0
-	)
-
-	return listSize, func(yield func(int, *scannableField) bool) {
-		for _, info := range fields {
-			// handle through objects
-			//
-			// this has to be before the final fields are added - the logic
-			// matches that in [FieldInfo.WriteFields].
-			var throughObj attrs.Definer
-			if info.Through != nil {
-				var newObj = attrs.NewObject[attrs.Definer](ctx, info.Through.Model)
-				var newDefs = attrs.Define(ctx, newObj)
-				throughObj = newObj
-
-				for _, f := range info.Through.Fields {
-					var field, ok = newDefs.Field(f.Name())
-					if !ok {
-						panic(fmt.Errorf("field %q not found in %T", f.Name(), newObj))
-					}
-
-					var throughField = &scannableField{
-						isThrough: true,
-						idx:       idx,
-						object:    newObj,
-						field:     field,
-						relType:   info.RelType,
-					}
-
-					if !yield(idx, throughField) {
-						return
-					}
-
-					idx++
-				}
-			}
-
-			// if isNil(reflect.ValueOf(info.SourceField)) {
-			if any(info.SourceField) == any(*(new(T))) {
-				defs := attrs.Define(ctx, root)
-				for _, f := range info.Fields {
-					if virt, ok := any(f).(VirtualField); ok && info.Model == nil {
-						var attrField, ok = virt.(attrs.Field)
-						if !ok {
-							panic(fmt.Errorf("virtual field %q does not implement attrs.Field", f.Name()))
-						}
-
-						if !yield(idx, &scannableField{
-							idx:     idx,
-							field:   attrField,
-							relType: -1,
-						}) {
-							return
-						}
-						idx++
-						continue
-					}
-					field, ok := defs.Field(f.Name())
-					if !ok {
-						panic(fmt.Errorf("field %q not found in %T", f.Name(), root))
-					}
-
-					var sf = &scannableField{
-						idx:     idx,
-						field:   field,
-						object:  root,
-						through: throughObj,
-						relType: -1,
-					}
-
-					if field.IsPrimary() && rootScannable == nil {
-						rootScannable = sf
-					}
-
-					if !yield(idx, sf) {
-						return
-					}
-
-					idx++
-				}
-				continue
-			}
-
-			instances[""] = root
-			parentFields[""] = rootScannable
-
-			// Walk chain
-			var (
-				parentScannable = rootScannable
-				parentObj       = root
-
-				parentKey string
-			)
-			for i, name := range info.Chain {
-				key := strings.Join(info.Chain[:i+1], ".")
-				parent := instances[parentKey]
-				defs := attrs.Define(ctx, parent)
-				field, ok := defs.Field(name)
-				if !ok {
-					panic(fmt.Errorf("field %q not found in %T", name, parent))
-				}
-
-				var rel = field.Rel()
-				var relType = rel.Type()
-				if _, exists := instances[key]; !exists {
-					var obj attrs.Definer
-					if i == len(info.Chain)-1 {
-						obj = attrs.NewObject[attrs.Definer](ctx, info.Model)
-					} else {
-						obj = attrs.NewObject[attrs.Definer](ctx, rel.Model())
-					}
-
-					// only set fk relations - the rest are added later
-					// in the dedupe rows object.
-					if relType == attrs.RelManyToOne {
-						setRelatedObjects(
-							ctx,
-							name,
-							relType,
-							parent,
-							defs,
-							[]Relation{&baseRelation{object: obj}},
-						)
-					}
-
-					instances[key] = obj
-
-					// Make the scannableField node for this relation link to its parent
-					newParent := &scannableField{
-						relType:   relType,
-						chainPart: name,
-						chainKey:  key,
-						object:    obj,
-						field:     attrs.Define(ctx, obj).Primary(),
-						idx:       -1,                      // Not a leaf
-						srcField:  parentFields[parentKey], // link to parent in the chain
-					}
-					parentFields[key] = newParent
-				}
-
-				parentScannable = parentFields[key]
-				parentObj = instances[key]
-				parentKey = key
-			}
-
-			var final = parentObj
-			var finalDefs = attrs.Define(ctx, final)
-			for _, f := range info.Fields {
-				field, ok := finalDefs.Field(f.Name())
-				if !ok {
-					panic(fmt.Errorf("field %q not found in %T", f.Name(), final))
-				}
-
-				var cpy = *parentScannable
-				cpy.idx = idx
-				cpy.object = final
-				cpy.field = field
-				cpy.through = throughObj
-
-				if !yield(idx, &cpy) {
-					return
-				}
-
-				idx++
+		// Through fields come before target fields, matching [FieldInfo.WriteFields].
+		if info.Through != nil {
+			throughIdx := addModel(info.Through.Model)
+			for _, f := range info.Through.Fields {
+				plan.cols = append(plan.cols, valueCol{
+					key:      colKey(f, ""),
+					name:     f.Name(),
+					modelIdx: throughIdx,
+				})
 			}
 		}
 
+		if info.SourceField == nil {
+			for _, f := range info.Fields {
+				if virt, ok := any(f).(VirtualField); ok && info.Model == nil {
+					attrField, ok := virt.(attrs.Field)
+					if !ok {
+						panic(fmt.Errorf("virtual field %q does not implement attrs.Field", f.Name()))
+					}
+					plan.cols = append(plan.cols, valueCol{
+						key:      colKey(f, ""),
+						name:     f.Name(),
+						virtual:  attrField,
+						modelIdx: -1,
+					})
+					continue
+				}
+				if rootIdx < 0 {
+					rootIdx = addModel(root)
+				}
+				plan.cols = append(plan.cols, valueCol{
+					key:      colKey(f, ""),
+					name:     f.Name(),
+					modelIdx: rootIdx,
+				})
+			}
+			continue
+		}
+
+		chainKey := strings.Join(info.Chain, ".")
+		modelIdx := addModel(info.Model)
+		for _, f := range info.Fields {
+			plan.cols = append(plan.cols, valueCol{
+				key:      colKey(f, chainKey),
+				name:     f.Name(),
+				modelIdx: modelIdx,
+			})
+		}
 	}
+	return plan
+}
+
+func (p *valuePlan) scanRow(ctx context.Context, row []any, out []any) error {
+	var defs []attrs.Definitions
+	if len(p.models) > 0 {
+		defs = make([]attrs.Definitions, len(p.models))
+		for i, m := range p.models {
+			defs[i] = attrs.Define(ctx, attrs.NewObject[attrs.Definer](ctx, m))
+		}
+	}
+
+	for j, col := range p.cols {
+		var f attrs.Field
+		if col.virtual != nil {
+			f = col.virtual
+		} else {
+			var ok bool
+			f, ok = defs[col.modelIdx].Field(col.name)
+			if !ok {
+				return errors.FieldNotFound.Wrapf("field %q not found", col.name)
+			}
+		}
+
+		if err := f.Scan(row[j]); err != nil {
+			return errors.ValueError.WithCause(fmt.Errorf(
+				"failed to scan field %q in %T: %w",
+				f.Name(), row, err,
+			))
+		}
+
+		out[j] = normalizeAnnotation(f, f.GetValue())
+	}
+
+	return nil
 }
