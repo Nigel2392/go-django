@@ -96,12 +96,12 @@ if err != nil {
 
 Using `fattrs.Schema` (static struct-field offsets + precompiled scan plans, no codegen), `queries` stays close to hand-written `database/sql` even on multi-level relations (AMD Ryzen 9 8940HX, in-memory SQLite, [queries/test/benchmarks](../test/benchmarks)):
 
-| Benchmark | Raw `database/sql` | `queries` (`fattrs.Schema`) | Overhead |
+| Benchmark | Raw `database/sql` | `queries` (`fattrs.Schema`) | Alloc Overhead |
 |---|---|---|---|
-| Simple select (500 rows) | `0.32 ms` / `59 KB` / `3,266 allocs` | `0.56 ms` / `180 KB` / `3,356 allocs` | **1.77× time**, **+90 allocs** |
-| 1-level join + dedupe (500 + 500) | `0.98 ms` / `227 KB` / `8,186 allocs` | `2.06 ms` / `875 KB` / `11,439 allocs` | **2.10× time**, **1.40× allocs** |
-| 3-level M2M join + through (10,000 rows) | `24.9 ms` / `3.57 MB` / `94,679 allocs` | `32.7 ms` / `4.38 MB` / `106,277 allocs` | **1.32× time**, **1.12× allocs** |
-| 3-level M2M preload + through (3 queries) | `3.13 ms` / `771 KB` / `19,853 allocs` | `5.98 ms` / `2.23 MB` / `36,632 allocs` | **1.91× time**, **1.85× allocs** |
+| Simple select (500 rows) | `59 KB` / `3,266 allocs` | `92 KB` / `1,900 allocs` | **0.58× allocs** |
+| 1-level join + dedupe (500 + 500) | `228 KB` / `8,186 allocs` | `644 KB` / `12,234 allocs` | **1.49× allocs** |
+| 3-level M2M join + through (10,000 rows) | `3.57 MB` / `94,679 allocs` | `4.95 MB` / `123,941 allocs` | **1.31× allocs** |
+| 3-level M2M preload + through (3 queries) | `766 KB` / `19,851 allocs` | `2.29 MB` / `28,528 allocs` *(inline no-model: `1.02 MB` / `19,794 allocs`)* | **1.44× allocs** *(inline: **1.00× allocs**)* |
 
 ```bash
 go test -tags="test sqlite testing_auth" -run="^$" -bench="." -benchmem ./queries/test/benchmarks
