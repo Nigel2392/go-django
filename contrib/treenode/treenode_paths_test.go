@@ -53,7 +53,7 @@ func (singlePathTestConfig) tableName() string  { return "tree_path_test_single"
 
 type pathTestModel[C pathTestConfig] struct {
 	treenode.TreeNode[*pathTestModel[C]]
-	Key string `attrs:"primary"`
+	Key string `attrs:"primary;max_length=255"`
 }
 
 func (n *pathTestModel[C]) FieldDefs(ctx context.Context) attrs.Definitions {
@@ -323,7 +323,7 @@ func TestTreePathCapacity(t *testing.T) {
 
 type invalidPathTestModel struct {
 	treenode.TreeNode[*invalidPathTestModel]
-	Key    string `attrs:"primary"`
+	Key    string `attrs:"primary;max_length=255"`
 	config treenode.PathConfig
 }
 

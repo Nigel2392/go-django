@@ -147,7 +147,7 @@ func createTestProduct(t *testing.T, cat *categories.Category, title, slug, pric
 
 func TestCartsAPI(t *testing.T) {
 	var _, db = testdb.Open()
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 
 	mediafiles.RegisterBackend("memory", memory.NewBackend(5))
 	mediafiles.SetDefault("memory")
@@ -196,6 +196,7 @@ func TestCartsAPI(t *testing.T) {
 			tables := quest.Table(t,
 				&CartTestUser{},
 				&auditlogs.Entry{},
+				&revisions.Revision{},
 				&categories.Category{},
 				&orders.SupplierModel{},
 				&testCartSupplierProduct{},
@@ -213,6 +214,7 @@ func TestCartsAPI(t *testing.T) {
 			)
 			tables.IfNotExists = true
 			tables.Create()
+			t.Cleanup(tables.Drop)
 			_, _ = queries.GetQuerySet(&carts.CartItem{}).Delete()
 			_, _ = queries.GetQuerySet(&carts.Cart{}).Delete()
 			_, _ = queries.GetQuerySet(&products.Product{}).Delete()

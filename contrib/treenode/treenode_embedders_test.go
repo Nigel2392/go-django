@@ -58,7 +58,7 @@ func (a *TreeArchive) FieldDefs(ctx context.Context) attrs.Definitions {
 
 type TreeLabel struct {
 	treenode.TreeNode[treenode.Model]
-	Code string `attrs:"primary"`
+	Code string `attrs:"primary;max_length=255"`
 }
 
 func (l *TreeLabel) FieldDefs(ctx context.Context) attrs.Definitions {

@@ -40,6 +40,7 @@ import (
 	"github.com/Nigel2392/go-django/djester/quest"
 	"github.com/Nigel2392/go-django/djester/testdb"
 	queries "github.com/Nigel2392/go-django/queries/src"
+	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	"github.com/Nigel2392/go-django/queries/src/fields"
 	django "github.com/Nigel2392/go-django/src"
@@ -213,9 +214,17 @@ func newArticleChooserEnv(t *testing.T, translationsEnabled bool, locales []tran
 		return env.User
 	}))
 
-	tables := quest.Table(t, &embedTestArticle{})
+	var tableModels []attrs.Definer
+	if translationsEnabled {
+		tableModels = append(tableModels, &translations.Locale{})
+	}
+	tableModels = append(tableModels, &embedTestArticle{})
+	tables := quest.Table(t, tableModels...)
 	tables.IfNotExists = true
 	tables.Create()
+	if translationsEnabled {
+		seedTestLocales(t, locales)
+	}
 	t.Cleanup(func() {
 		tables.Drop()
 		permissions.Tester = prevPerms
@@ -583,12 +592,19 @@ func TestShopProductsAndCategoriesLocaleSpecificCreation(t *testing.T) {
 		EditPanel: localeProductPanels,
 	})
 
+	var tables *quest.DBTables[*testing.T]
 	setupApp := func() django.AppConfig {
 		cfg := apps.NewDBAppConfig("shop_locale_creation_test")
 		cfg.ModelObjects = []attrs.Definer{
 			&shopLocaleTestUser{},
 			&translations.Locale{},
 			&localeTestSupplierProduct{},
+		}
+		cfg.Init = func(django.Settings, drivers.Database) error {
+			userTbl := quest.Table(t, &shopLocaleTestUser{})
+			userTbl.IfNotExists = true
+			userTbl.Create()
+			return nil
 		}
 		return cfg
 	}
@@ -629,19 +645,21 @@ func TestShopProductsAndCategoriesLocaleSpecificCreation(t *testing.T) {
 		return adminUser
 	}))
 
-	tables := quest.Table(t,
+	tables = quest.Table(t,
 		&shopLocaleTestUser{},
 		&translations.Locale{},
 		&auditlogs.Entry{},
+		&revisions.Revision{},
 		&categories.Category{},
 		&orders.SupplierModel{},
 		&localeTestSupplierProduct{},
 		&products.Product{},
+		&customers.Customer{},
 		&carts.Cart{},
 		&carts.CartItem{},
 		&coupons.Coupon{},
 		&coupons.CouponProductThrough{},
-		&customers.Customer{},
+		&orders.OrderState{},
 		&orders.Order{},
 		&orders.OrderItem{},
 		&payments.ProviderAccount{},
@@ -650,6 +668,16 @@ func TestShopProductsAndCategoriesLocaleSpecificCreation(t *testing.T) {
 	)
 	tables.IfNotExists = true
 	tables.Create()
+
+	createdAdmin, err := queries.GetQuerySetWithContext(t.Context(), &shopLocaleTestUser{}).ExplicitSave().Create(&shopLocaleTestUser{
+		Username:        "shop_admin",
+		LoggedIn:        true,
+		IsAdministrator: true,
+	})
+	if err != nil {
+		t.Fatalf("seed admin user: %v", err)
+	}
+	adminUser.ID = createdAdmin.ID
 
 	if err := orders.SuppliersQuery().Sync(); err != nil {
 		t.Fatalf("SuppliersQuery.Sync: %v", err)

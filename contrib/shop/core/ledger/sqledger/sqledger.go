@@ -77,7 +77,7 @@ func (l *Lease) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*Lease, string]{Config: attrs.Config{Blank: true, Default: ""}}
 		}),
 		fattrs.Field(l, "data", &l.data, fattrs.ConfNullBlank),
-		fattrs.Field(l, "expiry", &l.expiry, fattrs.ConfZero),
+		fattrs.Field(l, "expiry", &l.expiry, fattrs.ConfNullBlank),
 		fattrs.Field(l, "tries", &l.tries, fattrs.ConfZero),
 		fattrs.Field(l, "status", &l.status, fattrs.ConfZero),
 		fattrs.Field(l, "started", &l.started, fattrs.ConfNullBlank),
@@ -142,7 +142,7 @@ func (l *Ledger[T]) RunInSchedule(ctx context.Context) error {
 		)
 	}
 
-	now := time.Now().UTC()
+	now := time.Now().UTC().Truncate(time.Second)
 	due := expr.Or[expr.Expression](
 		expr.And(
 			expr.Q("status", ledger.PENDING),
@@ -223,7 +223,7 @@ func (l *Ledger[T]) RunInSchedule(ctx context.Context) error {
 		workErr = workCtx.Err()
 	}
 
-	now = time.Now().UTC()
+	now = time.Now().UTC().Truncate(time.Second)
 	finished := now
 	if workErr != nil {
 		if err := tx.Rollback(rollbackCtx); err != nil && !errors.Is(err, sql.ErrTxDone) {
@@ -259,11 +259,16 @@ func (l *Ledger[T]) RunInSchedule(ctx context.Context) error {
 		claim = claim.Filter("expiry__gt", now)
 	}
 
+	var finishedVal any = finished
+	if finished.IsZero() {
+		finishedVal = nil
+	}
+
 	count, err = claim.BulkUpdate(
 		expr.As("status", expr.V(status)),
 		expr.As("updated", expr.V(now)),
 		expr.As("expiry", expr.V(expiry)),
-		expr.As("finished", expr.V(finished)),
+		expr.As("finished", expr.V(finishedVal)),
 		expr.As("errorCode", expr.V(code)),
 		expr.As("errorMessage", expr.V(message)),
 	)

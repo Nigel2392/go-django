@@ -3854,24 +3854,20 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 
 	case support == drivers.SupportsReturningLastInsertId:
 
-		// No results are returned, we cannot set the primary key
-		// so we can return and commit the transaction
-		if qs.internals.Model.Primary == nil || !attrs.CanAutoIncrement(qs.internals.Model.Primary) {
-			return objects, tx.Commit(ctx)
-		}
+		// Only attempt to populate auto-increment primary keys from LastInsertId.
+		// Non-auto-increment models (UUID, string, etc.) still need ActsAfterCreate
+		// and post-save signals to run below.
+		var canSetPK = qs.internals.Model.Primary != nil && attrs.CanAutoIncrement(qs.internals.Model.Primary)
 
-		// If no results are returned, we cannot set the primary key
-		// warn about this, return the objects and commit the transaction
-		// this is in case the model's primary key is not an auto-incrementing field (uuid, etc.)
-		if isCommitContext && len(results) == 0 {
+		if canSetPK && isCommitContext && len(results) == 0 {
 			logger.Warnf(
 				"no results returned after insert, cannot set primary key for %T",
 				qs.internals.Model.Object,
 			)
-			return objects, tx.Commit(ctx)
+			canSetPK = false
 		}
 
-		if isCommitContext && len(results) != len(objects) {
+		if canSetPK && isCommitContext && len(results) != len(objects) {
 			return nil, errors.LastInsertId.WithCause(fmt.Errorf(
 				"expected %d results returned after insert, got %d",
 				len(objects), len(results),
@@ -3880,7 +3876,7 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 
 		for i, row := range objects {
 
-			if isCommitContext {
+			if canSetPK && isCommitContext {
 				var rowDefs = attrs.Define(ctx, row)
 				var prim = rowDefs.Primary()
 				if prim != nil {
@@ -3899,10 +3895,6 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 					}
 				}
 			}
-
-			//	if prim != nil {
-			//		row = Setup[T](row)
-			//	}
 
 			if _, err = runActor(ctx, actsAfterCreate, row); err != nil {
 				return nil, errors.Wrapf(

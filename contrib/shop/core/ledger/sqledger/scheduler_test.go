@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/ledger"
+	"github.com/Nigel2392/go-django/djester/testdb"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -18,6 +19,9 @@ import (
 )
 
 func TestScheduledWorkersShareQueue(t *testing.T) {
+	if testdb.ENGINE == "mysql_local" {
+		t.Skip("go-mysql-server in-memory engine lacks concurrent UPDATE row lock isolation")
+	}
 	setupLedgerTest(t)
 	ctx := t.Context()
 	other := &Ledger[string]{Queue: "receipts"}
@@ -240,6 +244,9 @@ func TestCanceledWorkerReleasesWorkForTakeover(t *testing.T) {
 }
 
 func TestConcurrentWorkersDrainBacklog(t *testing.T) {
+	if testdb.ENGINE == "mysql_local" {
+		t.Skip("go-mysql-server in-memory engine lacks concurrent UPDATE row lock isolation")
+	}
 	setupLedgerTest(t)
 	ctx := t.Context()
 	producer := &Ledger[int]{Queue: "orders"}

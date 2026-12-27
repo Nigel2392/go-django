@@ -54,7 +54,7 @@ type slugPathNode struct {
 	treenode.TreeNode[*slugPathNode]
 	HookMixin
 
-	Key      string `attrs:"primary"`
+	Key      string `attrs:"primary;max_length=255"`
 	Slug     string `attrs:"blank"`
 	SlugPath string `attrs:"blank"`
 
@@ -340,7 +340,7 @@ func TestMoveNodeHooksRollbackAndEmbedders(t *testing.T) {
 type failingAfterMoveNode struct {
 	models.Model
 	treenode.TreeNode[*failingAfterMoveNode]
-	Key string `attrs:"primary"`
+	Key string `attrs:"primary;max_length=255"`
 }
 
 func (n *failingAfterMoveNode) FieldDefs(ctx context.Context) attrs.Definitions {

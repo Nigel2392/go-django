@@ -186,7 +186,7 @@ func seedAdminProduct(t *testing.T, cat *categories.Category, sup string, title,
 
 func TestAdminProductViews(t *testing.T) {
 	var _, db = testdb.Open()
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 
 	mediafiles.RegisterBackend("memory", memory.NewBackend(5))
 	mediafiles.SetDefault("memory")
@@ -281,6 +281,7 @@ func TestAdminProductViews(t *testing.T) {
 			)
 			tables.IfNotExists = true
 			tables.Create()
+			t.Cleanup(tables.Drop)
 			_, _ = queries.GetQuerySet(&coupons.CouponProductThrough{}).Delete()
 			_, _ = queries.GetQuerySet(&coupons.Redemption{}).Delete()
 			_, _ = queries.GetQuerySet(&coupons.Coupon{}).Delete()

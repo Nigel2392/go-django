@@ -185,7 +185,7 @@ func setupOrderTestEnv(t *testing.T) {
 	)
 	tables.IfNotExists = true
 	tables.Create()
-
+	t.Cleanup(tables.Drop)
 }
 
 func seedTestCategory(t *testing.T, name, slug string) *categories.Category {

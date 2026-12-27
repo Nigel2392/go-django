@@ -338,7 +338,7 @@ var errFixTreeBlocked = errors.New("blocked tree repair test update")
 
 type RepairTestNode struct {
 	treenode.TreeNode[*RepairTestNode]
-	Key   string `attrs:"primary"`
+	Key   string `attrs:"primary;max_length=255"`
 	Block bool
 }
 

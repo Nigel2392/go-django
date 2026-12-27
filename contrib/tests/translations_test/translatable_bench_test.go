@@ -52,10 +52,11 @@ func BenchmarkTranslatableMixin(b *testing.B) {
 	}
 	_ = attrs.ResetDefinitions.Send(context.Background(), nil)
 
-	tables := quest.Table(b, &embedTestArticle{})
+	tables := quest.Table(b, &translations.Locale{}, &embedTestArticle{})
 	tables.IfNotExists = true
 	tables.Create()
 	b.Cleanup(tables.Drop)
+	seedTestLocales(b, []trans.Tag{nlBE, deDE})
 
 	ctx := drivers.SetLogSQLContext(b.Context(), false)
 	seedQS := queries.GetQuerySetWithContext(ctx, &embedTestArticle{}).ExplicitSave()

@@ -206,6 +206,7 @@ func setupGeneratorTestEnv(t *testing.T) {
 
 	t.Cleanup(func() {
 		clearGeneratorTables(t)
+		tables.Drop()
 		_ = db.Close()
 	})
 }

@@ -32,14 +32,16 @@ import (
 
 func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct *products.Product) {
 	ctx := t.Context()
-	_, err := queries.GetQuerySet(&CartTestUser{}).ExplicitSave().Create(&CartTestUser{
+	checkoutUser, err := queries.GetQuerySet(&CartTestUser{}).ExplicitSave().Create(&CartTestUser{
 		ID: 72, Name: "checkout_user", Email: "buyer@example.test", FirstName: "Test", LastName: "Buyer", LoggedIn: true,
 	})
 	require.NoError(t, err)
-	_, err = queries.GetQuerySet(&CartTestUser{}).ExplicitSave().Create(&CartTestUser{
+	d.Auth.Users["checkout_user"].(*CartTestUser).ID = checkoutUser.ID
+	otherUser, err := queries.GetQuerySet(&CartTestUser{}).ExplicitSave().Create(&CartTestUser{
 		ID: 73, Name: "other_checkout_user", Email: "other-buyer@example.test", LoggedIn: true,
 	})
 	require.NoError(t, err)
+	d.Auth.Users["other_checkout_user"].(*CartTestUser).ID = otherUser.ID
 	previousRedirect := d.Client().CheckRedirect
 	d.Client().CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	defer func() { d.Client().CheckRedirect = previousRedirect }()

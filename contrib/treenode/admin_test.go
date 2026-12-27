@@ -78,7 +78,7 @@ func (s *AdminTreeSection) DeleteObject(ctx context.Context) error {
 type AdminTreeSlugNode struct {
 	models.Model
 	treenode.TreeNode[*AdminTreeSlugNode]
-	Key      string `attrs:"primary"`
+	Key      string `attrs:"primary;max_length=255"`
 	Title    string `attrs:"label=Title"`
 	Priority int    `attrs:"label=Priority;default=0"`
 }

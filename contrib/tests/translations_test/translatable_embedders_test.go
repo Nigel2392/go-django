@@ -278,9 +278,17 @@ func newEmbedTestEnv(t *testing.T, translationsEnabled bool, locales []trans.Tag
 	}))
 
 	if len(models) > 0 {
-		tables := quest.Table(t, models...)
+		tableModels := make([]attrs.Definer, 0, len(models)+1)
+		if translationsEnabled {
+			tableModels = append(tableModels, &translations.Locale{})
+		}
+		tableModels = append(tableModels, models...)
+		tables := quest.Table(t, tableModels...)
 		tables.IfNotExists = true
 		tables.Create()
+		if translationsEnabled {
+			seedTestLocales(t, locales)
+		}
 
 		schema, err := migrator.GetSchemaEditor(db.Driver())
 		if err != nil {
@@ -309,6 +317,31 @@ func newEmbedTestEnv(t *testing.T, translationsEnabled bool, locales []trans.Tag
 	})
 
 	return env
+}
+
+func seedTestLocales(t testing.TB, locales []trans.Tag) {
+	t.Helper()
+	tags := make([]trans.Tag, 0, len(locales)+1)
+	tags = append(tags, trans.DefaultLocale())
+	tags = append(tags, locales...)
+	seen := make(map[string]struct{}, len(tags))
+	rows := make([]*translations.Locale, 0, len(tags))
+	for _, tag := range tags {
+		key := tag.String()
+		if key == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		rows = append(rows, &translations.Locale{LanguageTag: tag})
+	}
+	if len(rows) > 0 {
+		if _, err := queries.GetQuerySetWithContext(t.Context(), &translations.Locale{}).BulkCreate(rows); err != nil {
+			t.Fatalf("seed locales: %v", err)
+		}
+	}
 }
 
 func (e *embedTestEnv) do(req *http.Request) *httptest.ResponseRecorder {

@@ -123,6 +123,8 @@ func (m *Redemption) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*Redemption, time.Time]{
 				Config: attrs.Config{
 					ReadOnly: true,
+					Null:     true,
+					Blank:    true,
 				},
 			}
 		}),

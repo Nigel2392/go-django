@@ -145,7 +145,7 @@ func seedE2EProduct(t *testing.T, cat *categories.Category, supplierName, title,
 
 func TestSupplierWorkflowE2E(t *testing.T) {
 	_, db := testdb.Open()
-	defer db.Close()
+	t.Cleanup(func() { _ = db.Close() })
 
 	mediafiles.RegisterBackend("memory", memory.NewBackend(5))
 	mediafiles.SetDefault("memory")
@@ -240,6 +240,7 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 			tables := quest.Table(t,
 				&e2eTestUser{},
 				&auditlogs.Entry{},
+				&revisions.Revision{},
 				&categories.Category{},
 				&orders.SupplierModel{},
 				&orders.OrderState{},
@@ -259,6 +260,7 @@ func TestSupplierWorkflowE2E(t *testing.T) {
 			)
 			tables.IfNotExists = true
 			tables.Create()
+			t.Cleanup(tables.Drop)
 			return nil
 		}
 		return cfg

@@ -62,11 +62,11 @@ func TestMain(m *testing.M) {
 	var tables = quest.Table[*testing.T](nil, &categories.Category{})
 	tables.IfNotExists = true
 	tables.Create()
-	defer tables.Drop()
 
 	_ = attrs.ResetDefinitions.Send(context.Background(), nil)
 
 	exitCode := m.Run()
+	tables.Drop()
 	os.Exit(exitCode)
 }
 

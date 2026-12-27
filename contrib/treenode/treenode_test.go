@@ -19,7 +19,7 @@ import (
 type Category struct {
 	models.Model
 	treenode.TreeNode[*Category]
-	Key  string `attrs:"primary"`
+	Key  string `attrs:"primary;max_length=255"`
 	Name string `attrs:"blank"`
 }
 
