@@ -2,7 +2,6 @@ go 1.27.3
 
 use (
 	.
-	../versatile
 	./cmd/go-django
 	./cmd/go-django-definitions
 	./cmd/migrator
