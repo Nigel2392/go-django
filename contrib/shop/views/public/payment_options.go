@@ -118,6 +118,8 @@ func (c PaymentsAPI) resolveCurrency(ctx context.Context) currency.Unit {
 
 // PaymentOptions quotes checkout in the shop currency for the active cart.
 func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "X-Locale")
 	ctx := r.Context()
 	unit := c.resolveCurrency(ctx)
 	if unit == (currency.Unit{}) {
@@ -186,11 +188,12 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		id        string
 		option    PaymentOption
 	}
+	locale := trans.LocaleFromContext(ctx)
 	entries := make([]optionEntry, 0, len(accounts))
 	for _, row := range accounts {
 		account := row.Object
 		backend, ok := payments.RetrieveProvider(account.InternalName)
-		if !ok || !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
+		if !ok || !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) || !payments.BackendSupportsLocale(ctx, backend, locale) {
 			continue
 		}
 
@@ -201,7 +204,7 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		}
 		if hasCatalog {
 			for idx, spec := range methods {
-				if spec.Code == "" || !spec.AvailableForSubtotal(subtotal.Amount) {
+				if spec.Code == "" || !spec.AvailableForSubtotal(subtotal.Amount) || !spec.AvailableForLocale(ctx, locale) {
 					continue
 				}
 				quote, err := price.QuoteFee(subtotal, spec.FixedFee, spec.PercentageFee)

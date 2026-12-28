@@ -16,6 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/except"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/Nigel2392/mux/v2/middleware/sessions"
 )
@@ -108,6 +109,8 @@ func ensureCartSession(r *http.Request) error {
 }
 
 func (c CartAPI) GetOrCreateCart(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Add("Vary", "X-Locale")
 
 	cart, _, err := c.getOrCreateCart(r, true)
 	if err != nil {
@@ -238,7 +241,7 @@ func (c CartAPI) AddCartItem(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 
 	// retrieve the requested product
-	productRow, err := queries.
+	productQS := queries.
 		GetQuerySet(&products.Product{}).
 		WithContext(ctx).
 		Select(
@@ -249,8 +252,13 @@ func (c CartAPI) AddCartItem(w http.ResponseWriter, r *http.Request) {
 			"TaxRate",
 			"DiscountPrice",
 		).
-		Filter("ID", request.ProductID).
-		Get()
+		Filter("ID", request.ProductID)
+	if trans.Enabled(ctx) {
+		if locale := trans.ResolveConfiguredLocale(trans.LocaleFromContext(ctx)); locale != trans.Und {
+			productQS = productQS.Filter("Locale", locale)
+		}
+	}
+	productRow, err := productQS.Get()
 	if err != nil {
 		if errors.Is(err, errors.NoRows) {
 			api.RespondError(w,
@@ -452,7 +460,7 @@ func (c CartAPI) RemoveCartItem(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(ctx)
 
 	// retrieve the requested product
-	productRow, err := queries.
+	productQS := queries.
 		GetQuerySet(&products.Product{}).
 		Select(
 			"ID",
@@ -463,8 +471,13 @@ func (c CartAPI) RemoveCartItem(w http.ResponseWriter, r *http.Request) {
 			"DiscountPrice",
 		).
 		WithContext(ctx).
-		Filter("ID", request.ProductID).
-		Get()
+		Filter("ID", request.ProductID)
+	if trans.Enabled(ctx) {
+		if locale := trans.ResolveConfiguredLocale(trans.LocaleFromContext(ctx)); locale != trans.Und {
+			productQS = productQS.Filter("Locale", locale)
+		}
+	}
+	productRow, err := productQS.Get()
 	if err != nil {
 		if errors.Is(err, errors.NoRows) {
 			api.RespondError(w,

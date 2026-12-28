@@ -12,12 +12,14 @@ import (
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	"github.com/Nigel2392/go-django/contrib/shop/models/coupons"
 	"github.com/Nigel2392/go-django/contrib/shop/models/customers"
+	"github.com/Nigel2392/go-django/contrib/translations"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
 )
 
@@ -31,6 +33,7 @@ type Cart struct {
 	ID          drivers.ULID                           `json:"id"`
 	User        users.User                             `json:"-"`
 	Customer    *customers.Customer                    `json:"customer,omitempty"`
+	Locale      *translations.Locale                   `json:"locale,omitempty"`
 	Session     string                                 `json:"-"`
 	CreatedAt   time.Time                              `json:"created_at"`
 	Active      bool                                   `json:"active"`
@@ -38,8 +41,28 @@ type Cart struct {
 	Redemptions *queries.RelRevFK[*coupons.Redemption] `json:"-"`
 }
 
+func resolveCartLocale(ctx context.Context) (trans.Tag, bool) {
+	if !trans.Enabled(ctx) {
+		return trans.Und, false
+	}
+	tag := trans.LocaleFromContext(ctx)
+	if tag == trans.Und {
+		tag = trans.DefaultLocale()
+	}
+	tag = trans.ResolveConfiguredLocale(tag)
+	if tag == trans.Und {
+		return trans.Und, false
+	}
+	return tag, true
+}
+
 func (m *Cart) BeforeCreate(ctx context.Context) error {
 	m.ID = drivers.NewULID()
+	if m.Locale == nil {
+		if tag, ok := resolveCartLocale(ctx); ok {
+			m.Locale = &translations.Locale{LanguageTag: tag}
+		}
+	}
 	return nil
 }
 
@@ -63,7 +86,7 @@ func (m *Cart) EditPanels(ctx context.Context) []panels.Panel {
 }
 
 func (m *Cart) FieldDefs(ctx context.Context) attrs.Definitions {
-	return attrs.Make(ctx, m,
+	fields := []any{
 		fattrs.Field(m, "ID", &m.ID, func() fattrs.PtrFieldConfig[*Cart, drivers.ULID] {
 			return fattrs.PtrFieldConfig[*Cart, drivers.ULID]{
 				Config: attrs.Config{
@@ -135,7 +158,22 @@ func (m *Cart) FieldDefs(ctx context.Context) attrs.Definitions {
 				},
 			}
 		}),
-	)
+	}
+	if trans.Enabled(ctx) {
+		fields = append(fields, fattrs.Field(m, "Locale", &m.Locale, func() fattrs.PtrFieldConfig[*Cart, *translations.Locale] {
+			return fattrs.PtrFieldConfig[*Cart, *translations.Locale]{
+				Config: attrs.Config{
+					Column:        "locale_id",
+					MaxLength:     255,
+					ReadOnly:      true,
+					Null:          true,
+					Blank:         true,
+					RelForeignKey: attrs.Relate(&translations.Locale{}, "", nil),
+				},
+			}
+		}))
+	}
+	return attrs.Make(ctx, m, fields...)
 }
 
 type CustomerDetails struct {

@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"iter"
+	"slices"
 	"strings"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/elliotchance/orderedmap/v2"
 	"github.com/shopspring/decimal"
 	"golang.org/x/text/currency"
@@ -35,12 +37,20 @@ type CurrencySupporter interface {
 	SupportsCurrency(ctx context.Context, unit currency.Unit) bool
 }
 
+// LocaleSupporter is an optional ProviderBackend capability allowing a PSP backend
+// to restrict which storefront locales it is enabled for. When unimplemented,
+// BackendSupportsLocale returns true for all locales.
+type LocaleSupporter interface {
+	SupportsLocale(ctx context.Context, locale trans.Tag) bool
+}
+
 // PaymentMethodSpec describes a selectable payment method exposed by a multi-method PSP
 // (e.g. "ideal", "bancontact", "paypal", "card" under a single merchant account).
 type PaymentMethodSpec struct {
 	Code          string
 	Label         string
 	IconURL       string
+	Locales       []trans.Tag
 	MinAmount     decimal.Decimal
 	MaxAmount     decimal.Decimal
 	FixedFee      decimal.Decimal
@@ -56,6 +66,19 @@ func (s PaymentMethodSpec) AvailableForSubtotal(subtotal decimal.Decimal) bool {
 		return false
 	}
 	return true
+}
+
+// AvailableForLocale reports whether this method is enabled for locale.
+// An empty Locales list permits all locales.
+func (s PaymentMethodSpec) AvailableForLocale(ctx context.Context, locale trans.Tag) bool {
+	if len(s.Locales) == 0 {
+		return true
+	}
+	resolved, ok := resolvePaymentLocale(ctx, locale)
+	if !ok {
+		return true
+	}
+	return slices.Contains(s.Locales, resolved)
 }
 
 // MethodCatalogBackend is an optional ProviderBackend capability allowing one
@@ -76,6 +99,39 @@ func BackendSupportsCurrency(ctx context.Context, backend ProviderBackend, unit 
 	}
 	supported := backend.Currency(ctx)
 	return supported != (currency.Unit{}) && supported == unit
+}
+
+func resolvePaymentLocale(ctx context.Context, locale trans.Tag) (trans.Tag, bool) {
+	if !trans.Enabled(ctx) {
+		return trans.Und, false
+	}
+	if locale == trans.Und {
+		locale = trans.LocaleFromContext(ctx)
+	}
+	if locale == trans.Und {
+		locale = trans.DefaultLocale()
+	}
+	locale = trans.ResolveConfiguredLocale(locale)
+	if locale == trans.Und {
+		return trans.Und, false
+	}
+	return locale, true
+}
+
+// BackendSupportsLocale reports whether backend is enabled for locale.
+// Returns true when translations are disabled or backend does not implement LocaleSupporter.
+func BackendSupportsLocale(ctx context.Context, backend ProviderBackend, locale trans.Tag) bool {
+	if backend == nil {
+		return false
+	}
+	resolved, ok := resolvePaymentLocale(ctx, locale)
+	if !ok {
+		return true
+	}
+	if supporter, ok := backend.(LocaleSupporter); ok {
+		return supporter.SupportsLocale(ctx, resolved)
+	}
+	return true
 }
 
 // BackendPaymentMethods resolves a backend's dynamic method catalog when supported.

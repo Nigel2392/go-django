@@ -7,6 +7,7 @@ import (
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/shopspring/decimal"
 	"golang.org/x/text/currency"
 )
@@ -14,6 +15,7 @@ import (
 var (
 	_ ProviderBackend      = (*PSP)(nil)
 	_ CurrencySupporter    = (*PSP)(nil)
+	_ LocaleSupporter      = (*PSP)(nil)
 	_ MethodCatalogBackend = (*PSP)(nil)
 )
 
@@ -27,6 +29,8 @@ type PSP struct {
 	Currencies        []currency.Unit
 	GetCurrency       func(ctx context.Context) currency.Unit
 	CheckCurrency     func(ctx context.Context, unit currency.Unit) bool
+	Locales           []trans.Tag
+	CheckLocale       func(ctx context.Context, locale trans.Tag) bool
 	FixedFeeAmount    decimal.Decimal
 	GetFixedFee       func(ctx context.Context) decimal.Decimal
 	PercentageFeeRate decimal.Decimal
@@ -80,6 +84,18 @@ func (p *PSP) SupportsCurrency(ctx context.Context, unit currency.Unit) bool {
 	}
 	primary := p.Currency(ctx)
 	return primary != (currency.Unit{}) && primary == unit
+}
+
+// SupportsLocale reports whether this PSP is enabled for locale.
+// An empty Locales list with nil CheckLocale permits all locales.
+func (p *PSP) SupportsLocale(ctx context.Context, locale trans.Tag) bool {
+	if p.CheckLocale != nil {
+		return p.CheckLocale(ctx, locale)
+	}
+	if len(p.Locales) == 0 {
+		return true
+	}
+	return slices.Contains(p.Locales, locale)
 }
 
 // PaymentMethods returns dynamic payment methods when Methods is configured,

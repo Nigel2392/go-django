@@ -10,6 +10,9 @@ import (
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/price"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/expr"
+	django "github.com/Nigel2392/go-django/src"
+	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/elliotchance/orderedmap/v2"
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -105,6 +108,90 @@ func TestProviderRegistry(t *testing.T) {
 	require.Error(t, err)
 	_, err = missingAcct.Provider(ctx)
 	require.Error(t, err)
+}
+
+func TestProviderLocaleSupport(t *testing.T) {
+	previousRegistry := registry
+	registry = &providerRegistry{backends: orderedmap.NewOrderedMap[string, ProviderBackend]()}
+	t.Cleanup(func() { registry = previousRegistry })
+
+	previousSettings := djangoapps.CONFIG.ApplicationSettings
+	t.Cleanup(func() { djangoapps.CONFIG.ApplicationSettings = previousSettings })
+
+	djangoapps.CONFIG.ApplicationSettings = django.Config(map[string]any{
+		trans.APPVAR_TRANSLATIONS_ENABLED:        true,
+		trans.APPVAR_TRANSLATIONS_DEFAULT_LOCALE: trans.NetherlandsDutch,
+		trans.APPVAR_TRANSLATIONS_LOCALES: []trans.Tag{
+			trans.NetherlandsDutch,
+			trans.GermanGermany,
+		},
+	})
+
+	nlOnly := &PSP{
+		Name:         "nl-only",
+		CurrencyUnit: currency.EUR,
+		Locales:      []trans.Tag{trans.NetherlandsDutch},
+	}
+	checkFn := &PSP{
+		Name:         "de-check",
+		CurrencyUnit: currency.EUR,
+		CheckLocale: func(_ context.Context, locale trans.Tag) bool {
+			return locale == trans.GermanGermany
+		},
+	}
+	multi := &PSP{
+		Name:         "multi-method",
+		CurrencyUnit: currency.EUR,
+		Methods: func(context.Context, price.Money) ([]PaymentMethodSpec, error) {
+			return []PaymentMethodSpec{
+				{Code: "ideal", Label: "iDEAL", Locales: []trans.Tag{trans.NetherlandsDutch}},
+				{Code: "giropay", Label: "Giropay", Locales: []trans.Tag{trans.GermanGermany}},
+				{Code: "card", Label: "Card"},
+			}, nil
+		},
+	}
+	RegisterProvider(nlOnly)
+	RegisterProvider(checkFn)
+	RegisterProvider(multi)
+
+	nlCtx := trans.ContextWithLocale(t.Context(), trans.NetherlandsDutch)
+	deCtx := trans.ContextWithLocale(t.Context(), trans.GermanGermany)
+	subtotal := price.Money{Amount: decimal.NewFromInt(20), Currency: currency.EUR}
+
+	require.True(t, BackendSupportsLocale(nlCtx, nlOnly, trans.NetherlandsDutch))
+	require.False(t, BackendSupportsLocale(deCtx, nlOnly, trans.GermanGermany))
+	require.False(t, BackendSupportsLocale(nlCtx, checkFn, trans.NetherlandsDutch))
+	require.True(t, BackendSupportsLocale(deCtx, checkFn, trans.GermanGermany))
+	require.True(t, BackendSupportsLocale(nlCtx, multi, trans.NetherlandsDutch))
+	require.True(t, BackendSupportsLocale(deCtx, multi, trans.GermanGermany))
+
+	nlAcct := &ProviderAccount{InternalName: "nl-only", Enabled: true}
+	_, err := nlAcct.Quote(nlCtx, subtotal)
+	require.NoError(t, err)
+	_, err = nlAcct.Quote(deCtx, subtotal)
+	require.Error(t, err)
+
+	multiAcct := &ProviderAccount{InternalName: "multi-method", Enabled: true}
+	_, err = multiAcct.QuoteMethod(nlCtx, subtotal, "ideal")
+	require.NoError(t, err)
+	_, err = multiAcct.QuoteMethod(deCtx, subtotal, "ideal")
+	require.ErrorIs(t, err, ErrPaymentMethodUnavailable)
+	_, err = multiAcct.QuoteMethod(deCtx, subtotal, "giropay")
+	require.NoError(t, err)
+	_, err = multiAcct.QuoteMethod(nlCtx, subtotal, "card")
+	require.NoError(t, err)
+	_, err = multiAcct.QuoteMethod(deCtx, subtotal, "card")
+	require.NoError(t, err)
+
+	// When translations are disabled, locale restrictions are ignored.
+	djangoapps.CONFIG.ApplicationSettings = django.Config(map[string]any{
+		trans.APPVAR_TRANSLATIONS_ENABLED: false,
+	})
+	require.True(t, BackendSupportsLocale(deCtx, nlOnly, trans.GermanGermany))
+	_, err = nlAcct.Quote(deCtx, subtotal)
+	require.NoError(t, err)
+	_, err = multiAcct.QuoteMethod(deCtx, subtotal, "ideal")
+	require.NoError(t, err)
 }
 
 func testProviderSync(t *testing.T) {

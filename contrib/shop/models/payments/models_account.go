@@ -10,6 +10,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/migrator"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/attrs/fattrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"golang.org/x/text/currency"
 )
 
@@ -106,6 +107,10 @@ func quoteBackend(ctx context.Context, backend ProviderBackend, subtotal price.M
 	if subtotal.Currency == (currency.Unit{}) || !BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
 		return price.Quote{}, fmt.Errorf("payment account does not support currency %q", subtotal.Currency)
 	}
+	locale := trans.LocaleFromContext(ctx)
+	if !BackendSupportsLocale(ctx, backend, locale) {
+		return price.Quote{}, fmt.Errorf("payment account does not support locale %q", locale)
+	}
 
 	method = strings.TrimSpace(method)
 	methods, hasCatalog, err := BackendPaymentMethods(ctx, backend, subtotal)
@@ -118,7 +123,7 @@ func quoteBackend(ctx context.Context, backend ProviderBackend, subtotal price.M
 		}
 		for _, spec := range methods {
 			if spec.Code == method {
-				if !spec.AvailableForSubtotal(subtotal.Amount) {
+				if !spec.AvailableForSubtotal(subtotal.Amount) || !spec.AvailableForLocale(ctx, locale) {
 					return price.Quote{}, ErrPaymentMethodUnavailable
 				}
 				return price.QuoteFee(subtotal, spec.FixedFee, spec.PercentageFee)

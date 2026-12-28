@@ -110,10 +110,11 @@ func setTestTranslationsApp(t *testing.T, app *TranslationsAppConfig) {
 
 func TestTranslatorMiddleware(t *testing.T) {
 	for _, tc := range []struct {
-		name, header, cookie string
-		configured           []trans.Tag
-		static               bool
-		want                 trans.Tag
+		name, explicit, header, cookie string
+		configured                     []trans.Tag
+		locales                        []trans.Tag
+		static                         bool
+		want                           trans.Tag
 	}{
 		{name: "default language", want: trans.English},
 		{name: "from header", header: "nl", want: trans.Dutch},
@@ -125,6 +126,10 @@ func TestTranslatorMiddleware(t *testing.T) {
 		{name: "unsupported header", header: "ja", want: trans.English},
 		{name: "configured languages", header: "fr", configured: []trans.Tag{trans.German, trans.French}, want: trans.French},
 		{name: "configured default", configured: []trans.Tag{trans.German, trans.French}, want: trans.German},
+		{name: "X-Locale takes precedence over cookie and header", explicit: "de-DE", cookie: "nl-NL", header: "nl-NL", locales: []trans.Tag{trans.NetherlandsDutch, trans.GermanGermany}, want: trans.GermanGermany},
+		{name: "X-Locale matches configured locales without accept languages", explicit: "fr-FR", header: "nl-NL", locales: []trans.Tag{trans.NetherlandsDutch, trans.FrenchFrance}, want: trans.FrenchFrance},
+		{name: "invalid X-Locale falls back to cookie and header", explicit: "not-a-tag", cookie: "nl-NL", header: "de-DE", locales: []trans.Tag{trans.NetherlandsDutch, trans.GermanGermany}, want: trans.NetherlandsDutch},
+		{name: "unconfigured X-Locale falls back to header", explicit: "ja", header: "de-DE", locales: []trans.Tag{trans.NetherlandsDutch, trans.GermanGermany}, want: trans.GermanGermany},
 		{name: "static request retains context", header: "nl", static: true, want: trans.Japanese},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -132,9 +137,15 @@ func TestTranslatorMiddleware(t *testing.T) {
 			if tc.configured != nil {
 				settings.Set(trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE, tc.configured)
 			}
+			if tc.locales != nil {
+				settings.Set(trans.APPVAR_TRANSLATIONS_LOCALES, tc.locales)
+			}
 			setTestDjango(t, settings)
 			req := httptest.NewRequest(http.MethodGet, "/", nil)
 			req = req.WithContext(trans.ContextWithLocale(req.Context(), trans.Japanese))
+			if tc.explicit != "" {
+				req.Header.Set("X-Locale", tc.explicit)
+			}
 			req.Header.Set("Accept-Language", tc.header)
 			if tc.cookie != "" {
 				req.AddCookie(&http.Cookie{Name: "lang", Value: tc.cookie})

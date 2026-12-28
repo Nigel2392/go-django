@@ -584,6 +584,8 @@ func (a *Application) Initialize() error {
 		var maxAge = djangoapps.CONFIG.Get(APPVAR_STATIC_ROUTE_CACHING_MAXAGE, 3600)
 		if maxAge > 0 {
 			handler = middleware.Cache(maxAge)(handler)
+		} else {
+			handler = middleware.NoCache(handler)
 		}
 
 		var rt = a.Mux.Handle(

@@ -11,8 +11,7 @@ github.com/Nigel2392/mux/v2 v2.0.5 h1:iVKBS957L6AOns/ekFI9RFbWQx9XgJVjSlaGghL6q+
 github.com/Nigel2392/mux/v2 v2.0.5/go.mod h1:+phBTc9dX2Cm2SUb5ZMWigdfDMDEKbNhdEMhxniT/T8=
 github.com/Nigel2392/tags v1.0.0 h1:KR7VZosoKjksv0uYQDQp03iOo7l04MhCZhCjDeLIChg=
 github.com/Nigel2392/tags v1.0.0/go.mod h1:DDzJGymgpVSw0pjI7F7Qa7trBrGjlXaq1pE7jCCnagg=
-github.com/Nigel2392/versatile v1.1.3 h1:pt1R+AETqZ8VlZtWHnZriXIfsudnmEcLpGamyyEyQ8E=
-github.com/Nigel2392/versatile v1.1.3/go.mod h1:uPUwAj145Xu38sAw1I8DpZcLbM4DuB1ivRs5MvzP/6A=
+github.com/Nigel2392/versatile v1.1.6 h1:Ou86YoB3qwbACYtYUbljFQQhsCRqveKhxueqYd2PcSc=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
@@ -38,7 +37,6 @@ github.com/jmoiron/sqlx v1.4.0/go.mod h1:ZrZ7UsYB/weZdl2Bxg6jCRO9c3YHl8r3ahlKmRT
 github.com/lib/pq v1.10.9 h1:YXG7RB+JIjhP29X+OtkiDnYaXQwpS4JEWq7dtCCRUEw=
 github.com/lib/pq v1.10.9/go.mod h1:AlVN5x4E4T544tWzH6hKfbfQvm3HdbOxrmggDNAPY9o=
 github.com/mattn/go-sqlite3 v1.14.22/go.mod h1:Uh1q+B4BYcTPb+yiD3kU8Ct7aC0hY9fxUwlHK0RXw+Y=
-github.com/mattn/go-sqlite3 v1.14.32 h1:JD12Ag3oLy1zQA+BNn74xRgaBbdhbNIDYvQUEuuErjs=
 github.com/mattn/go-sqlite3 v1.14.55 h1:U2ipyCnQu8LPVzG8ukhA10DbSje3G/Dr9NOV4oGd31g=
 github.com/mattn/go-sqlite3 v1.14.55/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
 github.com/oklog/ulid/v2 v2.1.1 h1:suPZ4ARWLOJLegGFiZZ1dFAkqzhMjL3J1TzI+5wHz8s=

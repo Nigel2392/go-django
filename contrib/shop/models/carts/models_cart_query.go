@@ -92,7 +92,11 @@ func (qs *CartQuery) CartsForRequest(r *http.Request) *CartQuery {
 			Filter(expr.Q("Active", true).And(expr.Q("Active", false)))
 	}
 
-	return qs.Clone().Filter(baseQ)
+	q := qs.Clone().Filter(baseQ)
+	if tag, ok := resolveCartLocale(r.Context()); ok {
+		q = q.Filter("Locale", tag)
+	}
+	return q
 }
 
 func (qs *CartQuery) PreloadProducts(productFields ...string) *CartQuery {

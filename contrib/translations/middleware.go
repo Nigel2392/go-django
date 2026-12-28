@@ -9,14 +9,10 @@ import (
 )
 
 func TranslatorMiddleware() func(next http.Handler) http.Handler {
-	langs := trans.AcceptLanguages()
-	if len(langs) == 0 {
-		langs = []trans.Tag{
-			trans.English,
-			trans.Dutch,
-		}
-	}
-	var matcher = trans.NewMatcher(langs)
+	fallbackMatcher := trans.NewMatcher([]trans.Tag{
+		trans.English,
+		trans.Dutch,
+	})
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 
@@ -25,6 +21,18 @@ func TranslatorMiddleware() func(next http.Handler) http.Handler {
 				return
 			}
 
+			matcher := fallbackMatcher
+			if accept, err := trans.AcceptLanguagesErr(); err == nil && len(accept) > 0 {
+				if m, err := trans.Matcher(); err == nil && m != nil {
+					matcher = m
+				}
+			} else if configured, err := trans.ConfiguredLocales(); err == nil && len(configured) > 0 {
+				if m, err := trans.Matcher(); err == nil && m != nil {
+					matcher = m
+				}
+			}
+
+			var explicit = req.Header.Get("X-Locale")
 			var preferred string
 			if lang, err := req.Cookie("lang"); err == nil {
 				preferred = lang.Value
@@ -32,6 +40,7 @@ func TranslatorMiddleware() func(next http.Handler) http.Handler {
 
 			var header = req.Header.Get("Accept-Language")
 			var tag, _, _ = matcher.MatchStrings(
+				explicit,
 				preferred,
 				header,
 			)

@@ -23,6 +23,7 @@ import (
 	dberrors "github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/shopspring/decimal"
 	"golang.org/x/text/currency"
@@ -260,12 +261,20 @@ func CheckoutCart(r *http.Request, opts CheckoutOptions) (*CheckoutResult, error
 		customerEmail = effectiveCustomer.Email.Address
 	}
 
+	var checkoutLocale string
+	if trans.Enabled(ctx) {
+		if tag := trans.ResolveConfiguredLocale(trans.LocaleFromContext(ctx)); tag != trans.Und {
+			checkoutLocale = tag.String()
+		}
+	}
+
 	quote, checkout, err := payments.OpenCheckoutWithOptions(ctx, payments.OpenCheckoutOptions{
 		Account:       account,
 		AttemptID:     paymentID,
 		OrderID:       orderID,
 		Method:        method,
 		Subtotal:      subtotal,
+		Locale:        checkoutLocale,
 		CustomerEmail: customerEmail,
 		ClientIP:      clientIPFromRequest(r),
 		Description:   opts.Description,
@@ -458,7 +467,7 @@ func loadCheckoutAccount(ctx context.Context, accountID drivers.ULID, method str
 	if !ok || backend == nil {
 		return nil, ErrCheckoutAccountUnavailable
 	}
-	if !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) {
+	if !payments.BackendSupportsCurrency(ctx, backend, subtotal.Currency) || !payments.BackendSupportsLocale(ctx, backend, trans.LocaleFromContext(ctx)) {
 		return nil, ErrCheckoutAccountUnavailable
 	}
 	if _, err := account.QuoteMethod(ctx, subtotal, method); err != nil {

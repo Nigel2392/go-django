@@ -115,6 +115,10 @@ export class ShopController extends Controller<ShopElement> {
 
     private async request<T>(url: string, method: "GET" | "POST", body?: unknown): APIPromise<T> {
         const headers = new Headers({ Accept: "application/json" });
+        const locale = document.documentElement.lang.trim();
+        if (locale) {
+            headers.set("X-Locale", locale);
+        }
 
         if (method === "POST") {
             const token = this.csrfTokenValue
@@ -134,6 +138,7 @@ export class ShopController extends Controller<ShopElement> {
             method,
             headers,
             credentials: "same-origin",
+            cache: "no-store",
             body: body === undefined ? undefined : JSON.stringify(body),
         });
 
