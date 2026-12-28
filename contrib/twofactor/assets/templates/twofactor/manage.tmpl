@@ -1,0 +1,15 @@
+{{ template "base" . }}
+
+{{ define "title" }}{{ T "Two-Factor Authentication" }}{{ end }}
+
+{{ define "content" }}
+    <div class="alert success content-width">
+        <p class="alert-text">{{ T "Two-factor authentication is enabled for your account." }}</p>
+        <p class="alert-text">{{ T "Remaining recovery codes:" }} <strong>{{ .Get "RecoveryCodesRemaining" }}</strong></p>
+    </div>
+
+    <div class="form-buttons inline">
+        <a class="button danger" href="{{ .Get "DisableURL" }}">{{ T "Disable Two-Factor Auth" }}</a>
+        <a class="button secondary" href="{{ .Get "HomeURL" }}">{{ T "Back to Admin" }}</a>
+    </div>
+{{ end }}

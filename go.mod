@@ -3,13 +3,14 @@ module github.com/Nigel2392/go-django
 go 1.27.3
 
 require (
-	github.com/Nigel2392/cache v1.0.4
+	github.com/Nigel2392/cache v1.0.5
 	github.com/Nigel2392/go-django/djester v1.7.5-0.20261215003008-acdda30135e0
 	github.com/Nigel2392/go-django/queries v1.7.5-0.20261215003008-acdda30135e0
 	github.com/Nigel2392/go-signals v1.1.9
 	github.com/Nigel2392/go-telepath v1.4.3
 	github.com/Nigel2392/goldcrest v1.1.0
 	github.com/Nigel2392/mux/v2 v2.0.5
+	github.com/Nigel2392/rate v1.0.4
 	github.com/Nigel2392/tags v1.0.0
 	github.com/Nigel2392/versatile v1.1.6
 	github.com/PuerkitoBio/goquery v1.10.3
@@ -30,6 +31,7 @@ require (
 	github.com/pkg/errors v0.9.1
 	github.com/qdm12/reprint v0.0.0-20200326205758-722754a53494
 	github.com/shopspring/decimal v1.4.0
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/stretchr/testify v1.11.1
 	github.com/urfave/cli/v2 v2.27.7
 	golang.org/x/crypto v0.59.0

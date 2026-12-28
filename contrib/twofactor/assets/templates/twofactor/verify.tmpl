@@ -1,0 +1,35 @@
+{{ template "skeleton" . }}
+
+{{ define "title" }}{{ T "Two-Factor Verification" }}{{ end }}
+
+{{ define "extra_css" }}
+    <link rel="stylesheet" type="text/css" href="{{ static "admin/css/login.css" }}">
+    <link rel="stylesheet" type="text/css" href="{{ static "twofactor/css/twofactor.css" }}">
+{{ end }}
+
+{{ define "root" }}
+    <div class="login-container-wrapper">
+        <div class="login-container">
+
+            {{ $headingText := (T "Two-Factor Authentication") }}
+            {{ $subText := (T "Verify your identity to access the admin area") }}
+            {{ component "admin.header" 1 $headingText $subText }}
+
+            <form method="post" action="{{ .Get "ActionURL" }}">
+                {{ csrf_field }}
+
+                {{ $Form := (.Get "form") }}
+                {{ include $Form.ErrorList "admin/shared/forms/error_list.tmpl" }}
+
+                {{ range $Field := $Form.Fields }}
+                    {{ include $Field "admin/shared/forms/form_panel.tmpl" }}
+                {{ end }}
+
+                <div class="twofactor-actions">
+                    <input class="button primary" type="submit" value="{{ T "Verify" }}">
+                    <a class="button warning" href="{{ .Get "LogoutURL" }}">{{ T "Logout" }}</a>
+                </div>
+            </form>
+        </div>
+    </div>
+{{ end }}

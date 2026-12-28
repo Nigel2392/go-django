@@ -1,0 +1,29 @@
+{{ template "skeleton" . }}
+
+{{ define "title" }}{{ T "Recovery Codes" }}{{ end }}
+
+{{ define "extra_css" }}
+    <link rel="stylesheet" type="text/css" href="{{ static "admin/css/login.css" }}">
+    <link rel="stylesheet" type="text/css" href="{{ static "twofactor/css/twofactor.css" }}">
+{{ end }}
+
+{{ define "root" }}
+    <div class="login-container-wrapper">
+        <div class="login-container">
+
+            {{ $headingText := (T "Save Your Recovery Codes") }}
+            {{ $subText := (T "Store these single-use recovery codes in a safe place. They will not be shown again.") }}
+            {{ component "admin.header" 1 $headingText $subText }}
+
+            <ul class="twofactor-codes">
+                {{ range $code := (.Get "RecoveryCodes") }}
+                    <li class="twofactor-codes__item">{{ $code }}</li>
+                {{ end }}
+            </ul>
+
+            <div class="twofactor-actions">
+                <a class="button primary" href="{{ .Get "ContinueURL" }}">{{ T "Continue to Admin" }}</a>
+            </div>
+        </div>
+    </div>
+{{ end }}

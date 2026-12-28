@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"runtime"
 	"runtime/debug"
@@ -28,6 +29,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware"
@@ -297,6 +299,20 @@ func (a *Admin) BuildRouting(root mux.Multiplexer) {
 			"relogin/", http.HandlerFunc(a.auth.ReLogInHandler),
 			"relogin", // <name>:relogin
 		)
+
+		if _, ok := reflect.TypeOf(a.auth.Authentication).MethodByName("BuildRouting"); ok {
+			if err := httputils.BuildRouting(a.route, a.auth.Authentication, a); err != nil {
+				panic(fmt.Errorf("failed to build auth routes for %T: %w", a.auth.Authentication, err))
+			}
+		}
+
+		for hook := range HOOK_ADMIN_AUTH_ROUTE.Iter {
+			if builders := hook(a); builders != nil {
+				if err := httputils.BuildRouting(a.route, builders, a); err != nil {
+					panic(fmt.Errorf("failed to build auth routes from HOOK_ADMIN_AUTH_ROUTE: %w", err))
+				}
+			}
+		}
 
 		// Add authentication/administrator middleware to all subsequent routes added
 		a.route.Use(

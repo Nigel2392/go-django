@@ -17,6 +17,7 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2"
 )
@@ -511,6 +512,140 @@ func TestViewAuthenticationAdapterAndPerAdminOverride(t *testing.T) {
 		recOver := envOverride.Get("/staff2/login/")
 		if recOver.Code != http.StatusOK || recOver.Body.String() != "override-view-login" || !overrideLoginCalled || globalLoginCalled {
 			t.Fatalf("override GET /staff2/login/ = (%d, %q, over=%v, global=%v)", recOver.Code, recOver.Body.String(), overrideLoginCalled, globalLoginCalled)
+		}
+	})
+}
+
+func TestAuthURLBuildersAndAuthHooks(t *testing.T) {
+	t.Run("ViewAuthenticationAndHooks", func(t *testing.T) {
+		var mfaVerified bool
+		var checkCalls int
+
+		hookApp := apps.NewAppConfig("mfa_hooks")
+		hookApp.Init = func(settings django.Settings) error {
+			HOOK_ADMIN_AUTH_ROUTE.RegisterHook(0, func(a *Admin) httputils.URLBuilders {
+				return []any{
+					httputils.HandlerBuilder[mux.Multiplexer](
+						"2fa/verify/",
+						http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+							w.WriteHeader(http.StatusOK)
+							_, _ = io.WriteString(w, "2fa-verify:"+a.name)
+						}),
+						"2fa_verify",
+						http.MethodGet,
+						http.MethodPost,
+					),
+				}
+			})
+			HOOK_ADMIN_AUTH_CHECK.RegisterHook(0, func(a *Admin, w http.ResponseWriter, r *http.Request) bool {
+				checkCalls++
+				if !mfaVerified {
+					http.Redirect(w, r, a.Reverse("2fa_verify")+"?_next="+url.QueryEscape(r.URL.Path), http.StatusSeeOther)
+					return false
+				}
+				return true
+			})
+			return nil
+		}
+
+		authImpl := ViewAuthentication{
+			LoginHandler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = io.WriteString(w, "view-login")
+			},
+			URLBuilders: httputils.HandlerBuilder[mux.Multiplexer](
+				"sso/callback/",
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(http.StatusOK)
+					_, _ = io.WriteString(w, "sso-callback")
+				}),
+				"sso_callback",
+				http.MethodGet,
+			),
+		}
+
+		env := newTestEnv(t, "staff", "/staff",
+			withAdminConfig(Config{
+				Dependencies: []string{"messages"},
+				HomeView:     HomeView,
+				Authenticate: authImpl,
+			}),
+			withExtraApps(hookApp),
+		)
+
+		// 1. Both auth.URLBuilders and HOOK_ADMIN_AUTH_ROUTE routes are reachable before authentication
+		//    and do not invoke HOOK_ADMIN_AUTH_CHECK.
+		env.SetUser(&TestUser{LoggedIn: false})
+		if rec := env.Get("/staff/sso/callback/"); rec.Code != http.StatusOK || rec.Body.String() != "sso-callback" {
+			t.Fatalf("GET /staff/sso/callback/ = (%d, %q), want (200, sso-callback)", rec.Code, rec.Body.String())
+		}
+		if rec := env.Get("/staff/2fa/verify/"); rec.Code != http.StatusOK || rec.Body.String() != "2fa-verify:staff" {
+			t.Fatalf("GET /staff/2fa/verify/ = (%d, %q), want (200, 2fa-verify:staff)", rec.Code, rec.Body.String())
+		}
+		if rec := env.PostForm("/staff/2fa/verify/", nil); rec.Code != http.StatusOK || rec.Body.String() != "2fa-verify:staff" {
+			t.Fatalf("POST /staff/2fa/verify/ = (%d, %q), want (200, 2fa-verify:staff)", rec.Code, rec.Body.String())
+		}
+		if checkCalls != 0 {
+			t.Fatalf("HOOK_ADMIN_AUTH_CHECK called %d times on pre-auth routes, want 0", checkCalls)
+		}
+
+		// 2. Authenticated admin is gated by HOOK_ADMIN_AUTH_CHECK until MFA succeeds.
+		env.SetUser(&TestUser{Username: "super", LoggedIn: true, IsAdministrator: true})
+		rec := env.Get("/staff/")
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("GET /staff/ without MFA = %d, want 303", rec.Code)
+		}
+		if wantLoc := "/staff/2fa/verify/?_next=%2Fstaff%2F"; rec.Header().Get("Location") != wantLoc {
+			t.Fatalf("Location = %q, want %q", rec.Header().Get("Location"), wantLoc)
+		}
+		if checkCalls != 1 {
+			t.Fatalf("HOOK_ADMIN_AUTH_CHECK called %d times, want 1", checkCalls)
+		}
+
+		// 3. Even while authenticated, pre-auth routes (login/2fa/verify) still bypass HOOK_ADMIN_AUTH_CHECK.
+		if rec := env.Get("/staff/2fa/verify/"); rec.Code != http.StatusOK || rec.Body.String() != "2fa-verify:staff" {
+			t.Fatalf("authenticated GET /staff/2fa/verify/ = (%d, %q), want (200, 2fa-verify:staff)", rec.Code, rec.Body.String())
+		}
+		if checkCalls != 1 {
+			t.Fatalf("HOOK_ADMIN_AUTH_CHECK ran on /staff/2fa/verify/ (calls=%d, want 1)", checkCalls)
+		}
+
+		// 4. Once HOOK_ADMIN_AUTH_CHECK returns true, protected admin routes succeed.
+		mfaVerified = true
+		if rec := env.Get("/staff/"); rec.Code != http.StatusOK {
+			t.Fatalf("GET /staff/ with MFA verified = %d, want 200", rec.Code)
+		}
+		if checkCalls != 2 {
+			t.Fatalf("HOOK_ADMIN_AUTH_CHECK called %d times, want 2", checkCalls)
+		}
+	})
+
+	// 5. FormAuthentication.URLBuilders also mounts pre-auth routes.
+	t.Run("FormAuthenticationURLBuilders", func(t *testing.T) {
+		formAuth := FormAuthentication[LoginForm]{
+			LoginForm: func(r *http.Request) LoginForm {
+				return newMockFormAuth().FormLogin(r)
+			},
+			URLBuilders: httputils.HandlerBuilder[mux.Multiplexer](
+				"webauthn/challenge/",
+				http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.WriteHeader(http.StatusOK)
+					_, _ = io.WriteString(w, "challenge-ok")
+				}),
+				"webauthn_challenge",
+				http.MethodGet,
+			),
+		}
+		envForm := newTestEnv(t, "staff2", "/staff2",
+			withAdminConfig(Config{
+				Dependencies: []string{"messages"},
+				HomeView:     HomeView,
+				Authenticate: formAuth,
+			}),
+		)
+		envForm.SetUser(&TestUser{LoggedIn: false})
+		if rec := envForm.Get("/staff2/webauthn/challenge/"); rec.Code != http.StatusOK || rec.Body.String() != "challenge-ok" {
+			t.Fatalf("GET /staff2/webauthn/challenge/ = (%d, %q), want (200, challenge-ok)", rec.Code, rec.Body.String())
 		}
 	})
 }

@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/joho/godotenv v1.5.1
-	github.com/mattn/go-sqlite3 v1.14.32
+	github.com/mattn/go-sqlite3 v1.14.55
 	golang.org/x/oauth2 v0.36.0
 )
 

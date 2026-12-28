@@ -18,6 +18,7 @@ import (
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
+	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 )
 
@@ -42,8 +43,9 @@ type LoginFormAuthentication interface {
 }
 
 type FormAuthentication[T LoginForm] struct {
-	LoginForm func(r *http.Request) T
-	LogoutFn  func(r *http.Request) error
+	LoginForm   func(r *http.Request) T
+	LogoutFn    func(r *http.Request) error
+	URLBuilders httputils.URLBuilders
 }
 
 func (a FormAuthentication[T]) FormLogin(r *http.Request) LoginForm {
@@ -60,9 +62,17 @@ func (a FormAuthentication[T]) Logout(r *http.Request) error {
 	return a.LogoutFn(r)
 }
 
+func (a FormAuthentication[T]) BuildRouting(m mux.Multiplexer, adminSite *Admin) error {
+	if a.URLBuilders == nil {
+		return nil
+	}
+	return httputils.BuildRouting(m, a.URLBuilders, adminSite)
+}
+
 type ViewAuthentication struct {
 	LoginHandler func(w http.ResponseWriter, r *http.Request)
 	LogoutFn     func(r *http.Request) error
+	URLBuilders  httputils.URLBuilders
 }
 
 func (a ViewAuthentication) HandleLogin(w http.ResponseWriter, r *http.Request) {
@@ -76,6 +86,13 @@ func (a ViewAuthentication) Logout(r *http.Request) error {
 		return nil
 	}
 	return a.LogoutFn(r)
+}
+
+func (a ViewAuthentication) BuildRouting(m mux.Multiplexer, adminSite *Admin) error {
+	if a.URLBuilders == nil {
+		return nil
+	}
+	return httputils.BuildRouting(m, a.URLBuilders, adminSite)
 }
 
 var (
@@ -163,6 +180,11 @@ func (a *auth) authenticatedMiddleware(next http.Handler) http.Handler {
 		}
 
 	serveAdmin:
+		for hook := range HOOK_ADMIN_AUTH_CHECK.Iter {
+			if !hook(a.admin, w, req) {
+				return
+			}
+		}
 		next.ServeHTTP(w, req)
 	})
 }

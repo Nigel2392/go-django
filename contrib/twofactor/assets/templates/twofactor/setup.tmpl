@@ -1,0 +1,51 @@
+{{ template "skeleton" . }}
+
+{{ define "title" }}{{ T "Set Up Two-Factor Authentication" }}{{ end }}
+
+{{ define "extra_css" }}
+    <link rel="stylesheet" type="text/css" href="{{ static "admin/css/login.css" }}">
+    <link rel="stylesheet" type="text/css" href="{{ static "twofactor/css/twofactor.css" }}">
+{{ end }}
+
+{{ define "root" }}
+    <div class="login-container-wrapper">
+        <div class="login-container">
+
+            {{ $headingText := (T "Set Up Two-Factor Authentication") }}
+            {{ $subText := (T "Add this account to your authenticator app, then enter the 6-digit code below") }}
+            {{ component "admin.header" 1 $headingText $subText }}
+
+            {{ if (.Get "QRCodeHTML") }}
+                <div class="twofactor-qr">
+                    {{ .Get "QRCodeHTML" }}
+                </div>
+            {{ end }}
+
+            <div class="twofactor-secret">
+                <div class="twofactor-secret__label">{{ T "Secret Key" }}</div>
+                <code class="twofactor-secret__value">{{ .Get "Secret" }}</code>
+                <span class="twofactor-secret__uri">{{ .Get "ProvisioningURI" }}</span>
+            </div>
+
+            <form method="post" action="{{ .Get "ActionURL" }}">
+                {{ csrf_field }}
+
+                {{ $Form := (.Get "form") }}
+                {{ include $Form.ErrorList "admin/shared/forms/error_list.tmpl" }}
+
+                {{ range $Field := $Form.Fields }}
+                    {{ include $Field "admin/shared/forms/form_panel.tmpl" }}
+                {{ end }}
+
+                <div class="twofactor-actions">
+                    <input class="button primary" type="submit" value="{{ T "Enable Two-Factor Auth" }}">
+                    {{ if (.Get "CancelURL") }}
+                        <a class="button" href="{{ .Get "CancelURL" }}">{{ T "Cancel" }}</a>
+                    {{ else }}
+                        <a class="button warning" href="{{ .Get "LogoutURL" }}">{{ T "Logout" }}</a>
+                    {{ end }}
+                </div>
+            </form>
+        </div>
+    </div>
+{{ end }}

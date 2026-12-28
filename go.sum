@@ -1,8 +1,8 @@
 filippo.io/edwards25519 v1.1.0/go.mod h1:BxyFTGdWcka3PhytdK4V28tE5sGfRvvvRV7EaN4VDT4=
 filippo.io/edwards25519 v1.1.1 h1:YpjwWWlNmGIDyXOn8zLzqiD+9TyIlPhGFG96P39uBpw=
 filippo.io/edwards25519 v1.1.1/go.mod h1:BxyFTGdWcka3PhytdK4V28tE5sGfRvvvRV7EaN4VDT4=
-github.com/Nigel2392/cache v1.0.4 h1:gwH+dS4skvu37trLoOu46HT9Y5hpz/Ciyg/3UfRmQn8=
-github.com/Nigel2392/cache v1.0.4/go.mod h1:flGI2OAai5vr59kMiVfj+UXdgz9AQ3ZQTcUQ5WCEIJE=
+github.com/Nigel2392/cache v1.0.5 h1:Fk59PKkKBh+wzqzqS40Z712iOzHrFJjfTHlMXaiFRdg=
+github.com/Nigel2392/cache v1.0.5/go.mod h1:flGI2OAai5vr59kMiVfj+UXdgz9AQ3ZQTcUQ5WCEIJE=
 github.com/Nigel2392/errors v1.0.4 h1:t9JA1HJbmUKsOxba2e2c53zvFr3YwT1Ro08jkqhayyw=
 github.com/Nigel2392/errors v1.0.4/go.mod h1:k19uWtXixwPkXY+rIbWFI5uWjPDo7ZxdCJBdnEbmEUE=
 github.com/Nigel2392/go-django/djester v1.7.5-0.20261215003008-acdda30135e0 h1:cXr6Whz5r3j74pbntFJuM1NvXugzWeWMao6/5c4HP1Q=
@@ -17,6 +17,8 @@ github.com/Nigel2392/goldcrest v1.1.0 h1:AbddQUhMNMshDEpGAFWCQobM8NuSiE66KhXd3fT
 github.com/Nigel2392/goldcrest v1.1.0/go.mod h1:FITH+WXlpWLD4PaZ80aUHUZE9n2Z/lx1mkeRFEr5e9M=
 github.com/Nigel2392/mux/v2 v2.0.5 h1:iVKBS957L6AOns/ekFI9RFbWQx9XgJVjSlaGghL6q+s=
 github.com/Nigel2392/mux/v2 v2.0.5/go.mod h1:+phBTc9dX2Cm2SUb5ZMWigdfDMDEKbNhdEMhxniT/T8=
+github.com/Nigel2392/rate v1.0.4 h1:XgLEo15+UqRa+3AAbQUcwde3rb6uJJphIPsaItEfGWw=
+github.com/Nigel2392/rate v1.0.4/go.mod h1:z+ov20FLW7YgI+CeVhANOQho7U11hYGIwoKZWoQipvE=
 github.com/Nigel2392/tags v1.0.0 h1:KR7VZosoKjksv0uYQDQp03iOo7l04MhCZhCjDeLIChg=
 github.com/Nigel2392/tags v1.0.0/go.mod h1:DDzJGymgpVSw0pjI7F7Qa7trBrGjlXaq1pE7jCCnagg=
 github.com/Nigel2392/versatile v1.1.6 h1:Ou86YoB3qwbACYtYUbljFQQhsCRqveKhxueqYd2PcSc=
@@ -131,6 +133,8 @@ github.com/shopspring/decimal v1.4.0 h1:bxl37RwXBklmTi0C79JfXCEBD1cqqHt0bbgBAGFp
 github.com/shopspring/decimal v1.4.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
 github.com/sirupsen/logrus v1.9.3 h1:dueUQJ1C2q9oE3F7wvmSGAaVtTmUizReu6fjN8uqzbQ=
 github.com/sirupsen/logrus v1.9.3/go.mod h1:naHLuLoDiP4jHNo9R0sCBMtWGeIprob74mVsIT4qYEQ=
+github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e h1:MRM5ITcdelLK2j1vwZ3Je0FKVCfqOLp5zO6trqMLYs0=
+github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e/go.mod h1:XV66xRDqSt+GTGFMVlhk3ULuV0y9ZmzeVGR4mloJI3M=
 github.com/stretchr/objx v0.1.0/go.mod h1:HFkY916IF+rwdDfMAkV7OtwuqBVzrE8GR6GFx+wExME=
 github.com/stretchr/testify v1.3.0/go.mod h1:M5WIy9Dh21IEIfnGCwXGc5bZfKNJtfHm1UVUgZn+9EI=
 github.com/stretchr/testify v1.4.0/go.mod h1:j7eGeouHqKxXV5pUuKE4zz7dFj8WfuZ+81PSLYec5m4=

@@ -11,6 +11,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/forms/media"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/goldcrest"
 	"github.com/Nigel2392/mux/v2"
 )
@@ -21,6 +22,8 @@ type (
 	HookAdminInitialized      = func(*Admin)
 	HookAdminCheck            = func(*Admin) []checks.Message
 	HookAdminRoute            = func(*Admin, mux.Multiplexer)
+	HookAdminAuthRoute        = func(*Admin) httputils.URLBuilders
+	HookAdminAuthCheck        = func(*Admin, http.ResponseWriter, *http.Request) bool
 	HookAdminRouteContext     = func(*Admin, http.ResponseWriter, *http.Request, http.Handler) (w http.ResponseWriter, r *http.Request, next http.Handler)
 	HookAdminAppRegistered    = func(*Admin, App) error
 	HookAdminModelRegistered  = func(*Admin, App, Model) error
@@ -44,6 +47,8 @@ const (
 	HOOK_ADMIN_INIT             hook[HookAdminInitialized]      = "core:initialized"         // `admin:hooks:core:initialized`
 	HOOK_ADMIN_CHECK            hook[HookAdminCheck]            = "core:checks"              // `admin:hooks:core:checks`
 	HOOK_ADMIN_ROUTE            hook[HookAdminRoute]            = "core:route"               // `admin:hooks:core:route`
+	HOOK_ADMIN_AUTH_ROUTE       hook[HookAdminAuthRoute]        = "core:auth:route"          // `admin:hooks:core:auth:route`
+	HOOK_ADMIN_AUTH_CHECK       hook[HookAdminAuthCheck]        = "core:auth:check"          // `admin:hooks:core:auth:check`
 	HOOK_ADMIN_ROUTE_CONTEXT    hook[HookAdminRouteContext]     = "core:route_context"       // `admin:hooks:core:route_context`
 	HOOK_ADMIN_APP_REGISTERED   hook[HookAdminAppRegistered]    = "core:app_registered"      // `admin:hooks:core:app_registered`
 	HOOK_ADMIN_MODEL_REGISTERED hook[HookAdminModelRegistered]  = "core:model_registered"    // `admin:hooks:core:model_registered`
