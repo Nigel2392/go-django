@@ -1,10 +1,10 @@
 # `contrib/twofactor`
 
-TOTP two-factor authentication (RFC 6238) for Go-Django admin sites, completely decoupled from `contrib/auth`.
+Scoped TOTP two-factor authentication (RFC 6238) storage, verification engine, and automatic admin integration for Go-Django — completely decoupled from `contrib/auth`.
 
 ## Quick Start
 
-Add `twofactor.NewAppConfig()` to `django.Apps(...)` alongside `session` and your `admin` site:
+Add `twofactor.NewAppConfig()` to `django.Apps(...)` alongside `session` (and `admin` if you want automatic admin 2FA):
 
 ```go
 import (
@@ -26,7 +26,7 @@ app := django.App(
     django.Apps(
         session.NewAppConfig,
         messages.NewAppConfig,
-        admin.AdminSite,
+        admin.AdminSite, // optional — admin hooks auto-register only when an *admin.Admin app is installed
         twofactor.NewAppConfig(),
     ),
 )
@@ -34,42 +34,59 @@ app := django.App(
 
 ### Requirements
 
-- **`session` app** (declared as a dependency) for storing per-session 2FA verification state.
-- **`secrets.APPVAR_SECRET_KEY`** for encrypting TOTP secrets at rest (AES-256-GCM with `UserKey`-bound AAD; supports `secrets.APPVAR_SECRET_KEY_FALLBACKS` for key rotation) and hashing recovery codes (HMAC-SHA256).
+- **`session` app** (declared as a dependency) for per-session scoped 2FA verification state.
+- **`secrets.APPVAR_SECRET_KEY`** for encrypting TOTP secrets at rest (AES-256-GCM with `scope:userKey`-bound AAD; supports `secrets.APPVAR_SECRET_KEY_FALLBACKS` for key rotation) and hashing recovery codes (HMAC-SHA256).
 - **Database table**:
-  - Without `migrator`: the `twofactor_totp_devices` table and unique index are created automatically during app initialization.
+  - Without `migrator`: the `twofactor_totp_devices` table and unique `(scope, user_key)` index are created automatically during initialization.
   - With `migrator`: run `makemigrations` and `migrate` once to create `twofactor_totp_devices`.
 
-## How It Works
+## Using as Standalone Storage / Frontend 2FA
 
-`contrib/twofactor` hooks directly into `contrib/admin` without importing `contrib/auth`:
+`TOTPDevice` is keyed by `(Scope, UserKey)`, so admin sites (`scope = adm.Name()`) and custom surfaces (`scope = "frontend"`, `"api"`, etc.) are completely isolated in DB rows, session markers, AAD encryption bindings, and rate-limiter buckets.
 
-1. **`admin.HOOK_ADMIN_AUTH_ROUTE`** mounts three pre-auth routes on every matching `*admin.Admin` site (each handler independently enforces authentication and admin access):
-   - `<admin>/2fa/setup/` (`twofactor_setup`) — enroll a TOTP authenticator, confirm with a 6-digit code, display 8 single-use recovery codes once, or view active 2FA status.
-   - `<admin>/2fa/verify/` (`twofactor_verify`) — verify a 6-digit TOTP code or recovery code after login.
-   - `<admin>/2fa/disable/` (`twofactor_disable`) — confirm a valid code to remove the user's TOTP device.
-2. **`admin.HOOK_ADMIN_AUTH_CHECK`** intercepts protected admin routes after login:
-   - Verified session -> allowed through.
-   - Confirmed device, unverified session -> redirected to `<admin>/2fa/verify/?_next=...`.
-   - No confirmed device and `EnforceAdmin == true` (default) -> redirected to `<admin>/2fa/setup/?_next=...`.
-   - No confirmed device and `EnforceAdmin == false` -> allowed through (users can still opt in via the footer menu).
-3. **`admin.HOOK_TPL_FOOTER_MENU`** adds a **Two-Factor Auth** link to the admin sidebar footer menu.
-4. **`core.SIGNAL_USER_LOGGED_OUT`** automatically clears the session's 2FA verification marker on logout.
+If no `*admin.Admin` app is installed, `contrib/twofactor` registers zero admin hooks and operates purely as 2FA storage and verification:
+
+```go
+tf := django.GetApp[*twofactor.App](twofactor.AppName)
+
+// 1. Start enrollment (creates or reuses pending device)
+dev, secret, err := tf.BeginSetup(ctx, "frontend", userKey)
+uri := twofactor.ProvisioningURI("My Store", userEmail, secret)
+qrSVG, _ := twofactor.RenderQRCodeSVG(uri)
+
+// 2. Confirm first 6-digit code -> returns 8 one-time recovery codes
+recoveryCodes, err := tf.ConfirmSetup(ctx, "frontend", userKey, code)
+_ = twofactor.MarkSessionVerified(r, "frontend", userKey)
+
+// 3. Challenge on subsequent logins
+if !twofactor.IsSessionVerified(r, "frontend", userKey) {
+    if err := tf.VerifyCode(ctx, "frontend", userKey, submittedCode); err == nil {
+        _ = twofactor.MarkSessionVerified(r, "frontend", userKey)
+    }
+}
+
+// 4. Disable 2FA
+err = tf.Disable(ctx, "frontend", userKey, submittedCode)
+twofactor.ClearSession(r, "frontend")
+```
+
+## Automatic Admin Integration
+
+When any `*admin.Admin` app is installed, `contrib/twofactor` automatically hooks into it using `scope = adm.Name()`:
+
+1. **`admin.HOOK_ADMIN_AUTH_ROUTE`** mounts `<admin>/2fa/setup/`, `<admin>/2fa/verify/`, and `<admin>/2fa/disable/`.
+   - Pre-auth/onboarding views (`verify`, `setup`, `recovery_codes`) use the login shell (`skeleton` + `admin/css/login.css`).
+   - Post-auth management views (`manage`, `disable`) render inside the full admin `base` layout with sidebar and breadcrumbs.
+2. **`admin.HOOK_ADMIN_AUTH_CHECK`** gates protected admin routes until `IsSessionVerified(r, adm.Name(), userKey)` is true (redirecting unenrolled users to `2fa/setup/` when `EnforceAdmin` is `true`, and enrolled users to `2fa/verify/`).
+3. **`admin.HOOK_TPL_FOOTER_MENU`** inserts **Two-Factor Auth** inside the **Account Details** dropdown right before **Logout**.
+4. **`core.SIGNAL_USER_LOGGED_OUT`** clears all 2FA scopes from the session on logout.
 
 ## Auth Decoupling
 
-Users are read solely via `authentication.Retrieve(r)` (`github.com/Nigel2392/mux/v2/middleware/authentication`).
+Users are resolved solely from `authentication.Retrieve(r)` (`github.com/Nigel2392/mux/v2/middleware/authentication`) with zero `contrib/auth` imports:
 
-- **User key** (stored in `TOTPDevice.UserKey` and matched against the session):
-  1. `WithUserKeyFunc(...)` if provided
-  2. `user.(interface{ TwoFactorKey() string })` if implemented
-  3. `attrs.PrimaryKey(ctx, user)` if the user implements `attrs.Definer`
-  4. `attrs.ToString(user)` fallback
-- **Account label** (shown in `otpauth://totp/<issuer>:<label>`):
-  1. `WithUserLabelFunc(...)` if provided
-  2. `user.(interface{ TwoFactorLabel() string })` if implemented
-  3. `Email` or `Username` field on `attrs.Definer`
-  4. `attrs.ToString(user)` fallback
+- **User key**: `WithUserKeyFunc` -> `TwoFactorKey() string` -> `attrs.PrimaryKey(ctx, user)` -> `attrs.ToString(user)`
+- **Account label** (`otpauth://`): `WithUserLabelFunc` -> `TwoFactorLabel() string` -> `Email` / `Username` field -> `attrs.ToString(user)`
 
 ## Configuration
 
@@ -85,32 +102,22 @@ Users are read solely via `authentication.Retrieve(r)` (`github.com/Nigel2392/mu
 
 ### Functional Options (`twofactor.NewAppConfig(...)`)
 
-Options override settings when specified:
-
 - `WithIssuer(string)`
 - `WithEnforceAdmin(bool)`
 - `WithMaxAttempts(int64)`
 - `WithRatePeriod(time.Duration)`
 - `WithBanDuration(time.Duration)`
 - `WithRateBackend(rate.LimitBackend)` — defaults to `cache.Default()` if configured, else an in-memory cache
-- `WithRateLimiter(rate.RateLimit[string])` — supply a custom `github.com/Nigel2392/rate` limiter (e.g. Redis-backed or with custom ACLs)
+- `WithRateLimiter(rate.RateLimit[string])` — custom `github.com/Nigel2392/rate` limiter
 - `WithUserKeyFunc(func(context.Context, authentication.User) (string, error))`
 - `WithUserLabelFunc(func(context.Context, authentication.User) string)`
-- `WithQRCodeFunc(func(uri string) template.HTML)` — override the default built-in inline SVG QR code renderer (`RenderQRCodeSVG`) on the setup page
-- `WithAdminSites(...*admin.Admin)` — restrict 2FA hooks to specific admin site instances
-
-## Security Properties
-
-- **Replay protection**: `TOTPDevice.LastUsedStep` rejects any TOTP code from the same or earlier 30-second window.
-- **Cross-session rate limiting**: powered by `github.com/Nigel2392/rate` keyed by `UserKey`, so opening new sessions cannot bypass attempt limits. Successful verification resets the counter.
-- **Session fixation protection**: `sess.RenewToken()` is called upon completing setup or verification.
-- **Setup & disable protection**: an already-enrolled user must have a 2FA-verified session before accessing `2fa/setup/` or `2fa/disable/`.
-- **Encrypted secrets & hashed recovery codes**: TOTP secrets are stored AES-256-GCM encrypted (AAD bound to `UserKey`); recovery codes are stored HMAC-SHA256 hashed and deleted on first use.
+- `WithQRCodeFunc(func(uri string) template.HTML)` — override the default built-in inline SVG QR code renderer (`RenderQRCodeSVG`)
 
 ## CLI Recovery
 
-If an admin loses both their authenticator and recovery codes, remove their device via the registered command:
+Remove a user's 2FA device across all scopes or for a specific scope:
 
 ```bash
 go run ./src reset-2fa <user_key>
+go run ./src reset-2fa <scope> <user_key>
 ```

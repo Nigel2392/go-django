@@ -196,7 +196,7 @@ func TestAdminIntegration(t *testing.T) {
 		return now
 	}
 
-	adm := admin.NewAdmin("staff2fa", "/staff2fa", admin.Config{
+	adm := admin.NewAdmin(admin.AdminSite.Name(), "/staff2fa", admin.Config{
 		Dependencies: []string{"messages", "session"},
 		HomeView:     admin.HomeView,
 		Authenticate: admin.ViewAuthentication{
@@ -223,7 +223,6 @@ func TestAdminIntegration(t *testing.T) {
 	})
 
 	tfApp := twofactor.NewAppConfig(
-		twofactor.WithAdminSites(adm),
 		twofactor.WithIssuer("TestAdmin"),
 		twofactor.WithMaxAttempts(3),
 		twofactor.WithNowFunc(currentTime),
@@ -509,13 +508,13 @@ func TestAdminIntegration(t *testing.T) {
 			t.Fatalf("disable status = (%d, %q), want 303 to /staff2fa/", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
-		dev, err := twofactor.DeviceForUser(context.Background(), "opt-1")
+		dev, err := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "opt-1")
 		if err != nil || dev != nil {
 			t.Fatalf("expected device deleted after disable, got (%v, %v)", dev, err)
 		}
 	})
 
-	t.Run("Reset2FACommand", func(t *testing.T) {
+	t.Run("Reset2FACommandAndScopedStorage", func(t *testing.T) {
 		_, _ = dj.Logout()
 		if _, err := dj.Login("cli"); err != nil {
 			t.Fatalf("login cli: %v", err)
@@ -524,20 +523,51 @@ func TestAdminIntegration(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET setup = %d", resp.StatusCode)
 		}
-		dev, err := twofactor.DeviceForUser(context.Background(), "cli-1")
+		dev, err := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "cli-1")
 		if err != nil || dev == nil {
-			t.Fatalf("expected device to exist before reset-2fa: (%v, %v)", dev, err)
+			t.Fatalf("expected admin device to exist: (%v, %v)", dev, err)
 		}
 
+		// Use twofactor directly as scoped storage/engine for a separate "frontend" surface on the SAME userKey!
+		feDev, feSecret, err := tfApp.BeginSetup(context.Background(), "frontend", "cli-1")
+		if err != nil || feDev == nil || feSecret == "" {
+			t.Fatalf("frontend BeginSetup failed: (%v, %q, %v)", feDev, feSecret, err)
+		}
+		feCode, _ := twofactor.TOTPCode(feSecret, currentTime())
+		feCodes, err := tfApp.ConfirmSetup(context.Background(), "frontend", "cli-1", feCode)
+		if err != nil || len(feCodes) != 8 {
+			t.Fatalf("frontend ConfirmSetup failed: (%d, %v)", len(feCodes), err)
+		}
+		// Frontend code must NOT validate against admin scope
+		advance(30 * time.Second)
+		feCode2, _ := twofactor.TOTPCode(feSecret, currentTime())
+		if err := tfApp.VerifyCode(context.Background(), admin.AdminSite.Name(), "cli-1", feCode2); err == nil {
+			t.Fatal("frontend TOTP code validated against admin scope!")
+		}
+		if err := tfApp.VerifyCode(context.Background(), "frontend", "cli-1", feCode2); err != nil {
+			t.Fatalf("frontend VerifyCode failed: %v", err)
+		}
+
+		// Scoped reset-2fa removes ONLY "frontend", leaving admin intact
 		cmds := tfApp.Commands()
 		if len(cmds) != 1 || cmds[0].Name() != "reset-2fa" {
 			t.Fatalf("unexpected commands: %v", cmds)
 		}
+		if err := cmds[0].Exec(nil, []string{"frontend", "cli-1"}); err != nil {
+			t.Fatalf("scoped reset-2fa failed: %v", err)
+		}
+		if d, _ := twofactor.DeviceForUser(context.Background(), "frontend", "cli-1"); d != nil {
+			t.Fatal("expected frontend device deleted")
+		}
+		if d, _ := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "cli-1"); d == nil {
+			t.Fatal("scoped reset-2fa deleted admin device!")
+		}
+
+		// Unscoped reset-2fa removes remaining devices for cli-1
 		if err := cmds[0].Exec(nil, []string{"cli-1"}); err != nil {
 			t.Fatalf("reset-2fa failed: %v", err)
 		}
-
-		dev, err = twofactor.DeviceForUser(context.Background(), "cli-1")
+		dev, err = twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "cli-1")
 		if err != nil || dev != nil {
 			t.Fatalf("expected device deleted after reset-2fa, got (%v, %v)", dev, err)
 		}
@@ -608,7 +638,7 @@ func TestAdminIntegration(t *testing.T) {
 		if len(matches) != 8 {
 			t.Fatalf("expected 8 recovery codes, got %d", len(matches))
 		}
-		dev, err := twofactor.DeviceForUser(context.Background(), "victim-1")
+		dev, err := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "victim-1")
 		if err != nil || dev == nil {
 			t.Fatalf("load victim device: %v", err)
 		}
@@ -627,7 +657,7 @@ func TestAdminIntegration(t *testing.T) {
 		origSecret := dev.Secret
 		advance(30 * time.Second)
 		resp, _ = dj.PostForm("/staff2fa/2fa/setup/", nil, nil, map[string]any{"code": "123456"})
-		devAfter, _ := twofactor.DeviceForUser(context.Background(), "victim-1")
+		devAfter, _ := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "victim-1")
 		if devAfter.Secret != origSecret {
 			t.Fatal("verified POST /2fa/setup/ modified confirmed device secret!")
 		}
@@ -642,7 +672,7 @@ func TestAdminIntegration(t *testing.T) {
 		if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(resp.Header.Get("Location"), "/staff2fa/2fa/verify/") {
 			t.Fatalf("unverified POST disable = (%d, %q), want redirect to verify", resp.StatusCode, resp.Header.Get("Location"))
 		}
-		if d, _ := twofactor.DeviceForUser(context.Background(), "victim-1"); d == nil {
+		if d, _ := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "victim-1"); d == nil {
 			t.Fatal("unverified POST disable deleted device!")
 		}
 		resp, _ = dj.PostForm("/staff2fa/2fa/setup/", nil, nil, map[string]any{"code": validNow})
@@ -678,7 +708,7 @@ func TestAdminIntegration(t *testing.T) {
 		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Too many failed attempts") {
 			t.Fatalf("expected rate limit rejection, got status=%d", resp.StatusCode)
 		}
-		devCheck, _ := twofactor.DeviceForUser(context.Background(), "victim-1")
+		devCheck, _ := twofactor.DeviceForUser(context.Background(), admin.AdminSite.Name(), "victim-1")
 		if len(devCheck.RecoveryCodes.Data) != 8 {
 			t.Fatalf("rate-limited request consumed recovery code! remaining=%d, want 8", len(devCheck.RecoveryCodes.Data))
 		}
@@ -845,19 +875,15 @@ func TestAdminIntegration(t *testing.T) {
 			}
 		}
 
-		// 3. Multi-admin site isolation: /otheradmin/ is NOT in WithAdminSites(adm)
+		// 3. Multi-admin site scope isolation: /otheradmin/ is independently gated under its own scope ("otheradmin")
 		resp, _ = dj.Get("/otheradmin/", nil, nil)
-		if resp.StatusCode != http.StatusOK {
-			t.Fatalf("GET /otheradmin/ = %d, want 200 (should not be gated by staff2fa's 2FA)", resp.StatusCode)
-		}
-		resp, _ = dj.Get("/otheradmin/2fa/verify/", nil, nil)
-		if resp.StatusCode != http.StatusNotFound {
-			t.Fatalf("GET /otheradmin/2fa/verify/ = %d, want 404", resp.StatusCode)
+		if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(resp.Header.Get("Location"), "/otheradmin/2fa/setup/") {
+			t.Fatalf("GET /otheradmin/ = (%d, %q), want 303 redirect to /otheradmin/2fa/setup/", resp.StatusCode, resp.Header.Get("Location"))
 		}
 
 		// 4. Empty userKey never satisfies IsSessionVerified
 		req, _ := http.NewRequest(http.MethodGet, "/", nil)
-		if twofactor.IsSessionVerified(req, "") {
+		if twofactor.IsSessionVerified(req, admin.AdminSite.Name(), "") {
 			t.Fatal("IsSessionVerified returned true for empty userKey")
 		}
 

@@ -19,9 +19,10 @@ var (
 )
 
 // TOTPDevice stores an encrypted TOTP authenticator secret and hashed recovery codes
-// keyed by an opaque UserKey so it stays completely decoupled from any specific auth model.
+// keyed by (Scope, UserKey) so admin, frontend, and custom auth flows stay completely decoupled.
 type TOTPDevice struct {
 	ID            int64
+	Scope         string
 	UserKey       string
 	Secret        string
 	Confirmed     bool
@@ -38,6 +39,12 @@ var totpDeviceSchema = &fattrs.Schema[*TOTPDevice]{
 			Primary:  true,
 			ReadOnly: true,
 			Column:   "id",
+		})
+		s.Field(&m.Scope, fattrs.Config[*TOTPDevice, string]{
+			Null:      false,
+			Blank:     true,
+			MaxLength: 100,
+			Column:    "scope",
 		})
 		s.Field(&m.UserKey, fattrs.Config[*TOTPDevice, string]{
 			Null:      false,
@@ -93,17 +100,18 @@ func (d *TOTPDevice) FieldDefs(ctx context.Context) attrs.Definitions {
 func (d *TOTPDevice) DatabaseIndexes(_ attrs.Definer) []migrator.Index {
 	return []migrator.Index{
 		{
-			Identifier: "twofactor_totp_user_key_uidx",
-			Fields:     []string{"UserKey"},
+			Identifier: "twofactor_totp_scope_user_key_uidx",
+			Fields:     []string{"Scope", "UserKey"},
 			Unique:     true,
 		},
 	}
 }
 
-// DeviceForUser returns the TOTPDevice for userKey, or (nil, nil) if none exists.
-func DeviceForUser(ctx context.Context, userKey string) (*TOTPDevice, error) {
+// DeviceForUser returns the TOTPDevice for (scope, userKey), or (nil, nil) if none exists.
+func DeviceForUser(ctx context.Context, scope, userKey string) (*TOTPDevice, error) {
 	var row, err = queries.GetQuerySet(&TOTPDevice{}).
 		WithContext(ctx).
+		Filter("Scope", scope).
 		Filter("UserKey", userKey).
 		Get()
 	if err != nil {

@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Nigel2392/cache"
@@ -30,6 +32,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/secrets"
 	"github.com/Nigel2392/go-django/src/core/trans"
+	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-signals"
 	"github.com/Nigel2392/mux/v2"
@@ -51,7 +54,8 @@ const (
 	RouteSetup   = "twofactor_setup"
 	RouteDisable = "twofactor_disable"
 
-	sessionKeyVerified = "twofactor:verified_user"
+	sessionKeyPrefix = "twofactor:verified:"
+	sessionKeyScopes = "twofactor:scopes"
 )
 
 //go:embed assets/*
@@ -128,23 +132,10 @@ func WithUserLabelFunc(fn func(context.Context, authentication.User) string) Opt
 	}
 }
 
-// WithQRCodeFunc optionally renders a QR code snippet (e.g. inline SVG) for the otpauth:// URI.
+// WithQRCodeFunc overrides the default inline SVG QR code renderer on the setup page.
 func WithQRCodeFunc(fn func(uri string) template.HTML) Option {
 	return func(a *App) {
 		a.qrCodeFn = fn
-	}
-}
-
-// WithAdminSites limits admin hooks to the specified *admin.Admin instances.
-// When omitted, 2FA hooks apply to all admin sites.
-func WithAdminSites(sites ...*admin.Admin) Option {
-	return func(a *App) {
-		a.adminSites = make(map[*admin.Admin]struct{}, len(sites))
-		for _, s := range sites {
-			if s != nil {
-				a.adminSites[s] = struct{}{}
-			}
-		}
 	}
 }
 
@@ -155,7 +146,7 @@ func WithNowFunc(fn func() time.Time) Option {
 	}
 }
 
-// App is the contrib/twofactor Django application config.
+// App is the contrib/twofactor Django application config and scoped 2FA storage/verification service.
 type App struct {
 	*apps.DBRequiredAppConfig
 
@@ -175,11 +166,12 @@ type App struct {
 	userKeyFn   func(context.Context, authentication.User) (string, error)
 	userLabelFn func(context.Context, authentication.User) string
 	qrCodeFn    func(uri string) template.HTML
-	adminSites  map[*admin.Admin]struct{}
 	nowFn       func() time.Time
 }
 
 // NewAppConfig creates a new decoupled two-factor authentication app.
+// When an *admin.Admin app is installed, admin 2FA routes, checks, and account menu hooks
+// are registered automatically; otherwise it operates purely as 2FA storage & verification.
 func NewAppConfig(opts ...Option) django.AppConfig {
 	attrs.RegisterModel(&TOTPDevice{})
 
@@ -212,20 +204,29 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 	app.Cmd = []command.Command{
 		&command.Cmd[any]{
 			ID:   "reset-2fa",
-			Desc: "Remove the two-factor authentication device for a user key",
+			Desc: "Remove two-factor authentication device(s): reset-2fa [scope] <user_key>",
 			Execute: func(_ command.Manager, _ any, args []string) error {
-				if len(args) != 1 || args[0] == "" {
-					return errors.New("usage: reset-2fa <user_key>")
+				var qs = queries.GetQuerySet(&TOTPDevice{}).WithContext(context.Background())
+				switch len(args) {
+				case 1:
+					if args[0] == "" {
+						return errors.New("usage: reset-2fa [scope] <user_key>")
+					}
+					qs = qs.Filter("UserKey", args[0])
+				case 2:
+					if args[1] == "" {
+						return errors.New("usage: reset-2fa [scope] <user_key>")
+					}
+					qs = qs.Filter("Scope", args[0]).Filter("UserKey", args[1])
+				default:
+					return errors.New("usage: reset-2fa [scope] <user_key>")
 				}
-				var deleted, err = queries.GetQuerySet(&TOTPDevice{}).
-					WithContext(context.Background()).
-					Filter("UserKey", args[0]).
-					Delete()
+				var deleted, err = qs.Delete()
 				if err != nil {
 					return err
 				}
 				if deleted == 0 {
-					return fmt.Errorf("twofactor: no device found for user key %q", args[0])
+					return fmt.Errorf("twofactor: no device found for %v", args)
 				}
 				return nil
 			},
@@ -327,10 +328,19 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 			}
 		}
 
-		admin.HOOK_ADMIN_AUTH_ROUTE.RegisterHook(0, func(a *admin.Admin) httputils.URLBuilders {
-			if !app.appliesTo(a) {
-				return nil
+		core.SIGNAL_USER_LOGGED_OUT.Listen(context.Background(), func(_ context.Context, _ signals.Signal[core.UserWithRequest], ev core.UserWithRequest) error {
+			if ev.Req != nil {
+				ClearSession(ev.Req)
 			}
+			return nil
+		})
+
+		// Only register admin hooks when the admin app is installed.
+		if _, ok := djangoapps.GetAppForName(admin.AdminSite.Name()); !ok {
+			return nil
+		}
+
+		admin.HOOK_ADMIN_AUTH_ROUTE.RegisterHook(0, func(a *admin.Admin) httputils.URLBuilders {
 			if adminTpl := a.Templates(); adminTpl != nil {
 				tpl.Add(tpl.Config{
 					AppName: templateKey(a),
@@ -365,10 +375,6 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 		})
 
 		admin.HOOK_ADMIN_AUTH_CHECK.RegisterHook(0, func(a *admin.Admin, w http.ResponseWriter, r *http.Request) bool {
-			if !app.appliesTo(a) {
-				return true
-			}
-
 			var user = authentication.Retrieve(r)
 			var userKey, err = app.UserKey(r.Context(), user)
 			if err != nil {
@@ -377,11 +383,12 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 				return false
 			}
 
-			if IsSessionVerified(r, userKey) {
+			var scope = a.Name()
+			if IsSessionVerified(r, scope, userKey) {
 				return true
 			}
 
-			var device, devErr = DeviceForUser(r.Context(), userKey)
+			var device, devErr = DeviceForUser(r.Context(), scope, userKey)
 			if devErr != nil {
 				logger.Errorf("twofactor: failed to load device: %v", devErr)
 				http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
@@ -403,9 +410,6 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 		})
 
 		admin.HOOK_TPL_FOOTER_MENU.RegisterHook(1, func(a *admin.Admin, r *http.Request, items components.Items[menu.MenuItem]) {
-			if !app.appliesTo(a) {
-				return
-			}
 			var user = authentication.Retrieve(r)
 			if user == nil || !user.IsAuthenticated() {
 				return
@@ -437,25 +441,10 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 			items.Append(item)
 		})
 
-		core.SIGNAL_USER_LOGGED_OUT.Listen(context.Background(), func(_ context.Context, _ signals.Signal[core.UserWithRequest], ev core.UserWithRequest) error {
-			if ev.Req != nil {
-				ClearSession(ev.Req)
-			}
-			return nil
-		})
-
 		return nil
 	}
 
 	return app
-}
-
-func (a *App) appliesTo(adm *admin.Admin) bool {
-	if len(a.adminSites) == 0 {
-		return true
-	}
-	var _, ok = a.adminSites[adm]
-	return ok
 }
 
 func (a *App) now() time.Time {
@@ -473,6 +462,10 @@ func (a *App) secretKeys() ([]byte, [][]byte) {
 		fb[i] = k.Bytes()
 	}
 	return primary, fb
+}
+
+func aadKey(scope, userKey string) string {
+	return scope + ":" + userKey
 }
 
 // UserKey extracts a stable string identifier from authentication.User without coupling to contrib/auth.
@@ -527,8 +520,227 @@ func (a *App) UserLabel(ctx context.Context, user authentication.User) string {
 	return attrs.ToString(user)
 }
 
-// IsSessionVerified reports whether the request's session has passed 2FA for userKey.
-func IsSessionVerified(r *http.Request, userKey string) bool {
+// BeginSetup loads an existing unconfirmed TOTPDevice for (scope, userKey) or creates a new one,
+// returning the device and its plaintext Base32 secret. If a confirmed device already exists, it
+// returns (device, "", nil) without exposing the secret.
+func (a *App) BeginSetup(ctx context.Context, scope, userKey string) (*TOTPDevice, string, error) {
+	var device, err = DeviceForUser(ctx, scope, userKey)
+	if err != nil {
+		return nil, "", err
+	}
+	if device != nil && device.Confirmed {
+		return device, "", nil
+	}
+
+	var primary, fallbacks = a.secretKeys()
+	var binding = aadKey(scope, userKey)
+	if device != nil {
+		var plain, dErr = DecryptSecret(primary, fallbacks, binding, device.Secret)
+		return device, plain, dErr
+	}
+
+	var plainSecret, gErr = GenerateSecret()
+	if gErr != nil {
+		return nil, "", gErr
+	}
+	var encSecret, encErr = EncryptSecret(primary, binding, plainSecret)
+	if encErr != nil {
+		return nil, "", encErr
+	}
+	device = &TOTPDevice{
+		Scope:     scope,
+		UserKey:   userKey,
+		Secret:    encSecret,
+		Confirmed: false,
+	}
+	device, err = queries.GetQuerySet(&TOTPDevice{}).
+		WithContext(ctx).
+		Create(device)
+	if err != nil {
+		var existing, fetchErr = DeviceForUser(ctx, scope, userKey)
+		if fetchErr != nil || existing == nil {
+			return nil, "", err
+		}
+		if existing.Confirmed {
+			return existing, "", nil
+		}
+		var plain, dErr = DecryptSecret(primary, fallbacks, binding, existing.Secret)
+		return existing, plain, dErr
+	}
+	return device, plainSecret, nil
+}
+
+// ConfirmSetup verifies the first TOTP code for a pending device, marks it confirmed,
+// persists hashed recovery codes inside a transaction with optimistic CAS, and returns the
+// one-time plaintext recovery codes.
+func (a *App) ConfirmSetup(ctx context.Context, scope, userKey, code string) ([]string, error) {
+	var binding = aadKey(scope, userKey)
+	if err := a.checkRateLimit(ctx, binding); err != nil {
+		return nil, err
+	}
+
+	var primary, fallbacks = a.secretKeys()
+	var codes []string
+	var txErr = queries.RunInTransaction(ctx, func(txCtx context.Context, newQS queries.ObjectsFunc[*TOTPDevice]) (bool, error) {
+		var row, err = newQS(&TOTPDevice{}).
+			Filter("Scope", scope).
+			Filter("UserKey", userKey).
+			Get()
+		if err != nil {
+			return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+		}
+		var current = row.Object
+		if current.Confirmed {
+			return false, errors.New(trans.T(txCtx, "Two-factor authentication is already enabled"))
+		}
+
+		var plainSecret, dErr = DecryptSecret(primary, fallbacks, binding, current.Secret)
+		if dErr != nil {
+			return false, dErr
+		}
+
+		var step, valid = VerifyTOTP(plainSecret, code, a.now(), current.LastUsedStep)
+		if !valid {
+			return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+		}
+
+		var cErr error
+		codes, cErr = GenerateRecoveryCodes(recoveryCodeCnt)
+		if cErr != nil {
+			return false, cErr
+		}
+		var hashed = make([]string, len(codes))
+		for i, c := range codes {
+			hashed[i] = HashRecoveryCode(primary, binding, c)
+		}
+
+		current.Confirmed = true
+		current.LastUsedStep = step
+		current.RecoveryCodes = drivers.JSON[[]string]{Data: hashed}
+		var updated, uErr = newQS(&TOTPDevice{}).
+			Select("Confirmed", "LastUsedStep", "RecoveryCodes", "UpdatedAt").
+			Filter("ID", current.ID).
+			Filter("Confirmed", false).
+			Update(current)
+		if uErr != nil {
+			return false, uErr
+		}
+		if updated == 0 {
+			return false, errors.New(trans.T(txCtx, "Two-factor authentication is already enabled"))
+		}
+		return true, nil
+	})
+	if txErr != nil {
+		return nil, txErr
+	}
+
+	if a.rateLimiter != nil {
+		_ = a.rateLimiter.Reset(ctx, binding)
+	}
+	return codes, nil
+}
+
+// VerifyCode verifies a TOTP or single-use recovery code for (scope, userKey) with
+// cross-session rate limiting and transactional replay protection.
+func (a *App) VerifyCode(ctx context.Context, scope, userKey, code string) error {
+	var binding = aadKey(scope, userKey)
+	if err := a.checkRateLimit(ctx, binding); err != nil {
+		return err
+	}
+
+	var primary, fallbacks = a.secretKeys()
+	var err = queries.RunInTransaction(ctx, func(txCtx context.Context, newQS queries.ObjectsFunc[*TOTPDevice]) (bool, error) {
+		var row, err = newQS(&TOTPDevice{}).
+			Filter("Scope", scope).
+			Filter("UserKey", userKey).
+			Get()
+		if err != nil {
+			return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+		}
+		var device = row.Object
+		if device == nil || !device.Confirmed {
+			return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+		}
+
+		var secret, dErr = DecryptSecret(primary, fallbacks, binding, device.Secret)
+		if dErr != nil {
+			return false, dErr
+		}
+
+		if step, ok := VerifyTOTP(secret, code, a.now(), device.LastUsedStep); ok {
+			device.LastUsedStep = step
+			var updated, uErr = newQS(&TOTPDevice{}).
+				Select("LastUsedStep", "UpdatedAt").
+				Filter("ID", device.ID).
+				Filter("LastUsedStep__lt", step).
+				Update(device)
+			if uErr != nil {
+				return false, uErr
+			}
+			if updated == 0 {
+				return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+			}
+			return true, nil
+		}
+
+		if remaining, ok := RedeemRecoveryCode(primary, fallbacks, binding, device.RecoveryCodes.Data, code); ok {
+			var prevCodes = device.RecoveryCodes
+			device.RecoveryCodes = drivers.JSON[[]string]{Data: remaining}
+			var updated, uErr = newQS(&TOTPDevice{}).
+				Select("RecoveryCodes", "UpdatedAt").
+				Filter("ID", device.ID).
+				Filter("RecoveryCodes", prevCodes).
+				Update(device)
+			if uErr != nil {
+				return false, uErr
+			}
+			if updated == 0 {
+				return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+			}
+			return true, nil
+		}
+
+		return false, errors.New(trans.T(txCtx, "Invalid verification code"))
+	})
+	if err != nil {
+		return err
+	}
+
+	if a.rateLimiter != nil {
+		_ = a.rateLimiter.Reset(ctx, binding)
+	}
+	return nil
+}
+
+// Disable verifies a current TOTP or recovery code and deletes the device for (scope, userKey).
+func (a *App) Disable(ctx context.Context, scope, userKey, code string) error {
+	if err := a.VerifyCode(ctx, scope, userKey, code); err != nil {
+		return err
+	}
+	_, err := queries.GetQuerySet(&TOTPDevice{}).
+		WithContext(ctx).
+		Filter("Scope", scope).
+		Filter("UserKey", userKey).
+		Delete()
+	return err
+}
+
+func (a *App) checkRateLimit(ctx context.Context, key string) error {
+	if a.rateLimiter == nil {
+		return nil
+	}
+	if err := a.rateLimiter.Check(ctx, key); err != nil {
+		if errors.Is(err, rate.ErrRateLimit) {
+			return errors.New(trans.T(ctx, "Too many failed attempts. Please try again later."))
+		}
+		logger.Errorf("twofactor: rate limit check failed: %v", err)
+		return errors.New(trans.T(ctx, "Two-factor authentication error"))
+	}
+	return nil
+}
+
+// IsSessionVerified reports whether the request's session has passed 2FA for (scope, userKey).
+func IsSessionVerified(r *http.Request, scope, userKey string) bool {
 	if userKey == "" {
 		return false
 	}
@@ -536,15 +748,52 @@ func IsSessionVerified(r *http.Request, userKey string) bool {
 	if sess == nil {
 		return false
 	}
-	var val, _ = sess.Get(sessionKeyVerified).(string)
+	var val, _ = sess.Get(sessionKeyPrefix + scope).(string)
 	return val == userKey
 }
 
-// ClearSession removes 2FA verification state from the request's session.
-func ClearSession(r *http.Request) {
-	if sess := sessions.Retrieve(r); sess != nil {
-		sess.Delete(sessionKeyVerified)
+// MarkSessionVerified rotates the session token and records 2FA verification for (scope, userKey).
+func MarkSessionVerified(r *http.Request, scope, userKey string) error {
+	var sess = sessions.Retrieve(r)
+	if sess == nil {
+		return errors.New("twofactor: session middleware not configured")
 	}
+	if err := sess.RenewToken(); err != nil {
+		return err
+	}
+	sess.Set(sessionKeyPrefix+scope, userKey)
+
+	var raw, _ = sess.Get(sessionKeyScopes).(string)
+	var scopes []string
+	if raw != "" {
+		scopes = strings.Split(raw, "\x00")
+	}
+	if !slices.Contains(scopes, scope) {
+		scopes = append(scopes, scope)
+		sess.Set(sessionKeyScopes, strings.Join(scopes, "\x00"))
+	}
+	return nil
+}
+
+// ClearSession removes 2FA verification state for the specified scopes, or all scopes if none are given.
+func ClearSession(r *http.Request, scopes ...string) {
+	var sess = sessions.Retrieve(r)
+	if sess == nil {
+		return
+	}
+	if len(scopes) > 0 {
+		for _, s := range scopes {
+			sess.Delete(sessionKeyPrefix + s)
+		}
+		return
+	}
+	var raw, _ = sess.Get(sessionKeyScopes).(string)
+	if raw != "" {
+		for _, s := range strings.Split(raw, "\x00") {
+			sess.Delete(sessionKeyPrefix + s)
+		}
+	}
+	sess.Delete(sessionKeyScopes)
 }
 
 func templateKey(adm *admin.Admin) string {
