@@ -67,40 +67,35 @@ type Option func(*App)
 // WithIssuer sets the TOTP issuer label displayed in authenticator apps.
 func WithIssuer(issuer string) Option {
 	return func(a *App) {
-		a.issuer = issuer
-		a.issuerSet = true
+		a.issuer.Set(issuer)
 	}
 }
 
 // WithEnforceAdmin controls whether unenrolled admin users are forced to set up 2FA.
 func WithEnforceAdmin(enforce bool) Option {
 	return func(a *App) {
-		a.EnforceAdmin = enforce
-		a.enforceAdminSet = true
+		a.EnforceAdmin.Set(enforce)
 	}
 }
 
 // WithMaxAttempts sets the maximum failed verification attempts within the tracking period.
 func WithMaxAttempts(n int64) Option {
 	return func(a *App) {
-		a.maxAttempts = n
-		a.maxAttemptsSet = true
+		a.maxAttempts.Set(n)
 	}
 }
 
 // WithRatePeriod sets the sliding tracking window for failed verification attempts.
 func WithRatePeriod(d time.Duration) Option {
 	return func(a *App) {
-		a.ratePeriod = d
-		a.ratePeriodSet = true
+		a.ratePeriod.Set(d)
 	}
 }
 
 // WithBanDuration sets how long a user is locked out after exceeding MaxAttempts.
 func WithBanDuration(d time.Duration) Option {
 	return func(a *App) {
-		a.banDuration = d
-		a.banDurationSet = true
+		a.banDuration.Set(d)
 	}
 }
 
@@ -146,20 +141,36 @@ func WithNowFunc(fn func() time.Time) Option {
 	}
 }
 
+type stateVal[T any] struct {
+	v    T
+	vSet bool
+}
+
+func newV[T any](v T) stateVal[T] {
+	return stateVal[T]{
+		v:    v,
+		vSet: false,
+	}
+}
+
+func (s *stateVal[T]) Set(v T) {
+	s.v = v
+	s.vSet = true
+}
+
+func (s *stateVal[T]) Value() T {
+	return s.v
+}
+
 // App is the contrib/twofactor Django application config and scoped 2FA storage/verification service.
 type App struct {
 	*apps.DBRequiredAppConfig
 
-	issuer          string
-	issuerSet       bool
-	EnforceAdmin    bool
-	enforceAdminSet bool
-	maxAttempts     int64
-	maxAttemptsSet  bool
-	ratePeriod      time.Duration
-	ratePeriodSet   bool
-	banDuration     time.Duration
-	banDurationSet  bool
+	issuer       stateVal[string]
+	EnforceAdmin stateVal[bool]
+	maxAttempts  stateVal[int64]
+	ratePeriod   stateVal[time.Duration]
+	banDuration  stateVal[time.Duration]
 
 	rateBackend rate.LimitBackend
 	rateLimiter rate.RateLimit[string]
@@ -177,11 +188,11 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 
 	var app = &App{
 		DBRequiredAppConfig: apps.NewDBAppConfig(AppName),
-		issuer:              "Go-Django",
-		EnforceAdmin:        true,
-		maxAttempts:         rate.DEFAULT_MAX_ATTEMPTS,
-		ratePeriod:          5 * time.Minute,
-		banDuration:         15 * time.Minute,
+		issuer:              newV("Go-Django"),
+		EnforceAdmin:        newV(true),
+		maxAttempts:         newV[int64](rate.DEFAULT_MAX_ATTEMPTS),
+		ratePeriod:          newV(5 * time.Minute),
+		banDuration:         newV(15 * time.Minute),
 		qrCodeFn: func(uri string) template.HTML {
 			var svg, err = RenderQRCodeSVG(uri)
 			if err != nil {
@@ -251,45 +262,45 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 	)
 
 	app.Init = func(settings django.Settings, db drivers.Database) error {
-		if !app.issuerSet {
+		if !app.issuer.vSet {
 			if v, ok := settings.Get(APPVAR_2FA_ISSUER); ok {
 				if s, ok := v.(string); ok && s != "" {
-					app.issuer = s
+					app.issuer.v = s
 				}
 			}
 		}
-		if !app.enforceAdminSet {
+		if !app.EnforceAdmin.vSet {
 			if v, ok := settings.Get(APPVAR_2FA_ENFORCE_ADMIN); ok {
 				if b, ok := v.(bool); ok {
-					app.EnforceAdmin = b
+					app.EnforceAdmin.Set(b)
 				}
 			}
 		}
-		if !app.maxAttemptsSet {
+		if !app.maxAttempts.vSet {
 			if v, ok := settings.Get(APPVAR_2FA_MAX_ATTEMPTS); ok {
 				switch n := v.(type) {
 				case int:
 					if n > 0 {
-						app.maxAttempts = int64(n)
+						app.maxAttempts.Set(int64(n))
 					}
 				case int64:
 					if n > 0 {
-						app.maxAttempts = n
+						app.maxAttempts.Set(n)
 					}
 				}
 			}
 		}
-		if !app.ratePeriodSet {
+		if !app.ratePeriod.vSet {
 			if v, ok := settings.Get(APPVAR_2FA_RATE_PERIOD); ok {
 				if d, ok := v.(time.Duration); ok && d > 0 {
-					app.ratePeriod = d
+					app.ratePeriod.Set(d)
 				}
 			}
 		}
-		if !app.banDurationSet {
+		if !app.banDuration.vSet {
 			if v, ok := settings.Get(APPVAR_2FA_BAN_DURATION); ok {
 				if d, ok := v.(time.Duration); ok && d > 0 {
-					app.banDuration = d
+					app.banDuration.Set(d)
 				}
 			}
 		}
@@ -305,9 +316,9 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 			}
 			app.rateLimiter = &rate.Limit[rate.ACL[string], rate.ACL[string], any, string]{
 				Domain:      []string{AppName, "verify"},
-				MaxAttempts: app.maxAttempts,
-				Period:      app.ratePeriod,
-				BanDuration: app.banDuration,
+				MaxAttempts: app.maxAttempts.v,
+				Period:      app.ratePeriod.v,
+				BanDuration: app.banDuration.v,
 				Cache:       backend,
 			}
 		}
@@ -401,7 +412,7 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 				return false
 			}
 
-			if app.EnforceAdmin {
+			if app.EnforceAdmin.v {
 				http.Redirect(w, r, withNextParam(a.Reverse(RouteSetup), next), http.StatusSeeOther)
 				return false
 			}

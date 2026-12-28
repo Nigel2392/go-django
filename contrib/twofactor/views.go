@@ -76,7 +76,7 @@ func (a *App) verifyHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if device == nil || !device.Confirmed {
-		if a.EnforceAdmin {
+		if a.EnforceAdmin.v {
 			var rawNext = httputils.SanitizeRedirectURL(r.URL.Query().Get("_next"))
 			http.Redirect(w, r, withNextParam(adm.Reverse(RouteSetup), rawNext), http.StatusSeeOther)
 		} else {
@@ -86,17 +86,15 @@ func (a *App) verifyHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var handler = &views.FormView[*CodeForm]{
-		BaseView: views.BaseView{
-			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: templateKey(adm),
-			TemplateName:    "twofactor/verify.tmpl",
-			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var c = ctx.RequestContext(req)
-				var rawNext = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
-				c.Set("ActionURL", withNextParam(adm.Reverse(RouteVerify), rawNext))
-				c.Set("LogoutURL", withNextParam(adm.Reverse("logout"), adm.Reverse("login")))
-				return c, nil
-			},
+		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
+		BaseTemplateKey: templateKey(adm),
+		TemplateName:    "twofactor/verify.tmpl",
+		GetContextFn: func(req *http.Request) (ctx.Context, error) {
+			var c = ctx.RequestContext(req)
+			var rawNext = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
+			c.Set("ActionURL", withNextParam(adm.Reverse(RouteVerify), rawNext))
+			c.Set("LogoutURL", withNextParam(adm.Reverse("logout"), adm.Reverse("login")))
+			return c, nil
 		},
 		GetFormFn: func(req *http.Request) *CodeForm {
 			return newCodeForm(
@@ -159,29 +157,27 @@ func (a *App) setupHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var uri = ProvisioningURI(a.issuer, a.UserLabel(r.Context(), user), plainSecret)
+	var uri = ProvisioningURI(a.issuer.v, a.UserLabel(r.Context(), user), plainSecret)
 	var generatedCodes []string
 
 	var handler = &views.FormView[*CodeForm]{
-		BaseView: views.BaseView{
-			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: templateKey(adm),
-			TemplateName:    "twofactor/setup.tmpl",
-			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var c = ctx.RequestContext(req)
-				var rawNext = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
-				c.Set("ActionURL", withNextParam(adm.Reverse(RouteSetup), rawNext))
-				c.Set("Secret", FormatSecret(plainSecret))
-				c.Set("ProvisioningURI", uri)
-				if a.qrCodeFn != nil {
-					c.Set("QRCodeHTML", a.qrCodeFn(uri))
-				}
-				c.Set("LogoutURL", withNextParam(adm.Reverse("logout"), adm.Reverse("login")))
-				if !a.EnforceAdmin {
-					c.Set("CancelURL", adm.Reverse("home"))
-				}
-				return c, nil
-			},
+		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
+		BaseTemplateKey: templateKey(adm),
+		TemplateName:    "twofactor/setup.tmpl",
+		GetContextFn: func(req *http.Request) (ctx.Context, error) {
+			var c = ctx.RequestContext(req)
+			var rawNext = httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"))
+			c.Set("ActionURL", withNextParam(adm.Reverse(RouteSetup), rawNext))
+			c.Set("Secret", FormatSecret(plainSecret))
+			c.Set("ProvisioningURI", uri)
+			if a.qrCodeFn != nil {
+				c.Set("QRCodeHTML", a.qrCodeFn(uri))
+			}
+			c.Set("LogoutURL", withNextParam(adm.Reverse("logout"), adm.Reverse("login")))
+			if !a.EnforceAdmin.v {
+				c.Set("CancelURL", adm.Reverse("home"))
+			}
+			return c, nil
 		},
 		GetFormFn: func(req *http.Request) *CodeForm {
 			return newCodeForm(
@@ -238,25 +234,23 @@ func (a *App) disableHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var handler = &views.FormView[*CodeForm]{
-		BaseView: views.BaseView{
-			AllowedMethods:  []string{http.MethodGet, http.MethodPost},
-			BaseTemplateKey: templateKey(adm),
-			TemplateName:    "twofactor/disable.tmpl",
-			GetContextFn: func(req *http.Request) (ctx.Context, error) {
-				var c = adm.NewContext(req, nil)
-				c.SetPage(admin.PageOptions{
-					TitleFn:    trans.S("Disable Two-Factor Authentication"),
-					SubtitleFn: trans.S("Confirm your code to remove two-factor authentication"),
-					BreadCrumbs: []admin.BreadCrumb{
-						{Title: trans.T(req.Context(), "Home"), URL: adm.Reverse("home")},
-						{Title: trans.T(req.Context(), "Two-Factor Authentication"), URL: adm.Reverse(RouteSetup)},
-						{Title: trans.T(req.Context(), "Disable")},
-					},
-				})
-				c.Set("ActionURL", adm.Reverse(RouteDisable))
-				c.Set("CancelURL", adm.Reverse(RouteSetup))
-				return c, nil
-			},
+		AllowedMethods:  []string{http.MethodGet, http.MethodPost},
+		BaseTemplateKey: templateKey(adm),
+		TemplateName:    "twofactor/disable.tmpl",
+		GetContextFn: func(req *http.Request) (ctx.Context, error) {
+			var c = adm.NewContext(req, nil)
+			c.SetPage(admin.PageOptions{
+				TitleFn:    trans.S("Disable Two-Factor Authentication"),
+				SubtitleFn: trans.S("Confirm your code to remove two-factor authentication"),
+				BreadCrumbs: []admin.BreadCrumb{
+					{Title: trans.T(req.Context(), "Home"), URL: adm.Reverse("home")},
+					{Title: trans.T(req.Context(), "Two-Factor Authentication"), URL: adm.Reverse(RouteSetup)},
+					{Title: trans.T(req.Context(), "Disable")},
+				},
+			})
+			c.Set("ActionURL", adm.Reverse(RouteDisable))
+			c.Set("CancelURL", adm.Reverse(RouteSetup))
+			return c, nil
 		},
 		GetFormFn: func(req *http.Request) *CodeForm {
 			return newCodeForm(
@@ -273,7 +267,7 @@ func (a *App) disableHandler(w http.ResponseWriter, r *http.Request) {
 			return nil
 		},
 		SuccessFn: func(w http.ResponseWriter, req *http.Request, _ *CodeForm) {
-			if a.EnforceAdmin {
+			if a.EnforceAdmin.v {
 				http.Redirect(w, req, adm.Reverse(RouteSetup), http.StatusSeeOther)
 				return
 			}

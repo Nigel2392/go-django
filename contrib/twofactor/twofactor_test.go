@@ -457,8 +457,8 @@ func TestAdminIntegration(t *testing.T) {
 	})
 
 	t.Run("OptionalModeAndDisable", func(t *testing.T) {
-		tfApp.EnforceAdmin = false
-		t.Cleanup(func() { tfApp.EnforceAdmin = true })
+		tfApp.EnforceAdmin.Set(false)
+		t.Cleanup(func() { tfApp.EnforceAdmin.Set(true) })
 
 		_, _ = dj.Logout()
 		if _, err := dj.Login("opt"); err != nil {
@@ -958,4 +958,3 @@ func readBody(resp *http.Response) string {
 	b, _ := io.ReadAll(resp.Body)
 	return string(b)
 }
-
