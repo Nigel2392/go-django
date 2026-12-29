@@ -74,6 +74,7 @@ func (m *ListBlock) Adapter(ctx context.Context) telepath.Adapter {
 					"required": obj.Field().Required(),
 					"minNum":   obj.MinNum(),
 					"maxNum":   obj.MaxNum(),
+					"readonly": obj.Field().ReadOnly(),
 				},
 			}
 		},
@@ -109,6 +110,7 @@ func (m *StreamBlock) Adapter(ctx context.Context) telepath.Adapter {
 					"required": obj.Field().Required(),
 					"minNum":   obj.MinNum(),
 					"maxNum":   obj.MaxNum(),
+					"readonly": obj.Field().ReadOnly(),
 				},
 			}
 		},

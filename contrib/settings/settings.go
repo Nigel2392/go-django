@@ -7,9 +7,9 @@ import (
 	"iter"
 	"net/http"
 
+	"github.com/Nigel2392/go-django/contrib/blocks"
 	queries "github.com/Nigel2392/go-django/queries/src"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
-	"github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/permissions"
 	"github.com/elliotchance/orderedmap/v2"
 )
@@ -22,7 +22,7 @@ type Setting interface {
 	Icon(ctx context.Context) template.HTML
 	Label(ctx context.Context) string
 	Description(ctx context.Context) string
-	FormField(ctx context.Context) forms.Field
+	Block(ctx context.Context) blocks.Block
 	DefaultValue() any
 	ValueFromDB(context.Context, json.RawMessage) (any, error)
 }
@@ -35,7 +35,7 @@ type BoundSetting interface {
 	Value() (any, error)
 	DBType() dbtype.Type
 	DefaultValue() any
-	FormField() forms.Field
+	Block() blocks.Block
 	Permissions() []string
 }
 

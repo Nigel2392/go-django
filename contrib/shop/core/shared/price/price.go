@@ -202,6 +202,12 @@ func (p Price) Calculate(opts PriceCalculation) (totalPriceInclTax decimal.Decim
 		}
 	}
 
+	// Een 100% procentuele korting maakt de volledige regel inclusief vaste fee gratis.
+	if opts.Discount.IsPercentage && opts.Discount.Amount.GreaterThanOrEqual(decimal100) && totalFee.IsPositive() {
+		totalDiscount = totalDiscount.Add(totalFee)
+		totalFee = decimal.Zero
+	}
+
 	// Als er nog vaste korting over is (omdat het product al gratis was), pas dit toe op de fee
 	if !opts.Discount.IsPercentage && leftOverDiscount.GreaterThan(decimal.Zero) {
 		if leftOverDiscount.GreaterThanOrEqual(totalFee) {

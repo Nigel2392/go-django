@@ -1,17 +1,17 @@
 package settings
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/contrib/admin/components"
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components"
 	autherrors "github.com/Nigel2392/go-django/contrib/auth/auth_errors"
 	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
 	queries "github.com/Nigel2392/go-django/queries/src"
-	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/src/core/except"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
 	"github.com/Nigel2392/go-django/src/core/logger"
@@ -51,33 +51,18 @@ func viewSettings(w http.ResponseWriter, r *http.Request) {
 		})
 
 		for _, setting := range head.Value.Settings {
-
-			blockOpts := make([]func(*blocks.FieldBlock), 0)
-			blockOpts = append(blockOpts,
-				blocks.WithLabel[*blocks.FieldBlock](setting.Label()),
-			)
-
+			b := setting.Block()
+			b.SetLabel(func(context.Context) string { return setting.Label() })
 			if desc := setting.Description(); desc != "" {
-				blockOpts = append(blockOpts,
-					blocks.WithHelpText[*blocks.FieldBlock](desc))
+				b.SetHelpText(func(context.Context) string { return desc })
 			}
-
-			fieldBlock := blocks.FormFieldBlock(
-				setting.FormField(),
-				drivers.DBToDefaultGoType(setting.DBType()),
-				blockOpts...,
-			)
-			block.AddField(setting.Name(), fieldBlock)
+			block.AddField(setting.Name(), b)
 
 			value, err := setting.Value()
 			if err != nil || versatile.IsZero(value) {
 				value = setting.DefaultValue()
 			}
-
-			initialBlock.V[setting.instance.InternalName] = &blocks.FieldBlockValue{
-				BlockObject: fieldBlock,
-				V:           value,
-			}
+			initialBlock.V[setting.instance.InternalName] = value
 		}
 
 		opts := make([]func(fields.Field), 0)
@@ -161,22 +146,12 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 			V:           make(map[string]interface{}),
 		})
 		for _, setting := range head.Value.Settings {
-
-			blockOpts := make([]func(*blocks.FieldBlock), 0)
-			blockOpts = append(blockOpts,
-				blocks.WithLabel[*blocks.FieldBlock](setting.Label()))
-
+			b := setting.Block()
+			b.SetLabel(func(context.Context) string { return setting.Label() })
 			if desc := setting.Description(); desc != "" {
-				blockOpts = append(blockOpts,
-					blocks.WithHelpText[*blocks.FieldBlock](desc))
+				b.SetHelpText(func(context.Context) string { return desc })
 			}
-
-			fieldBlock := blocks.FormFieldBlock(
-				setting.FormField(),
-				drivers.DBToDefaultGoType(setting.DBType()),
-				blockOpts...,
-			)
-			block.AddField(setting.Name(), fieldBlock)
+			block.AddField(setting.Name(), b)
 
 			value, err := setting.Value()
 			if err != nil {
@@ -261,7 +236,7 @@ func viewSettingsEdit(w http.ResponseWriter, r *http.Request) {
 					}
 
 					initialFieldVal, ok := initial[group.name].(*blocks.StructBlockValue)
-					if ok && !setting.FormField().HasChanged(initialFieldVal.V[setting.Name()], val) {
+					if ok && !setting.Block().HasChanged(initialFieldVal.V[setting.Name()], val) {
 						// logger.Debugf("%s.%s has not changed", group.name, setting.Name())
 						continue
 					}

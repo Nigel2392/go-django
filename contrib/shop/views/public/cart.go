@@ -75,9 +75,11 @@ func (c CartAPI) getOrCreateCart(r *http.Request, preloads bool) (*carts.CartRow
 		Active:  true,
 		Session: sessions.Retrieve(r).Token(),
 	}
+
 	if u != nil && u.IsAuthenticated() {
 		newCart.User = u.(users.User)
 	}
+
 	cart, created, err := q.CalcOneOrCreate(newCart)
 	if err != nil {
 		return nil, created, errors.Wrap(err, "getOrCreateCart")

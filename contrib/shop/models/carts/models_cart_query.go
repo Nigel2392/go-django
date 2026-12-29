@@ -471,6 +471,9 @@ func (qs *CartQuery) calc(includeProductDetails bool) (int, iter.Seq2[*CartRow, 
 							}
 							percentage = decimal.Min(hundred, percentage.Add(redemption.Coupon.MaxDiscount))
 							discount := calculatedPrice.TotalPrice.Mul(percentage).Div(hundred)
+							if percentage.Equal(hundred) {
+								discount = discount.Add(calculatedPrice.TotalFee)
+							}
 							applied := discount.Sub(percentageDiscount)
 							if applied.IsPositive() {
 								amounts[redemption.ID] = applied

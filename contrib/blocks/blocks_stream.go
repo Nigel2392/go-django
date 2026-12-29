@@ -119,6 +119,7 @@ func (l *StreamBlock) AddField(name string, block Block) {
 }
 
 func (m *StreamBlock) SetReadOnly(readonly bool) {
+	m.BaseBlock.SetReadOnly(readonly)
 	for head := m.Children.Front(); head != nil; head = head.Next() {
 		head.Value.SetReadOnly(readonly)
 	}

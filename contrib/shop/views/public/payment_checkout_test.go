@@ -462,8 +462,8 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 	require.EqualValues(t, 1, count)
 	require.Len(t, provider.requests, 1)
 
-	// A percentage voucher covers product price. A remaining product fee
-	// still needs an account, even with the same 100% coupon.
+	// A 100% percentage voucher waives both product price and AdditionalFee,
+	// completing as a free checkout without contacting a payment provider.
 	_, err = queries.GetQuerySet(&products.Product{}).
 		Filter("ID", otherProduct.ID).
 		Select("AdditionalFee").
@@ -475,12 +475,17 @@ func testPaymentCheckout(d *djester.Tester, t *testing.T, product, otherProduct 
 		Amount:  1,
 	})
 	require.NoError(t, err)
-	_, err = redemptions.Create(&coupons.Redemption{
+	feeFreeRedemption, err := redemptions.Create(&coupons.Redemption{
 		Cart:   nextCart,
 		Coupon: freeCoupon,
 	})
 	require.NoError(t, err)
-	post("", http.StatusBadRequest)
-	require.Equal(t, nextCart.ID, getCart().ID)
+	feeFreeCheckout := post("", http.StatusOK)
+	require.True(t, feeFreeCheckout.Free)
+	require.Equal(t, paystate.STATUS_NO_PAYMENT_REQUIRED, feeFreeCheckout.State)
+	appliedFeeFree, err := redemptions.Filter("ID", feeFreeRedemption.ID).Get()
+	require.NoError(t, err)
+	require.True(t, appliedFeeFree.Object.DiscountAmount.Equal(otherProduct.Price.Add(decimal.NewFromInt(1))))
+	require.NotEqual(t, nextCart.ID, getCart().ID)
 	require.Len(t, provider.requests, 1)
 }

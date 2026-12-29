@@ -221,7 +221,7 @@ func TestPrice_Calculate(t *testing.T) {
 			},
 		},
 		{
-			name: "100% Percentage discount with fixed fee leaves fee intact",
+			name: "100% Percentage discount with fixed fee makes line completely free",
 			price: Price{
 				ItemPrice:     d("100"),
 				ItemFee:       AmountValue{Amount: d("10"), IsPercentage: false},
@@ -231,12 +231,12 @@ func TestPrice_Calculate(t *testing.T) {
 				ItemCount: 1,
 				Discount:  AmountValue{Amount: d("100"), IsPercentage: true},
 			},
-			wantTotalInclTax: d("12.10"), // (0 + 10) + 2.10 tax
+			wantTotalInclTax: d("0"),
 			wantCalcPrice: Totals{
 				TotalPrice:       d("0"),
-				TotalFee:         d("10"),
-				TotalTax:         d("2.10"),
-				TotalDiscount:    d("100"),
+				TotalFee:         d("0"),
+				TotalTax:         d("0"),
+				TotalDiscount:    d("110"),
 				LeftOverDiscount: d("0"),
 			},
 		},

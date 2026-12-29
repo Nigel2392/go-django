@@ -228,8 +228,11 @@ class BoundRadioSelect extends BoundWidget {
 
     setState(state: any) {
         const inputs = this.element.querySelectorAll<HTMLInputElement>(`input[name="${this.name}"]`);
+        const isArr = Array.isArray(state);
         for (let i = 0; i < inputs.length; i += 1) {
-            inputs[i].checked = state.includes(inputs[i].value);
+            inputs[i].checked = isArr
+                ? state.includes(inputs[i].value)
+                : state != null && String(state) === inputs[i].value;
         }
     }
 
@@ -276,8 +279,11 @@ class BoundSelect extends BoundWidget<HTMLSelectElement> {
 
     setState(state: any) {
         const options = this.input.options;
+        const isArr = Array.isArray(state);
         for (let i = 0; i < options.length; i += 1) {
-            options[i].selected = state.includes(options[i].value);
+            options[i].selected = isArr
+                ? state.includes(options[i].value)
+                : state != null && String(state) === options[i].value;
         }
     }
 }

@@ -35,6 +35,9 @@ class BoundSequenceBlock<BLOCK extends Block = Block> extends BoundBlock<BLOCK, 
     activeItems: number = 0;
 
     constructor(block: BLOCK, placeholder: HTMLElement, name: String, id: String, initialState: any, initialError: any, options: SequenceBlockOptions = {allowSort: true, allowAdd: true, controllable: true}) {
+        if (block.meta.readonly) {
+            options = { ...options, allowSort: false, allowAdd: false, controllable: false };
+        }
         initialState = (initialState || []);
         initialError = (initialError || {});
 

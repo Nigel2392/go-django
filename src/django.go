@@ -1030,6 +1030,12 @@ func (a *Application) middlewareBuiltins() []func(http.Handler) http.Handler {
 	if !djangoapps.CONFIG.Get(APPVAR_DISABLE_NOSURF, false) {
 		mw = append(mw, func(h http.Handler) http.Handler {
 			var hnd = nosurf.New(h)
+			hnd.SetBaseCookie(http.Cookie{
+				Path:     "/",
+				MaxAge:   nosurf.MaxAge,
+				HttpOnly: true,
+				SameSite: http.SameSiteLaxMode,
+			})
 			hnd.ExemptFunc(func(r *http.Request) bool {
 				csrfToken := r.Header.Get("X-CSRF-Token")
 				return nosurf.VerifyToken(nosurf.Token(r), csrfToken)

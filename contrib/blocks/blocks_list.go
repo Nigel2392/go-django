@@ -17,7 +17,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-telepath/telepath"
@@ -83,6 +82,7 @@ func (l *ListBlock) MaxNum() int {
 }
 
 func (b *ListBlock) SetReadOnly(readonly bool) {
+	b.BaseBlock.SetReadOnly(readonly)
 	b.Child.SetReadOnly(readonly)
 }
 
@@ -93,9 +93,11 @@ func (l *ListBlock) makeError(err error) error {
 func (l *ListBlock) HasChanged(initial, data interface{}) bool {
 	var initialArr, ok1 = initial.(*ListBlockValue)
 	var dataArr, ok2 = data.(*ListBlockValue)
-	if !ok1 && !ok2 {
-		logger.Warnf("ListBlock HasChanged: both initial and data are not *ListBlockValue (initial: %T, data: %T)", initial, data)
-		return false
+	if !ok1 || !ok2 {
+		return ok1 != ok2
+	}
+	if initialArr == nil || dataArr == nil {
+		return initialArr != dataArr
 	}
 	if len(initialArr.V) != len(dataArr.V) {
 		return true

@@ -84,11 +84,11 @@ func (b BaseSetting) Description(ctx context.Context) string {
 	return ""
 }
 
-func (b BaseSetting) FormField(ctx context.Context) forms.Field {
+func (b BaseSetting) Block(ctx context.Context) blocks.Block {
 	if b.Field == nil {
 		return nil
 	}
-	return b.Field(ctx)
+	return blocks.FormFieldBlock(b.Field(ctx), drivers.DBToDefaultGoType(b.Type))
 }
 
 func (b BaseSetting) ValueFromDB(ctx context.Context, val json.RawMessage) (any, error) {

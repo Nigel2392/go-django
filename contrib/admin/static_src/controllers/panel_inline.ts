@@ -70,9 +70,6 @@ class InlinePanelController extends Controller<PanelElement> {
     
     connect() {
         this.lastFormIndex = this.formsTarget.children.length - 1;
-        if (this.lastFormIndex < 0) {
-            this.lastFormIndex = 0;
-        }
 
         this.managementForm = new ManagementFormElement(this.mgmtPrefixValue, this.managementTarget);
         this.totalForms = this.managementForm.totalForms;

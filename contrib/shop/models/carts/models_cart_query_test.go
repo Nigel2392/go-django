@@ -814,12 +814,12 @@ func TestCartQuery(t *testing.T) {
 
 			_, rows := collectCalc(t, carts.Query().Filter("ID", cart.ID))
 			cr := rows[0]
-			// Capped at 100% of 50 -> TotalPrice 0, TotalFee 5 intact, Tax 5*0.21 = 1.05
+			// Capped at 100% of 50 + waived 5 fee -> TotalPrice 0, TotalFee 0, Tax 0, TotalDiscount 55
 			assertTotalsEqual(t, "cart.Totals", price.Totals{
-				TotalPrice: d("0"), TotalFee: d("5"), TotalTax: d("1.05"), TotalDiscount: d("50"), LeftOverDiscount: d("0"),
+				TotalPrice: d("0"), TotalFee: d("0"), TotalTax: d("0"), TotalDiscount: d("55"), LeftOverDiscount: d("0"),
 			}, cr.Totals)
 			assertDecimalEqual(t, "70% redemption", d("35"), cr.RedemptionAmounts[r1.ID])
-			assertDecimalEqual(t, "remaining 30% redemption", d("15"), cr.RedemptionAmounts[r2.ID])
+			assertDecimalEqual(t, "remaining 30% + waived fee redemption", d("20"), cr.RedemptionAmounts[r2.ID])
 		})
 	})
 
@@ -1008,14 +1008,14 @@ func TestCartQuery(t *testing.T) {
 
 		_, rows := collectCalc(t, carts.Query().Filter("ID", cart.ID))
 		cr := rows[0]
-		assertDecimalEqual(t, "first 100% discount", d("50"), cr.RedemptionAmounts[first.ID])
+		assertDecimalEqual(t, "first 100% discount", d("55"), cr.RedemptionAmounts[first.ID])
 		if len(cr.RedemptionAmounts) != 1 || len(cr.Items[0].RedemptionAmounts) != 1 {
 			t.Fatalf("expected one allocated coupon, got %+v", cr.RedemptionAmounts)
 		}
 		if _, ok := cr.Items[0].RedemptionAmounts[second.ID]; ok || len(cr.Coupons) != 2 {
 			t.Fatalf("expected only the unassigned coupons to be eligible and the second to be unused: %+v", cr)
 		}
-		assertDecimalEqual(t, "cart discount", d("50"), cr.Totals.TotalDiscount)
+		assertDecimalEqual(t, "cart discount", d("55"), cr.Totals.TotalDiscount)
 	})
 
 	t.Run("Calc: Percentage allocations retain fractional precision on each line", func(t *testing.T) {

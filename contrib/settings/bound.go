@@ -4,8 +4,8 @@ import (
 	"context"
 	"html/template"
 
+	"github.com/Nigel2392/go-django/contrib/blocks"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
-	"github.com/Nigel2392/go-django/src/forms"
 )
 
 var _ BoundSetting = (*boundSetting)(nil)
@@ -60,8 +60,8 @@ func (b *boundSetting) Icon() template.HTML {
 func (b *boundSetting) Description() string {
 	return b.definition.Description(b.ctx)
 }
-func (b *boundSetting) FormField() forms.Field {
-	return b.definition.FormField(b.ctx)
+func (b *boundSetting) Block() blocks.Block {
+	return b.definition.Block(b.ctx)
 }
 func (b *boundSetting) Permissions() []string {
 	return b.definition.Permissions()

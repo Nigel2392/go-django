@@ -167,10 +167,6 @@ templ (p *BoundModelFormPanel[TARGET, FORM]) formsComponent() {
 		{{ return err }}
 	}
 
-	if len(formList) == 0 {
-		{{ return nil }} // No forms to render
-	}
-
 	<template class="modelform-panel__empty-form" data-inline-panel-target="template">
 		{{ var newForm = p.FormSet.NewForm(ctx) }}
 		{{ newForm.SetPrefix(p.FormSet.PrefixName("__INDEX__")) }}

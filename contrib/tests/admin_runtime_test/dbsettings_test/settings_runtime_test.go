@@ -35,8 +35,6 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/secrets"
 	"github.com/Nigel2392/go-django/src/core/trans"
-	"github.com/Nigel2392/go-django/src/forms"
-	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
 	"github.com/PuerkitoBio/goquery"
 	_ "github.com/mattn/go-sqlite3"
@@ -53,14 +51,14 @@ type stringSetting struct {
 	desc       func(context.Context) string
 }
 
-func (s stringSetting) DBType() dbtype.Type                 { return dbtype.String }
-func (s stringSetting) Permissions() []string               { return nil }
-func (s stringSetting) DefaultValue() any                   { return s.defaultVal }
-func (s stringSetting) Icon(context.Context) template.HTML  { return "" }
-func (s stringSetting) Label(ctx context.Context) string    { return s.label(ctx) }
+func (s stringSetting) DBType() dbtype.Type                    { return dbtype.String }
+func (s stringSetting) Permissions() []string                  { return nil }
+func (s stringSetting) DefaultValue() any                      { return s.defaultVal }
+func (s stringSetting) Icon(context.Context) template.HTML     { return "" }
+func (s stringSetting) Label(ctx context.Context) string       { return s.label(ctx) }
 func (s stringSetting) Description(ctx context.Context) string { return s.desc(ctx) }
-func (s stringSetting) FormField(context.Context) forms.Field {
-	return fields.CharField()
+func (s stringSetting) Block(context.Context) blocks.Block {
+	return blocks.CharBlock()
 }
 func (s stringSetting) ValueFromDB(_ context.Context, val json.RawMessage) (any, error) {
 	typ := drivers.DBToDefaultGoType(dbtype.String)
