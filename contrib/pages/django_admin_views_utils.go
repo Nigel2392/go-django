@@ -56,7 +56,7 @@ func (a *PagesAdminApp) pageHandler(fn func(http.ResponseWriter, *http.Request, 
 			var pagesDef = DefinitionForType(page.ContentType)
 			var appConf, ok = django.GetAppForModel(pagesDef.Object().(attrs.Definer))
 			if !ok {
-				logger.Error("Failed to get django.AppConfig for page type %q", page.ContentType)
+				logger.Errorf(req.Context(), "Failed to get django.AppConfig for page type %q", page.ContentType)
 				except.Fail(http.StatusNotFound, "App for page type not found")
 				return
 			}

@@ -142,7 +142,8 @@ errCheck:
 }
 
 func (v *DetailView[T]) OnError(w http.ResponseWriter, r *http.Request, err error) {
-	logger.Errorf(
+	logger.Errorf(r.Context(),
+
 		"Error while serving view: %v", err,
 	)
 	if v.OnErrorFn != nil {

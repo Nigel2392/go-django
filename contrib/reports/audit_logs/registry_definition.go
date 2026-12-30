@@ -113,7 +113,9 @@ func (sd *simpleDefinition) TypeLabel(request *http.Request, typeName string) st
 func (sd *simpleDefinition) GetLabel(request *http.Request, logEntry LogEntry) string {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Errorf("panic in GetLabel for log entry type %q: %v:\n%s", logEntry.Type(), r, debug.Stack())
+			logger.Errorf(request.Context(),
+
+				"panic in GetLabel for log entry type %q: %v:\n%s", logEntry.Type(), r, debug.Stack())
 		}
 	}()
 

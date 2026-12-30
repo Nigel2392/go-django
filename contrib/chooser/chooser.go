@@ -412,14 +412,18 @@ func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.V
 
 	args, err := mux.ReverseArgs(req)
 	if err != nil {
-		logger.Errorf("error during choosers' list route reverse args retrieval: %v", err)
+		logger.Errorf(req.Context(),
+
+			"error during choosers' list route reverse args retrieval: %v", err)
 		except.Fail(http.StatusInternalServerError, "error retrieving model URL arguments")
 		return nil
 	}
 
 	listUrl, err := c.findUrl(args, "list")
 	if err != nil {
-		logger.Errorf("error during choosers' list route path reversal: %v", err)
+		logger.Errorf(req.Context(),
+
+			"error during choosers' list route path reversal: %v", err)
 		except.Fail(http.StatusInternalServerError, "error retrieving list model URL")
 		return nil
 	}
@@ -433,7 +437,9 @@ func (c *ChooserDefinition[T]) GetContext(req *http.Request, page, bound views.V
 	if c.canCreateForRequest(req) {
 		createUrl, err := c.findUrl(args, "create")
 		if err != nil {
-			logger.Errorf("error during choosers' create route path reversal: %v", err)
+			logger.Errorf(req.Context(),
+
+				"error during choosers' create route path reversal: %v", err)
 			except.Fail(http.StatusInternalServerError, "error retrieving create model URL")
 			return nil
 		}
@@ -497,7 +503,7 @@ func (c *ChooserDefinition[T]) listChooser(w http.ResponseWriter, r *http.Reques
 	c.ensureWasSetup()
 	var view = c.ListView()
 	if view == nil {
-		logger.Error("No list view registered for model type %T", c.Model)
+		logger.Errorf(r.Context(), "No list view registered for model type %T", c.Model)
 		except.Fail(
 			http.StatusNotFound,
 			"List view not found for model type %T", c.Model,
@@ -507,7 +513,9 @@ func (c *ChooserDefinition[T]) listChooser(w http.ResponseWriter, r *http.Reques
 
 	r, _, err := httputils.RequestParametersForModel(r, c.Model)
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failure during request parameter retrieval for model: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -522,7 +530,8 @@ func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Requ
 	c.ensureWasSetup()
 	// Reject create requests when creation is disabled statically or by a mounting-site eligibility check.
 	if !c.CanCreate() || (c.canCreateFn != nil && !c.canCreateFn(r)) {
-		logger.Errorf(
+		logger.Errorf(r.Context(),
+
 			"Chooser for model type %T does not support creation, %q has tried anyways",
 			c.Model, authentication.Retrieve(r),
 		)
@@ -535,7 +544,7 @@ func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Requ
 
 	var view = c.CreateView()
 	if view == nil {
-		logger.Error("No create view registered for model type %T", c.Model)
+		logger.Errorf(r.Context(), "No create view registered for model type %T", c.Model)
 		except.Fail(
 			http.StatusNotFound,
 			"Create view not found for model type %T", c.Model,
@@ -545,7 +554,9 @@ func (c *ChooserDefinition[T]) createChooser(w http.ResponseWriter, r *http.Requ
 
 	r, _, err := httputils.RequestParametersForModel(r, c.Model)
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failure during request parameter retrieval for model: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),

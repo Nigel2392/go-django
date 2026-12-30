@@ -154,7 +154,8 @@ func (s *ObjectActor) handleActorErr(which actorFlag, err error) error {
 		return nil
 	}
 	if errors.Is(err, errors.NotImplemented) {
-		logger.Warnf(
+		logger.Warnf(context.Background(),
+
 			"Skipped %s for object %T: %s",
 			which, s.obj, attrs.ToString(s.obj),
 		)

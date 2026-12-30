@@ -23,7 +23,8 @@ func defaultLog(r *http.Request, perms ...string) bool {
 	}
 
 	if LOG_IF_NONE_FOUND {
-		logger.Warnf(
+		logger.Warnf(r.Context(),
+
 			"No permission testers found for \"%s\" (%s)",
 			strings.Join(perms, "\", \""),
 			r.URL.Path,

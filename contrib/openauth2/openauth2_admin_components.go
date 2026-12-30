@@ -58,7 +58,7 @@ func (p *providerComponent) HTML() template.HTML {
 
 	var html, err = tpl.Render(context, "oauth2/admin/components/providers.tmpl")
 	if err != nil {
-		logger.Error("openauth2: error rendering provider component: %v", err)
+		logger.Errorf(p.Request.Context(), "openauth2: error rendering provider component: %v", err)
 		return template.HTML("")
 	}
 	return template.HTML(html)

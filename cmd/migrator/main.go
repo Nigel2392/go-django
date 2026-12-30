@@ -406,7 +406,9 @@ func copyDir(src, dst string) (copied int, err error) {
 		}
 
 		if _, err := os.Stat(dstPath); err == nil {
-			logger.Debugf("Skipping existing file %q", dstPath)
+			logger.Debugf(context.Background(),
+
+				"Skipping existing file %q", dstPath)
 			continue
 		}
 

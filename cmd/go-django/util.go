@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"io/fs"
 	"os"
@@ -39,7 +40,8 @@ func copyProjectFiles(files fs.FS, projectPath string, data interface{}) error {
 		}
 
 		if d.IsDir() {
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"Creating directory: %s", pathToCreate,
 			)
 			err = os.MkdirAll(pathToCreate, 0755)
@@ -49,7 +51,8 @@ func copyProjectFiles(files fs.FS, projectPath string, data interface{}) error {
 			return nil
 		}
 
-		logger.Debugf(
+		logger.Debugf(context.Background(),
+
 			"Creating file: %s", pathToCreate,
 		)
 
@@ -62,7 +65,8 @@ func copyProjectFiles(files fs.FS, projectPath string, data interface{}) error {
 		defer newFile.Close()
 
 		if isTemplate {
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"Rendering template: %s", path,
 			)
 			return RenderTemplateFile(

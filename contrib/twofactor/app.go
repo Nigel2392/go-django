@@ -196,7 +196,9 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 		qrCodeFn: func(uri string) template.HTML {
 			var svg, err = RenderQRCodeSVG(uri)
 			if err != nil {
-				logger.Errorf("twofactor: failed to render QR code: %v", err)
+				logger.Errorf(context.Background(),
+
+					"twofactor: failed to render QR code: %v", err)
 				return ""
 			}
 			return svg
@@ -389,7 +391,9 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 			var user = authentication.Retrieve(r)
 			var userKey, err = app.UserKey(r.Context(), user)
 			if err != nil {
-				logger.Errorf("twofactor: failed to resolve user key: %v", err)
+				logger.Errorf(r.Context(),
+
+					"twofactor: failed to resolve user key: %v", err)
 				http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 				return false
 			}
@@ -401,7 +405,9 @@ func NewAppConfig(opts ...Option) django.AppConfig {
 
 			var device, devErr = DeviceForUser(r.Context(), scope, userKey)
 			if devErr != nil {
-				logger.Errorf("twofactor: failed to load device: %v", devErr)
+				logger.Errorf(r.Context(),
+
+					"twofactor: failed to load device: %v", devErr)
 				http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 				return false
 			}
@@ -744,7 +750,9 @@ func (a *App) checkRateLimit(ctx context.Context, key string) error {
 		if errors.Is(err, rate.ErrRateLimit) {
 			return errors.New(trans.T(ctx, "Too many failed attempts. Please try again later."))
 		}
-		logger.Errorf("twofactor: rate limit check failed: %v", err)
+		logger.Errorf(ctx,
+
+			"twofactor: rate limit check failed: %v", err)
 		return errors.New(trans.T(ctx, "Two-factor authentication error"))
 	}
 	return nil

@@ -1,6 +1,7 @@
 package translations
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -87,6 +88,7 @@ func (t *translationHeader) pluralIndex(locale trans.Locale, count int) (int, er
 	}
 
 	_logger().Debugf(
+		context.Background(),
 		"Plural rule for locale '%s' not found, using default rule (n != 1)", locale,
 	)
 

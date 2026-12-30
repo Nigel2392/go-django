@@ -73,7 +73,9 @@ func NewAppConfig() django.AppConfig {
 				}
 			}
 
-			logger.Debug("Using QueryStore for session storage")
+			logger.Debug(context.Background(),
+
+				"Using QueryStore for session storage")
 			sessionManager.Store = NewQueryStore(db)
 			return nil
 
@@ -86,13 +88,17 @@ func NewAppConfig() django.AppConfig {
 				return fmt.Errorf("unsupported driver for session storage: %T", d)
 			}
 
-			logger.Warnf("Using QueryStore for session storage with driver %T", d)
+			logger.Warnf(context.Background(),
+
+				"Using QueryStore for session storage with driver %T", d)
 			sessionManager.Store = NewQueryStore(db)
 			return nil
 		}
 
 	memstore:
-		logger.Debug("Using memstore for session storage")
+		logger.Debug(context.Background(),
+
+			"Using memstore for session storage")
 		sessionManager.Store = memstore.New()
 		return nil
 	}

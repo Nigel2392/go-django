@@ -66,7 +66,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		laggy()
 		if !errors.Is(err, errors.NoRows) {
-			logger.Warnf("error fetching coupon with code %q: %v", req.CouponCode, err)
+			logger.Ctx(r.Context()).
+				NameSpace("shop").
+				NameSpace("coupons").
+				With("coupon_code", req.CouponCode, "err", err).
+				Warn(r.Context(), "error fetching coupon")
 		}
 		api.RespondError(w, http.StatusNotFound, a.ErrInvalid(r.Context()))
 		return
@@ -77,7 +81,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 		Get()
 	if err != nil {
 		if !errors.Is(err, errors.NoRows) {
-			logger.Warnf("error fetching cart for coupon request: %v", err)
+			logger.Ctx(r.Context()).
+				NameSpace("shop").
+				NameSpace("coupons").
+				With("coupon_code", req.CouponCode, "err", err).
+				Warn(r.Context(), "error fetching cart for coupon request")
 		}
 		api.RespondError(w, http.StatusNotFound, a.ErrInvalid(r.Context()))
 		return
@@ -104,7 +112,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 		).
 		BulkUpdate(expr.As("Active", expr.Value(true)))
 	if err != nil {
-		logger.Warnf("error locking cart for coupon request: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", activeCart.Object.ID.String(), "coupon_code", req.CouponCode, "err", err).
+			Warn(ctx, "error locking cart for coupon request")
 		api.RespondError(w, http.StatusInternalServerError, "failed to redeem coupon")
 		return
 	}
@@ -120,7 +132,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 	_, err = couponQuery.
 		BulkUpdate(expr.As("UsageCount", expr.Field("UsageCount")))
 	if err != nil {
-		logger.Warnf("error locking coupon for redemption: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("coupon_id", candidate.Object.ID, "coupon_code", req.CouponCode, "err", err).
+			Warn(ctx, "error locking coupon for redemption")
 		api.RespondError(w, http.StatusInternalServerError, "failed to redeem coupon")
 		return
 	}
@@ -133,7 +149,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 		laggy()
 
 		if !errors.Is(err, errors.NoRows) {
-			logger.Warnf("error fetching coupon with code %q: %v", req.CouponCode, err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("coupons").
+				With("coupon_id", candidate.Object.ID, "coupon_code", req.CouponCode, "err", err).
+				Warn(ctx, "error fetching coupon")
 		}
 
 		api.RespondError(w,
@@ -173,7 +193,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 			laggy()
 
 			if !errors.Is(err, errors.NoRows) {
-				logger.Warnf("error fetching cart with coupon request code %q: %v", req.CouponCode, err)
+				logger.Ctx(ctx).
+					NameSpace("shop").
+					NameSpace("coupons").
+					With("coupon_id", coupon.ID, "coupon_code", req.CouponCode, "err", err).
+					Warn(ctx, "error counting coupon redemptions")
 			}
 
 			api.RespondError(w,
@@ -199,7 +223,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 	cartRow, err := cartQ.Get()
 	if err != nil {
 		if !errors.Is(err, errors.NoRows) {
-			logger.Warnf("error fetching cart for coupon request: %v", err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("coupons").
+				With("cart_id", activeCart.Object.ID.String(), "coupon_code", req.CouponCode, "err", err).
+				Warn(ctx, "error fetching cart for coupon request")
 		}
 		api.RespondError(w, http.StatusNotFound, a.ErrInvalid(ctx))
 		return
@@ -219,7 +247,11 @@ func (a RedemptionAPI) RedeemCode(w http.ResponseWriter, r *http.Request) {
 		// unhappy case, error other than [errors.NoRows] during redemption query
 		laggy()
 
-		logger.Warnf("error fetching coupon redemption with code %q: %v", req.CouponCode, err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", cartRow.Object.ID.String(), "coupon_id", coupon.ID, "coupon_code", req.CouponCode, "err", err).
+			Warn(ctx, "error checking existing coupon redemption")
 
 		api.RespondError(w,
 			http.StatusNotFound,
@@ -278,14 +310,22 @@ createRedemption:
 		WithContext(ctx).
 		Create(redemption)
 	if err != nil {
-		logger.Warnf("error creating coupon redemption: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", cartRow.Object.ID.String(), "coupon_id", coupon.ID, "err", err).
+			Warn(ctx, "error creating coupon redemption")
 		api.RespondError(w, http.StatusInternalServerError, "failed to redeem coupon")
 		return
 	}
 
 	cartsRow, err := cartQ.CalcOne()
 	if err != nil {
-		logger.Warnf("error calculating cart with applied coupon: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", cartRow.Object.ID.String(), "coupon_id", coupon.ID, "err", err).
+			Warn(ctx, "error calculating cart with applied coupon")
 		api.RespondError(w,
 			http.StatusNotFound,
 			a.ErrInvalid(ctx),
@@ -299,13 +339,21 @@ createRedemption:
 		Cart:    cartRow.Object,
 	})
 	if err != nil {
-		logger.Warnf("error sending coupon redemption signal: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", cartRow.Object.ID.String(), "coupon_id", coupon.ID, "err", err).
+			Warn(ctx, "error sending coupon redemption signal")
 		api.RespondError(w, http.StatusInternalServerError, "failed to redeem coupon")
 		return
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		logger.Warnf("error committing coupon redemption: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("coupons").
+			With("cart_id", cartRow.Object.ID.String(), "coupon_id", coupon.ID, "err", err).
+			Warn(ctx, "error committing coupon redemption")
 		api.RespondError(w, http.StatusInternalServerError, "failed to redeem coupon")
 		return
 	}

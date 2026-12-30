@@ -45,7 +45,9 @@ func packMenuFilters[T Model](r *http.Request, adminSite *admin.Admin, model *Tr
 
 	var items []telepath.AdapterGetter
 	if err := reg.Call(obj, r, adminSite, model.self(), obj, &items); err != nil {
-		logger.Errorf("failed to call treenode menu filter embedders for %T: %v", obj, err)
+		logger.Errorf(r.Context(),
+
+			"failed to call treenode menu filter embedders for %T: %v", obj, err)
 		return ""
 	}
 	if len(items) == 0 {
@@ -54,7 +56,9 @@ func packMenuFilters[T Model](r *http.Request, adminSite *admin.Admin, model *Tr
 
 	packed, err := telepath.PackJSON(r.Context(), MenuJSContext, items)
 	if err != nil {
-		logger.Errorf("failed to pack treenode menu filters for %T: %v", obj, err)
+		logger.Errorf(r.Context(),
+
+			"failed to pack treenode menu filters for %T: %v", obj, err)
 		return ""
 	}
 	return packed

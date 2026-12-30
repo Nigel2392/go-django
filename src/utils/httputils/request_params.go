@@ -102,7 +102,7 @@ func RequestParametersFromContext(ctx context.Context) (RequestParameters, bool)
 
 func RequestParametersForModel(r *http.Request, object attrs.Definer) (*http.Request, RequestParameters, error) {
 	if RequestParameterEmbeddersRegistry.Count(object) == 0 {
-		getLogger().Debugf("object %T has no request parameter embedders or is not registered", object)
+		getLogger().Debugf(r.Context(), "object %T has no request parameter embedders or is not registered", object)
 		return r, RequestParameters{}, nil
 	}
 
@@ -115,7 +115,7 @@ func RequestParametersForModel(r *http.Request, object attrs.Definer) (*http.Req
 	}
 
 	if len(destination) > 0 {
-		getLogger().Debugf("adding request parameters to object %T: %v", object, destination.Encode())
+		getLogger().Debugf(r.Context(), "adding request parameters to object %T: %v", object, destination.Encode())
 		r = r.WithContext(context.WithValue(
 			r.Context(),
 			requestParametersContextKey{},
@@ -128,6 +128,6 @@ func RequestParametersForModel(r *http.Request, object attrs.Definer) (*http.Req
 
 var _, _ = attrs.InitModelRegister.Listen(context.Background(), func(ctx context.Context, s signals.Signal[attrs.SignalInitMeta], sim attrs.SignalInitMeta) error {
 	RequestParameterEmbeddersRegistry.Register(sim.Definer)
-	getLogger().Debugf("registering object %T: %d", sim.Definer, RequestParameterEmbeddersRegistry.Count(sim.Definer))
+	getLogger().Debugf(ctx, "registering object %T: %d", sim.Definer, RequestParameterEmbeddersRegistry.Count(sim.Definer))
 	return nil
 })

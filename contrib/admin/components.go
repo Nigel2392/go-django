@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"html/template"
 	"runtime/debug"
 	"slices"
@@ -39,7 +40,9 @@ type componentWrapper struct {
 func (c *componentWrapper) HTML() template.HTML {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Errorf("Recovered from panic in AdminPageComponent: %v\n%s", r, debug.Stack())
+			logger.Errorf(context.Background(),
+
+				"Recovered from panic in AdminPageComponent: %v\n%s", r, debug.Stack())
 		}
 	}()
 	return c.AdminPageComponent.HTML()

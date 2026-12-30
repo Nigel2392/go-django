@@ -111,7 +111,9 @@ func (v AdminListView[T]) Setup(w http.ResponseWriter, req *http.Request) (http.
 
 	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failure during request parameter retrieval for model: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
@@ -129,7 +131,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 
 	var listCols, err = v.GetListColumns(req, v.Model)
 	if err != nil {
-		logger.Errorf("Failed to retrieve listcolumns: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failed to retrieve listcolumns: %v", err)
 		return nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failed to retrieve list columns"),
@@ -187,7 +191,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 		)
 
 		if err != nil {
-			logger.Errorf("failed to call bulk actions embedders: %v", err)
+			logger.Errorf(req.Context(),
+
+				"failed to call bulk actions embedders: %v", err)
 			return nil, except.Fail(
 				http.StatusInternalServerError,
 				trans.T(req.Context(), "Failed to call bulk actions embedders"),
@@ -236,7 +242,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				)
 
 				if err != nil {
-					logger.Errorf("failed to call mixins embedders: %v", err)
+					logger.Errorf(r.Context(),
+
+						"failed to call mixins embedders: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						trans.T(req.Context(), "Failed to call mixins embedders"),
@@ -318,7 +326,9 @@ func (v AdminListView[T]) Bind(w http.ResponseWriter, req *http.Request) (views.
 				)
 
 				if err != nil {
-					logger.Errorf("failed to call header actions embedders: %v", err)
+					logger.Errorf(r.Context(),
+
+						"failed to call header actions embedders: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						trans.T(req.Context(), "Failed to call header actions embedders"),

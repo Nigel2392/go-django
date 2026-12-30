@@ -76,7 +76,9 @@ var command_create_user = &command.Cmd[createUserStorage]{
 
 			var e, err = mail.ParseAddress(email)
 			if err != nil {
-				logger.Warn("invalid email address")
+				logger.Warn(context.Background(),
+
+					"invalid email address")
 				email = ""
 			}
 
@@ -84,7 +86,9 @@ var command_create_user = &command.Cmd[createUserStorage]{
 			u.Username = username
 
 			if password != password2 {
-				logger.Warn("passwords do not match")
+				logger.Warn(context.Background(),
+
+					"passwords do not match")
 				continue
 			}
 
@@ -93,7 +97,9 @@ var command_create_user = &command.Cmd[createUserStorage]{
 			}
 
 			if err = validator.Validate(password); err != nil {
-				logger.Warn(err)
+				logger.Warn(context.Background(),
+
+					err)
 				continue
 			}
 

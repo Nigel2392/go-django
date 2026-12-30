@@ -58,7 +58,9 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 
 	req, _, err := httputils.RequestParametersForModel(req, v.Model.GetObject())
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failure during request parameter retrieval for model: %v", err)
 		return nil, nil, v, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failure during request parameter retrieval for model"),
@@ -70,7 +72,9 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 	nextURL := v.mutateURL(req, currentURL)
 	listCols, sortBuilder, err := v.getListColumns(req, nextURL)
 	if err != nil {
-		logger.Errorf("Failed to retrieve treenode list columns: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failed to retrieve treenode list columns: %v", err)
 		return nil, nil, nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failed to retrieve list columns"),
@@ -189,7 +193,9 @@ func (v TreeNodeListView[T]) Bind(w http.ResponseWriter, req *http.Request) (htt
 				)
 
 				if err != nil {
-					logger.Errorf("failed to call header actions embedders: %v", err)
+					logger.Errorf(r.Context(),
+
+						"failed to call header actions embedders: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						trans.T(req.Context(), "Failed to call header actions embedders"),

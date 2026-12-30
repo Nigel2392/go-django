@@ -96,11 +96,15 @@ func (m *StructBlock) HasChanged(initial, data interface{}) bool {
 	var initialMap, ok1 = initial.(*StructBlockValue)
 	var dataMap, ok2 = data.(*StructBlockValue)
 	if !ok1 && !ok2 {
-		logger.Warnf("StructBlock HasChanged: both initial and data are not *StructBlockValue (initial: %T, data: %T)", initial, data)
+		logger.Warnf(context.Background(),
+
+			"StructBlock HasChanged: both initial and data are not *StructBlockValue (initial: %T, data: %T)", initial, data)
 		return false
 	}
 	if ok1 != ok2 {
-		logger.Warnf("StructBlock HasChanged: one of initial or data is not *StructBlockValue (initial: %T, data: %T)", initial, data)
+		logger.Warnf(context.Background(),
+
+			"StructBlock HasChanged: one of initial or data is not *StructBlockValue (initial: %T, data: %T)", initial, data)
 		return true
 	}
 	if len(initialMap.V) != len(dataMap.V) {

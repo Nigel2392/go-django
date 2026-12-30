@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
@@ -80,7 +81,9 @@ var dockerCommand = &cli.Command{
 			)
 		}
 
-		logger.Infof("Writing Dockerfile to %q", path)
+		logger.Infof(context.Background(),
+
+			"Writing Dockerfile to %q", path)
 
 		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0644)
 		if err != nil {

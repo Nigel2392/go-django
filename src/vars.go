@@ -71,6 +71,24 @@ const (
 
 	// Disable nosurf middleware for the application
 	APPVAR_DISABLE_NOSURF = "DISABLE_NOSURF" // bool
+
+	// Minimum log level for the application logger
+	APPVAR_LOG_LEVEL = "LOG_LEVEL" // logger.LogLevel
+
+	// Prefix/namespace for the application logger
+	APPVAR_LOG_PREFIX = "LOG_PREFIX" // string
+
+	// Output writer for the default console logger
+	APPVAR_LOG_OUTPUT = "LOG_OUTPUT" // io.Writer
+
+	// Optional slog.Handler overriding the default console handler
+	APPVAR_LOG_HANDLER = "LOG_HANDLER" // slog.Handler
+
+	// Per-namespace minimum log level overrides
+	APPVAR_LOG_NAMESPACE_LEVELS = "LOG_NAMESPACE_LEVELS" // map[string]logger.LogLevel
+
+	// Per-namespace additional slog.Handler outputs fanned out alongside the root handler
+	APPVAR_LOG_NAMESPACE_HANDLERS = "LOG_NAMESPACE_HANDLERS" // map[string]slog.Handler
 )
 
 const DEFAULT_MAX_FORM_MEMORY int = 1024 * 1024 * 64

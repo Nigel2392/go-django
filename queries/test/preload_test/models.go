@@ -101,7 +101,7 @@ type PreloadAuthorProfile struct {
 }
 
 func (pap *PreloadAuthorProfile) BeforeSave(ctx context.Context) error {
-	logger.Warnf("BeforeSave called for PreloadAuthorProfile", pap.ID, pap.Email, pap.Author)
+	logger.Warn(ctx, "BeforeSave called for PreloadAuthorProfile", pap.ID, pap.Email, pap.Author)
 	return nil
 }
 

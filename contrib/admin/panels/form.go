@@ -600,7 +600,9 @@ func (a *PanelForm[T1, T2]) FormSet() formsets.ListFormSet[formsets.BaseFormSetF
 		if unwrapper, ok := panel.(FormPanel); ok {
 			fMap, formList, err := unwrapper.Forms(a.Request, a.Context(), a.Instance())
 			if err != nil {
-				logger.Errorf("could not get forms from panel %T: %v", unwrapper, err)
+				logger.Errorf(context.Background(),
+
+					"could not get forms from panel %T: %v", unwrapper, err)
 				continue
 			}
 
@@ -722,7 +724,9 @@ func (a *PanelForm[T1, T2]) SaveFunc(fn func(context.Context, T1) (map[string]in
 
 	for i, form := range preSaveForms {
 		if !form.HasChanged() {
-			logger.Debugf("preSaveForms form[%d] has not changed, skipping save: %T", i, form)
+			logger.Debugf(context.Background(),
+
+				"preSaveForms form[%d] has not changed, skipping save: %T", i, form)
 			continue
 		}
 
@@ -739,7 +743,9 @@ outer:
 		form := clusterable.Form()
 
 		if !form.HasChanged() {
-			logger.Debugf("postSaveForms form[%d] has not changed, skipping save: %T", i, form)
+			logger.Debugf(context.Background(),
+
+				"postSaveForms form[%d] has not changed, skipping save: %T", i, form)
 			continue
 		}
 
@@ -877,25 +883,33 @@ func (a *PanelForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 		var instanceMethod = rV.MethodByName("Instance")
 		if !instanceMethod.IsValid() {
 			// ? maybe do something here, not sure..
-			logger.Warnf("could not delete form, no Instance method found on %T", form)
+			logger.Warnf(context.Background(),
+
+				"could not delete form, no Instance method found on %T", form)
 			return
 		}
 
 		if instanceMethod.Type().NumIn() != 0 {
 			// ? maybe do something here, not sure..
-			logger.Warnf("could not delete form, Instance method on %T has %d inputs, expected 0", form, instanceMethod.Type().NumIn())
+			logger.Warnf(context.Background(),
+
+				"could not delete form, Instance method on %T has %d inputs, expected 0", form, instanceMethod.Type().NumIn())
 			return
 		}
 
 		if instanceMethod.Type().NumOut() < 1 {
 			// ? maybe do something here, not sure..
-			logger.Warnf("could not delete form, Instance method on %T has %d outputs, expected at least 1", form, instanceMethod.Type().NumOut())
+			logger.Warnf(context.Background(),
+
+				"could not delete form, Instance method on %T has %d outputs, expected at least 1", form, instanceMethod.Type().NumOut())
 			return
 		}
 
 		if !instanceMethod.Type().Out(0).ConvertibleTo(reflect.TypeOf((*attrs.Definer)(nil)).Elem()) {
 			// ? maybe do something here, not sure..
-			logger.Warnf("could not delete form, Instance method on %T does not return an attrs.Definer, got %v", form, instanceMethod.Type().Out(0))
+			logger.Warnf(context.Background(),
+
+				"could not delete form, Instance method on %T does not return an attrs.Definer, got %v", form, instanceMethod.Type().Out(0))
 			return
 		}
 
@@ -903,19 +917,27 @@ func (a *PanelForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 		var instanceVal = vals[0].Interface()
 		if instanceVal == nil {
 			// ? maybe do something here, not sure..
-			logger.Warnf("could not delete form, Instance method on %T returned nil", form)
+			logger.Warnf(context.Background(),
+
+				"could not delete form, Instance method on %T returned nil", form)
 			return
 		}
 
-		logger.Debugf("PanelForm: deleting form %T, instance: %v", form, instanceVal)
+		logger.Debugf(context.Background(),
+
+			"PanelForm: deleting form %T, instance: %v", form, instanceVal)
 		deleted, err := models.DeleteModel(a.Context(), instanceVal.(attrs.Definer))
 		if err != nil {
-			logger.Errorf("could not delete model %T: %v", instanceVal, err)
+			logger.Errorf(context.Background(),
+
+				"could not delete model %T: %v", instanceVal, err)
 			a.Form.AddFormError(err)
 			return
 		}
 		if !deleted {
-			logger.Warnf("could not delete model %T: unknown error", instanceVal)
+			logger.Warnf(context.Background(),
+
+				"could not delete model %T: unknown error", instanceVal)
 			a.Form.AddFormError(errors.New("could not delete model"))
 		}
 		return
@@ -929,7 +951,9 @@ func (a *PanelForm[T1, T2]) saveFormSetForm(form formsets.BaseFormSetForm) {
 		a.Context(),
 	))
 	if err != nil {
-		logger.Warnf("form %T does not have Save method: %v", form, err)
+		logger.Warnf(context.Background(),
+
+			"form %T does not have Save method: %v", form, err)
 		return
 	}
 

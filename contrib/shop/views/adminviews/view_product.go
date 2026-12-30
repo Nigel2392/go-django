@@ -128,7 +128,12 @@ func ViewProductList(v *admin.AdminListView[*products.Product]) generic.ListView
 		GetPageSidePanels: func(r *http.Request) *menu.SidePanels {
 			r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
 			if err != nil {
-				logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+				logger.Ctx(r.Context()).
+					NameSpace("shop").
+					NameSpace("admin").
+					NameSpace("products").
+					With("model", "products.Product", "err", err).
+					Error(r.Context(), "failure during request parameter retrieval for model")
 				except.Fail(
 					http.StatusInternalServerError,
 					trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -287,7 +292,12 @@ func ViewAddNewProductSupplier(w http.ResponseWriter, r *http.Request) {
 
 	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("admin").
+			NameSpace("products").
+			With("model", "products.Product", "err", err).
+			Error(r.Context(), "failure during request parameter retrieval for model")
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -350,7 +360,12 @@ func ViewAddProduct(w http.ResponseWriter, r *http.Request) {
 
 	r, queryParams, err := httputils.RequestParametersForModel(r, &products.Product{})
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("admin").
+			NameSpace("products").
+			With("model", "products.Product", "err", err).
+			Error(r.Context(), "failure during request parameter retrieval for model")
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -521,7 +536,12 @@ func ViewEditProduct(w http.ResponseWriter, r *http.Request, instance *products.
 
 	r, queryParams, err := httputils.RequestParametersForModel(r, instance)
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("admin").
+			NameSpace("products").
+			With("model", "products.Product", "product_id", instance.ID.String(), "err", err).
+			Error(r.Context(), "failure during request parameter retrieval for model")
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),

@@ -53,7 +53,9 @@ func TestMain(m *testing.M) {
 		django.Flag(django.FlagSkipCmds, django.FlagSkipChecks),
 	)
 
-	logger.Debugf("Using %s database for shop/models tests", which)
+	logger.Debugf(context.Background(),
+
+		"Using %s database for shop/models tests", which)
 
 	if !testing.Verbose() {
 		logger.SetLevel(logger.WRN)

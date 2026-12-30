@@ -305,7 +305,9 @@ func addRootPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp
 		if django.AppInstalled("revisions") {
 			_, err = revisions.CreateDatedRevision(ctx, d, authentication.Retrieve(r).(users.User), timeNow)
 			if err != nil {
-				logger.Errorf("Failed to create revision for page %d: %v", ref.ID(), err)
+				logger.Errorf(ctx,
+
+					"Failed to create revision for page %d: %v", ref.ID(), err)
 				return err
 			}
 		}

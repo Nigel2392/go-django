@@ -312,7 +312,9 @@ func (m *MigrationEngine) Migrate(ctx context.Context, apps ...string) error {
 		return ErrNoChanges
 	}
 
-	logger.Debugf("Found %d migrations to apply", len(migrationInfos)-wereApplied)
+	logger.Debugf(ctx,
+
+		"Found %d migrations to apply", len(migrationInfos)-wereApplied)
 
 	m.Migrations = make(map[string]map[string][]*MigrationFile)
 	m.dependencies = make(map[string]map[string][]*MigrationFile)
@@ -335,14 +337,17 @@ func (m *MigrationEngine) Migrate(ctx context.Context, apps ...string) error {
 
 	for _, n := range graph {
 		if n.mig.migrated {
-			logger.Debugf("migration %s:%s:%s has already been applied, skipping", n.mig.AppName, n.mig.ModelName, n.mig.FileName())
+			logger.Debugf(ctx,
+
+				"migration %s:%s:%s has already been applied, skipping", n.mig.AppName, n.mig.ModelName, n.mig.FileName())
 			continue
 		}
 
 		var defs = attrs.Define(ctx, n.mig.Table.Object)
 
 		if m.Fake {
-			logger.Debugf(
+			logger.Debugf(ctx,
+
 				"Skipping migration %q for model %s.%s in fake mode",
 				n.mig.FileName(), n.mig.AppName, n.mig.ModelName,
 			)
@@ -615,7 +620,9 @@ func (m *MigrationEngine) NeedsToMigrate(ctx context.Context, apps ...string) ([
 
 			var last = m.GetLastMigration(appName, modelName)
 			if last == nil {
-				logger.Debugf("No migrations found for %s.%s in %v", appName, modelName, m.Migrations)
+				logger.Debugf(ctx,
+
+					"No migrations found for %s.%s in %v", appName, modelName, m.Migrations)
 				continue
 			}
 
@@ -741,7 +748,9 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 		for _, model := range app.Models() {
 
 			if !CheckCanMigrate(model) {
-				logger.Debugf("Skipping model %T, migrations are disabled", model)
+				logger.Debugf(ctx,
+
+					"Skipping model %T, migrations are disabled", model)
 				continue
 			}
 
@@ -762,7 +771,8 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 
 			var last = m.GetLastMigration(mig.AppName, mig.ModelName)
 			if !m.makeMigrationDiff(mig, last, mig.Table) {
-				logger.Debugf(
+				logger.Debugf(ctx,
+
 					"No changes detected for model %s.%s, (checked %s), skipping migration",
 					mig.AppName, mig.ModelName, last.FileName(),
 				)
@@ -773,7 +783,8 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 
 			mig.Name = generateMigrationFileName(mig)
 
-			logger.Debugf(
+			logger.Debugf(ctx,
+
 				"Creating migration file %q for model \"%s.%s\"",
 				mig.FileName(), mig.AppName, mig.ModelName,
 			)
@@ -830,7 +841,8 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 						// depMig, ok = dependencies[relAppName][relModel]
 					)
 					if !ok || len(depMigs) == 0 {
-						logger.Warnf(
+						logger.Warnf(ctx,
+
 							"Dependency %q/%q not found for migration %q/%q",
 							relAppName, relModel, mig.AppName, mig.ModelName,
 						)
@@ -872,7 +884,8 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 
 					// add dependency to the migration file
 				addDep:
-					logger.Debugf(
+					logger.Debugf(ctx,
+
 						"Adding dependency \"%s/%s\" to migration \"%s/%s\"",
 						depMig.ModelName, depMig.FileName(), mig.ModelName, mig.FileName(),
 					)
@@ -886,7 +899,8 @@ func (m *MigrationEngine) MakeMigrations(ctx context.Context, apps ...string) er
 
 		// Write the migration file
 		if m.Fake {
-			logger.Debugf(
+			logger.Debugf(ctx,
+
 				"Skipping writing migration file %q for model %s.%s in fake mode",
 				mig.FileName(), mig.AppName, mig.ModelName,
 			)
@@ -1482,7 +1496,8 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 				return nil, err
 			}
 			if model == nil {
-				logger.Warnf(
+				logger.Warnf(context.Background(),
+
 					"Skip reading migrations for model %q.%q, not found in migration engines' apps list",
 					appName, modelName,
 				)
@@ -1547,7 +1562,8 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 
 		app, ok := e.apps.Get(appMigrationDir.Name())
 		if !ok || app == nil || !slices.Contains(apps, appMigrationDir.Name()) {
-			logger.Warnf(
+			logger.Warnf(context.Background(),
+
 				"Skip reading migrations for app %q, not found in migration engines' apps list", appMigrationDir.Name(),
 			)
 			// no actual issue, just means no migrations for this app, or the app is currently not registered
@@ -1567,7 +1583,8 @@ func (e *MigrationEngine) ReadMigrations(apps ...string) ([]*MigrationFile, erro
 				return nil, err
 			}
 			if model == nil {
-				logger.Warnf(
+				logger.Warnf(context.Background(),
+
 					"Skip reading migrations for model %q.%q, not found in migration engines' apps list",
 					appMigrationDir.Name(), modelName,
 				)

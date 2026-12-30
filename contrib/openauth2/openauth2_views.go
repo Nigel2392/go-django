@@ -172,7 +172,9 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 	)
 
 	if a.DataConfig.DetailsURL == "" {
-		logger.Errorf("DataConfig.DetailsURL was not provided, incomplete Oauth2 flow")
+		logger.Errorf(r.Context(),
+
+			"DataConfig.DetailsURL was not provided, incomplete Oauth2 flow")
 		except.Fail(
 			http.StatusInternalServerError,
 			"Internal server error",
@@ -226,21 +228,27 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 		"Failed to marshal data into JSON",
 	)
 
-	logger.Debugf("Identifier from data struct: %s", identifier)
+	logger.Debugf(r.Context(),
+
+		"Identifier from data struct: %s", identifier)
 
 	// Check if the user already exists in the database
 	user, err := GetUserByIdentifier(r.Context(), a.ProviderInfo.Provider, identifier)
 	if err != nil && !errors.Is(err, errors.NoRows) {
 		// An error occurred while retrieving the user from the database
 		// Log the error and return a 500 status code
-		logger.Errorf("Failed to retrieve user from database: %s", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to retrieve user from database: %s", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Failed to retrieve user from database",
 		)
 		return
 	} else if err != nil && errors.Is(err, errors.NoRows) {
-		logger.Debug("User not found in database, creating new user")
+		logger.Debug(r.Context(),
+
+			"User not found in database, creating new user")
 		// User not found, create a new user in the database
 		user, err = queries.GetQuerySetWithContext(r.Context(), &User{}).Create(&User{
 			UniqueIdentifier: identifier,
@@ -261,7 +269,9 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 		)
 
 	} else if err == nil {
-		logger.Debug("User found in database, updating user")
+		logger.Debug(r.Context(),
+
+			"User found in database, updating user")
 		// User found, update user token information in the database
 		_, err = queries.GetQuerySetWithContext(r.Context(), &User{}).
 			ExplicitSave().
@@ -277,7 +287,9 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 
 	_, err = Login(r, user)
 	if err != nil {
-		logger.Errorf("Failed to log user in: %s", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to log user in: %s", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Failed to log user in",
@@ -303,7 +315,8 @@ func (oa *OpenAuth2AppConfig) CallbackHandler(w http.ResponseWriter, r *http.Req
 		}
 	}
 
-	logger.Debugf(
+	logger.Debugf(r.Context(),
+
 		"User logged in successfully, redirecting to: %s",
 		redirectURL,
 	)
@@ -351,7 +364,8 @@ func (oa *OpenAuth2AppConfig) LogoutHandler(w http.ResponseWriter, r *http.Reque
 	}
 
 	if err := Logout(r); err != nil && !errors.Is(err, autherrors.ErrNoSession) {
-		logger.Errorf(
+		logger.Errorf(r.Context(),
+
 			"Failed to log user out: %v", err,
 		)
 		except.Fail(

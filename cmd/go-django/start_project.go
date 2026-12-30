@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -101,7 +102,8 @@ var startProjectCommand = &cli.Command{
 			ProjectName: projectName,
 		}
 
-		logger.Infof(
+		logger.Infof(context.Background(),
+
 			"Creating project in %q with module path %q",
 			projectPath, module,
 		)
@@ -113,7 +115,8 @@ var startProjectCommand = &cli.Command{
 			return err
 		}
 
-		logger.Infof(
+		logger.Infof(context.Background(),
+
 			"Executing `go mod init %q` in %q",
 			module, projectPath,
 		)
@@ -130,7 +133,8 @@ var startProjectCommand = &cli.Command{
 			return err
 		}
 
-		logger.Infof(
+		logger.Infof(context.Background(),
+
 			"Executing `go get -u %s@%s` in %q",
 			GO_DJANGO_PACKAGE, latest, projectPath,
 		)
@@ -144,7 +148,8 @@ var startProjectCommand = &cli.Command{
 			return err
 		}
 
-		logger.Infof(
+		logger.Infof(context.Background(),
+
 			"Executing 'go mod tidy' in %q",
 			projectPath,
 		)

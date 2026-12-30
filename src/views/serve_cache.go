@@ -96,7 +96,8 @@ func Cache(view http.Handler, duration time.Duration, cacheBackends ...string) h
 		var cacheBackend = cache.GetCache(cacheBackends...)
 
 		if !cacheBackend.Has(context.Background(), cacheKey) {
-			logger.Debugf(
+			logger.Debugf(req.Context(),
+
 				"Key does not exist in cache: %s", cacheKey,
 			)
 			var buf = new(bytes.Buffer)
@@ -112,12 +113,14 @@ func Cache(view http.Handler, duration time.Duration, cacheBackends ...string) h
 			cachedResponse.ResponseHeader = responseWriter.Headers
 			cachedResponse.ResponseBody = buf.Bytes()
 
-			logger.Debugf(
+			logger.Debugf(req.Context(),
+
 				"Caching response: %s", cacheKey,
 			)
 			var err = cacheBackend.Set(context.Background(), cacheKey, cachedResponse, duration)
 			if err != nil {
-				logger.Errorf(
+				logger.Errorf(req.Context(),
+
 					"Error caching response: %s", err,
 				)
 			}
@@ -132,19 +135,22 @@ func Cache(view http.Handler, duration time.Duration, cacheBackends ...string) h
 
 			_, err = io.Copy(w, buf)
 			if err != nil {
-				logger.Errorf(
+				logger.Errorf(req.Context(),
+
 					"Error copying response: %s", err,
 				)
 			}
 			return
 		}
 
-		logger.Debugf(
+		logger.Debugf(req.Context(),
+
 			"Retrieving cached response: %s", cacheKey,
 		)
 		var response, err = cacheBackend.Get(context.Background(), cacheKey)
 		if err != nil {
-			logger.Errorf(
+			logger.Errorf(req.Context(),
+
 				"Error getting cached response: %s", err,
 			)
 			view.ServeHTTP(w, req)
@@ -162,7 +168,8 @@ func Cache(view http.Handler, duration time.Duration, cacheBackends ...string) h
 
 		_, err = w.Write(cached.ResponseBody)
 		if err != nil {
-			logger.Errorf(
+			logger.Errorf(req.Context(),
+
 				"Error writing cached response: %s", err,
 			)
 		}

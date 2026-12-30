@@ -15,10 +15,10 @@ func MessagesMiddleware(next http.Handler) http.Handler {
 		backend, err := app.initBackend(r)
 		if backend == nil || err != nil {
 			if err != nil {
-				logger.Errorf("Error initializing messages backend: %v", err)
+				logger.Errorf(r.Context(), "Error initializing messages backend: %v", err)
 			}
 
-			logger.Warn("Messages backend not configured, skipping messages middleware")
+			logger.Warn(r.Context(), "Messages backend not configured, skipping messages middleware")
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -27,7 +27,7 @@ func MessagesMiddleware(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 
 		if err := backend.Finalize(w, r); err != nil {
-			logger.Errorf("Error finalizing messages backend: %v", err)
+			logger.Errorf(r.Context(), "Error finalizing messages backend: %v", err)
 		}
 	})
 }

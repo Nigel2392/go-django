@@ -198,7 +198,8 @@ func parseGoTemplateTCalls(template string, parseFuncs map[string]func(tokens []
 
 				singular, plural, _, newI, err := fn(tokenStrings, absoluteOffset, i)
 				if err != nil {
-					logger.Warnf(
+					logger.Warnf(context.Background(),
+
 						"Skipping template translation in %q: %s: %v",
 						template, fmt.Sprintf("Invalid T call at index %d: %s", i, tokenStrings[i]), err,
 					)
@@ -256,7 +257,9 @@ func (f *templateTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename s
 	defer func() {
 		for _, closer := range closers {
 			if err := closer(); err != nil {
-				logger.Errorf("Error closing file: %v", err)
+				logger.Errorf(context.Background(),
+
+					"Error closing file: %v", err)
 			}
 		}
 	}()
@@ -305,7 +308,8 @@ func (f *templateTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename s
 		}
 
 		if len(subMatches) > 0 {
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"Found %d template translations in %q", len(subMatches), path,
 			)
 			matches = append(matches, subMatches...)
@@ -356,7 +360,9 @@ func (f *goTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename string)
 		file, err := parser.ParseFile(fset, path, src, parser.AllErrors)
 		if err != nil {
 			// You can log but skip the file if broken
-			logger.Warnf("Skipping broken Go file: %s", path)
+			logger.Warnf(context.Background(),
+
+				"Skipping broken Go file: %s", path)
 			return nil
 		}
 
@@ -427,7 +433,9 @@ func (f *goTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename string)
 
 				xIdent, ok := fun.X.(*ast.Ident)
 				if !ok {
-					logger.Warnf("Skipping %s: expected an identifier for %s", path, fun.Sel.Name)
+					logger.Warnf(context.Background(),
+
+						"Skipping %s: expected an identifier for %s", path, fun.Sel.Name)
 					return true
 				}
 				funcName = fun.Sel.Name
@@ -449,12 +457,14 @@ func (f *goTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename string)
 			}
 
 			if singular.Kind != token.STRING || plural != nil && plural.Kind != token.STRING {
-				logger.Warnf("Skipping %s:%v:%v: expected string argument for %s", path, funcName)
+				logger.Warnf(context.Background(), "Skipping %s: expected string argument for %s", path, funcName)
 				return true
 			}
 
 			if file.Name.Name != transPackageImport && packageName != transPackageImport && !slices.Contains(f.packageAliases, packageName) {
-				logger.Warnf("Skipping %s: %s.%s is not a valid translation package", path, packageName, funcName)
+				logger.Warnf(context.Background(),
+
+					"Skipping %s: %s.%s is not a valid translation package", path, packageName, funcName)
 				return true
 			}
 
@@ -485,7 +495,8 @@ func (f *goTranslationsFinder) Find(fsys fs.FS, isExcluded func(filename string)
 		})
 
 		if len(subMatches) > 0 {
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"Found %d GO translations in %q", len(subMatches), path,
 			)
 			matches = append(matches, subMatches...)
@@ -556,7 +567,8 @@ func (f *godjangoModelsFinder) Find(fsys fs.FS, isExcluded func(filename string)
 				fieldMatches = append(fieldMatches, fieldMatch)
 			}
 
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"Found %d GO field translations for model %T", len(fieldMatches), cType.New(),
 			)
 

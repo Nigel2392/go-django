@@ -52,7 +52,9 @@ func WithRequestData(method string, r *http.Request) func(Form) {
 				django.DEFAULT_MAX_FORM_MEMORY,
 			)))
 			if err != nil {
-				logger.Errorf("error while parsing form: %v", err)
+				logger.Errorf(r.Context(),
+
+					"error while parsing form: %v", err)
 			}
 
 			maps.Copy(data, r.Form)

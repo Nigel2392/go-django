@@ -898,7 +898,9 @@ func (m *SQLiteSchemaEditor) writeColumn(w *strings.Builder, col migrator.Column
 		case nil:
 			w.WriteString("NULL")
 		default:
-			logger.Errorf("Unknown default type for column %q: %T: %v", col.Name, col.Default.V, col.Default.V)
+			logger.Errorf(context.Background(),
+
+				"Unknown default type for column %q: %T: %v", col.Name, col.Default.V, col.Default.V)
 		}
 	}
 

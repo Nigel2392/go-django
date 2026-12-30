@@ -87,9 +87,13 @@ func main() {
 	}
 
 	if created {
-		logger.Infof("Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
+		logger.Infof(context.Background(),
+
+			"Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
 	} else {
-		logger.Infof("Admin user already exists: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
+		logger.Infof(context.Background(),
+
+			"Admin user already exists: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
 	}
 
 	if err := app.Serve(); err != nil {

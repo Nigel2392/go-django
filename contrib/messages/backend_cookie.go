@@ -75,7 +75,9 @@ func NewCookieBackend(r *http.Request) (MessageBackend, error) {
 	var cookie, err = r.Cookie(key.Name)
 	if err != nil {
 		if err != http.ErrNoCookie {
-			logger.NameSpace(MESSAGES_NAMESPACE).Errorf("Error retrieving cookie: %v", err)
+			logger.NameSpace(MESSAGES_NAMESPACE).Errorf(r.Context(),
+
+				"Error retrieving cookie: %v", err)
 		}
 	}
 
@@ -83,7 +85,9 @@ func NewCookieBackend(r *http.Request) (MessageBackend, error) {
 	if cookie != nil {
 		messages, err = decodeMessages(cookie.Value)
 		if err != nil {
-			logger.NameSpace(MESSAGES_NAMESPACE).Errorf("Error decoding cookie: %v", err)
+			logger.NameSpace(MESSAGES_NAMESPACE).Errorf(r.Context(),
+
+				"Error decoding cookie: %v", err)
 			messages = make([]Message, 0)
 		}
 	}
@@ -93,7 +97,9 @@ func NewCookieBackend(r *http.Request) (MessageBackend, error) {
 	if err != nil {
 		if err != http.ErrNoCookie {
 			logger.NameSpace(MESSAGES_NAMESPACE).
-				Errorf("Error retrieving cookie %q: %v", levelCookie, err)
+				Errorf(r.Context(),
+
+					"Error retrieving cookie %q: %v", levelCookie, err)
 		}
 		cookie = &http.Cookie{}
 	}

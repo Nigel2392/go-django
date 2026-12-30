@@ -400,7 +400,9 @@ func (p *BaseSidePanel) panelContent() templ.Component {
 	return templ.ComponentFunc(func(c context.Context, w io.Writer) error {
 		defer func() {
 			if r := recover(); r != nil {
-				logger.Fatalf(1, "Error rendering side panel %q: %v\n%s", p.ID, r, debug.Stack())
+				logger.Fatalf(c,
+
+					1, "Error rendering side panel %q: %v\n%s", p.ID, r, debug.Stack())
 			}
 		}()
 		var context ctx.Context = ctx.RequestContext(p.Request)

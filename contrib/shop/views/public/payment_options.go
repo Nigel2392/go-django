@@ -134,7 +134,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		logger.Warnf("error calculating cart for payment options: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("payments").
+			With("err", err).
+			Warn(ctx, "error calculating cart for payment options")
 		api.RespondError(w, http.StatusInternalServerError, "failed to calculate payment options")
 		return
 	}
@@ -146,7 +150,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 	if c.Pricer != nil {
 		priced, err := c.Pricer(ctx, cart)
 		if err != nil {
-			logger.Warnf("error running custom pricer for payment options: %v", err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("payments").
+				With("cart_id", cart.Object.ID.String(), "err", err).
+				Warn(ctx, "error running custom pricer for payment options")
 			api.RespondError(w, http.StatusInternalServerError, "failed to calculate payment options")
 			return
 		}
@@ -165,7 +173,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 			},
 		}
 		if err := api.Respond(w, options); err != nil {
-			logger.Warnf("error writing payment options: %v", err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("payments").
+				With("cart_id", cart.Object.ID.String(), "err", err).
+				Warn(ctx, "error writing payment options")
 		}
 		return
 	}
@@ -176,7 +188,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		Filter("Enabled", true).
 		All()
 	if err != nil {
-		logger.Warnf("error loading accounts for payment options: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("payments").
+			With("cart_id", cart.Object.ID.String(), "err", err).
+			Warn(ctx, "error loading accounts for payment options")
 		api.RespondError(w, http.StatusInternalServerError, "failed to load payment options")
 		return
 	}
@@ -199,7 +215,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 
 		methods, hasCatalog, err := payments.BackendPaymentMethods(ctx, backend, subtotal)
 		if err != nil {
-			logger.Warnf("error loading payment methods for account %s: %v", account.ID, err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("payments").
+				With("account_id", account.ID.String(), "provider", account.InternalName, "err", err).
+				Warn(ctx, "error loading payment methods for account")
 			continue
 		}
 		if hasCatalog {
@@ -209,7 +229,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 				}
 				quote, err := price.QuoteFee(subtotal, spec.FixedFee, spec.PercentageFee)
 				if err != nil {
-					logger.Warnf("error quoting payment method %s on account %s: %v", spec.Code, account.ID, err)
+					logger.Ctx(ctx).
+						NameSpace("shop").
+						NameSpace("payments").
+						With("account_id", account.ID.String(), "provider", account.InternalName, "method", spec.Code, "err", err).
+						Warn(ctx, "error quoting payment method")
 					continue
 				}
 				label := spec.Label
@@ -239,7 +263,11 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 
 		quote, err := account.Quote(ctx, subtotal)
 		if err != nil {
-			logger.Warnf("error quoting payment account %s: %v", account.ID, err)
+			logger.Ctx(ctx).
+				NameSpace("shop").
+				NameSpace("payments").
+				With("account_id", account.ID.String(), "provider", account.InternalName, "err", err).
+				Warn(ctx, "error quoting payment account")
 			continue
 		}
 		label := backend.Label(ctx)
@@ -271,6 +299,10 @@ func (c PaymentsAPI) PaymentOptions(w http.ResponseWriter, r *http.Request) {
 		options[i] = entry.option
 	}
 	if err := api.Respond(w, options); err != nil {
-		logger.Warnf("error writing payment options: %v", err)
+		logger.Ctx(ctx).
+			NameSpace("shop").
+			NameSpace("payments").
+			With("cart_id", cart.Object.ID.String(), "option_count", len(options), "err", err).
+			Warn(ctx, "error writing payment options")
 	}
 }

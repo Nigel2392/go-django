@@ -39,7 +39,9 @@ var command_set_password = &command.Cmd[interface{}]{
 			}
 
 			if password != password2 {
-				logger.Warn("passwords do not match")
+				logger.Warn(context.Background(),
+
+					"passwords do not match")
 				continue
 			}
 
@@ -48,7 +50,9 @@ var command_set_password = &command.Cmd[interface{}]{
 			}
 
 			if err = validator.Validate(password); err != nil {
-				logger.Warn(err)
+				logger.Warn(context.Background(),
+
+					err)
 				continue
 			}
 
@@ -63,7 +67,9 @@ var command_set_password = &command.Cmd[interface{}]{
 					Get()
 			}
 			if err != nil {
-				logger.Fatal(1, err)
+				logger.Fatal(context.Background(),
+
+					1, err)
 			}
 
 			user = userRow.Object

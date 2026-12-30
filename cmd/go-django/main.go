@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"os"
 	"strings"
@@ -73,7 +74,9 @@ func main() {
 	}
 
 	if err := app.Run(os.Args); err != nil {
-		logger.Error(err)
+		logger.Error(context.Background(),
+
+			err)
 	}
 
 }

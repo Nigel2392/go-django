@@ -81,7 +81,7 @@ func (s *StreamBlock) ValueFromDB(value json.RawMessage) (interface{}, error) {
 	for i, item := range dataList {
 		var child, ok = s.Children.Get(item.Type)
 		if !ok {
-			logger.Warnf("Unknown child block type: %s for StreamBlock", item.Type, s.Name())
+			logger.Warnf(context.Background(), "Unknown child block type: %s for StreamBlock %s", item.Type, s.Name())
 			continue
 		}
 
@@ -133,7 +133,9 @@ func (l *StreamBlock) HasChanged(initial, data interface{}) bool {
 	var initialArr, ok1 = initial.(*StreamBlockValue)
 	var dataArr, ok2 = data.(*StreamBlockValue)
 	if !ok1 && !ok2 {
-		logger.Warnf("StreamBlock HasChanged: both initial and data are not *StreamBlockValue (initial: %T, data: %T)", initial, data)
+		logger.Warnf(context.Background(),
+
+			"StreamBlock HasChanged: both initial and data are not *StreamBlockValue (initial: %T, data: %T)", initial, data)
 		return false
 	}
 	if len(initialArr.V) != len(dataArr.V) {
@@ -231,7 +233,7 @@ func (l *StreamBlock) ValueFromDataDict(ctx context.Context, d url.Values, files
 		var typeValue = strings.TrimSpace(d.Get(typeKey))
 		var child, ok = l.Children.Get(typeValue)
 		if !ok {
-			logger.Warnf("Unknown child block type: %s for StreamBlock", typeValue, name)
+			logger.Warnf(ctx, "Unknown child block type: %s for StreamBlock %s", typeValue, name)
 			// error is not needed - maybe the block type was removed
 			continue
 		}

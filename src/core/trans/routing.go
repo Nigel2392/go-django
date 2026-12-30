@@ -312,7 +312,9 @@ func localizationMiddlewareWithConfig(localeParam string, cfg *localizedRouteCon
 			tag, err = ParseTag(languageId)
 			if err != nil {
 				tag = DefaultLocale()
-				logger.NameSpace("translate").Warnf("error parsing languageId %q: %v", languageId, err)
+				logger.NameSpace("translate").Warnf(req.Context(),
+
+					"error parsing languageId %q: %v", languageId, err)
 				goto addTagRequest
 			}
 

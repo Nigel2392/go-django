@@ -67,7 +67,9 @@ func (w *wrappedTransaction) Rollback(ctx context.Context) error {
 	if errors.Is(err, sql.ErrTxDone) {
 		return nil
 	}
-	logger.Warnf("Rolling back transaction for %s (%v)", w.compiler.DatabaseName(), err)
+	logger.Warnf(ctx,
+
+		"Rolling back transaction for %s (%v)", w.compiler.DatabaseName(), err)
 	if err != nil {
 		return errors.RollbackFailed.WithCause(fmt.Errorf(
 			"failed to rollback transaction for %s: %w",

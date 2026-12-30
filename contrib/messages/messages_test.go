@@ -32,13 +32,17 @@ func newTestAppConfig() django.AppConfig {
 	var app = apps.NewAppConfig("testapp")
 	app.Routing = func(m mux.Multiplexer) {
 		m.Handle(mux.ANY, "/", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			backend = messages.BackendFromContext(req)
 			w.Write([]byte("Hello World"))
 		}))
 
 		m.Handle(mux.ANY, "/setlevel", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			backend = messages.BackendFromContext(req)
 			if err := backend.SetLevel(messages.INFO); err != nil {
 				w.WriteHeader(500)
@@ -49,13 +53,17 @@ func newTestAppConfig() django.AppConfig {
 		}))
 
 		m.Handle(mux.ANY, "/getlevel", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			backend = messages.BackendFromContext(req)
 			w.Write([]byte(backend.Level()))
 		}))
 
 		m.Handle(mux.ANY, "/add", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			var err = messages.AddMessage(
 				req, messages.INFO, "Test message",
 			)
@@ -86,14 +94,18 @@ func newTestAppConfig() django.AppConfig {
 		}))
 
 		m.Handle(mux.ANY, "/test", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			var messages, _ = messages.Messages(req)
 			var lenStr = strconv.Itoa(len(messages))
 			w.Write([]byte(lenStr))
 		}))
 
 		m.Handle(mux.ANY, "/clear", http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			logger.Infof("Request cookies: %v", req.Cookies())
+			logger.Infof(req.Context(),
+
+				"Request cookies: %v", req.Cookies())
 			backend = messages.BackendFromContext(req)
 			if err := backend.Clear(); err != nil {
 				w.WriteHeader(500)

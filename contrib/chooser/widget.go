@@ -132,7 +132,9 @@ func (b *ChooserWidget[T]) GetContextData(c context.Context, id, name string, va
 	ctx := b.BaseWidget.GetContextData(c, id, name, value, widgetAttrs)
 	listUrl, err := b.Definition.FindUrl(c, "list")
 	if err != nil {
-		logger.Errorf("error during choosers' list route path reversal: %v", err)
+		logger.Errorf(c,
+
+			"error during choosers' list route path reversal: %v", err)
 		except.Fail(http.StatusInternalServerError, "error retrieving list model URL")
 		return nil
 	}
@@ -150,7 +152,9 @@ func (b *ChooserWidget[T]) GetContextData(c context.Context, id, name string, va
 	if b.Definition.CanCreate() {
 		createUrl, err := b.Definition.FindUrl(c, "create")
 		if err != nil {
-			logger.Errorf("error during choosers' create route path reversal: %v", err)
+			logger.Errorf(c,
+
+				"error during choosers' create route path reversal: %v", err)
 			except.Fail(http.StatusInternalServerError, "error retrieving create model URL")
 			return nil
 		}
@@ -205,10 +209,14 @@ func (b *ChooserWidget[T]) RenderWithErrors(ctx context.Context, w io.Writer, id
 	defer func() {
 		if r := recover(); r != nil {
 			if err, ok := r.(error); ok {
-				logger.Error(fmt.Errorf("error rendering chooser widget: %w: %s", err, debug.Stack()))
+				logger.Error(ctx,
+
+					fmt.Errorf("error rendering chooser widget: %w: %s", err, debug.Stack()))
 				return
 			}
-			logger.Error(fmt.Errorf("error rendering chooser widget: %v: %s", r, debug.Stack()))
+			logger.Error(ctx,
+
+				fmt.Errorf("error rendering chooser widget: %v: %s", r, debug.Stack()))
 		}
 	}()
 

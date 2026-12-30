@@ -65,7 +65,9 @@ func loadUserFromRequest(r *http.Request) *User {
 		Get()
 	if err != nil {
 		if !errors.Is(err, errors.NoRows) {
-			logger.Errorf("Failed to get user from session: %v", err)
+			logger.Errorf(r.Context(),
+
+				"Failed to get user from session: %v", err)
 		}
 		return UnAuthenticatedUser()
 	}

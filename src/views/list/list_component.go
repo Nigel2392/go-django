@@ -80,7 +80,9 @@ func (l *List[T]) Form(opts ...func(forms.Form)) *ListForm[T] {
 func (l *List[T]) Render() string {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Errorf("%v - %s", r, debug.Stack())
+			logger.Errorf(context.Background(),
+
+				"%v - %s", r, debug.Stack())
 			panic(r)
 		}
 	}()

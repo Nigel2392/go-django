@@ -22,7 +22,9 @@ type transactionMiddleware struct {
 func (m *transactionMiddleware) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	var ctx, tx, err = queries.StartTransaction(req.Context())
 	if err != nil {
-		logger.Errorf("Failed to start transaction: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failed to start transaction: %v", err)
 		except.Fail(500, "Internal Server Error")
 		return
 	}
@@ -36,21 +38,27 @@ func (m *transactionMiddleware) ServeHTTP(w http.ResponseWriter, req *http.Reque
 	req = req.WithContext(ctx)
 	ctx = req.Context()
 	if tx == nil {
-		logger.Warnf("No transaction started for request %s", req.URL.Path)
+		logger.Warnf(req.Context(),
+
+			"No transaction started for request %s", req.URL.Path)
 		m.next.ServeHTTP(w, req)
 		return
 	}
 
 	defer func() {
 		if err := tx.Rollback(ctx); err != nil {
-			logger.Errorf("Failed to rollback transaction: %v", err)
+			logger.Errorf(req.Context(),
+
+				"Failed to rollback transaction: %v", err)
 		}
 	}()
 
 	m.next.ServeHTTP(w, req)
 
 	if err := tx.Commit(ctx); err != nil {
-		logger.Errorf("Failed to commit transaction: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failed to commit transaction: %v", err)
 		except.Fail(500, "Internal Server Error")
 		return
 	}

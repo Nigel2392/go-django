@@ -106,7 +106,9 @@ func (b *BoundFormField) Field() template.HTML {
 	if b.CachedHTML == "" {
 		defer func() {
 			if r := recover(); r != nil {
-				logger.Errorf("panic in template %q: %v\n%s", b.FormField.Name(), r, debug.Stack())
+				logger.Errorf(context.Background(),
+
+					"panic in template %q: %v\n%s", b.FormField.Name(), r, debug.Stack())
 			}
 		}()
 

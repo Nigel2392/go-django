@@ -1,6 +1,7 @@
 package command
 
 import (
+	"context"
 	"flag"
 	"os"
 
@@ -151,10 +152,14 @@ func (r *commandRegistry) ExecCommandOpts(args []string, opts ...func(c *Command
 
 		switch r.errorHandling {
 		case flag.ExitOnError:
-			logger.Warnf("Error executing command %q: %s", cmdName, err.Error())
+			logger.Warnf(context.Background(),
+
+				"Error executing command %q: %s", cmdName, err.Error())
 			os.Exit(1)
 		case flag.ContinueOnError:
-			logger.Warnf("Error executing command %q: %s", cmdName, err.Error())
+			logger.Warnf(context.Background(),
+
+				"Error executing command %q: %s", cmdName, err.Error())
 		case flag.PanicOnError:
 			panic(errors.Wrapf(
 				err, "Error executing command %q", cmdName,

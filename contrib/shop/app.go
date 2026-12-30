@@ -521,7 +521,10 @@ func (a *ShopAppConfig) reportsMenu(r *http.Request) []menu.MenuItem {
 		Exists()
 
 	if err != nil {
-		logger.Errorf("failed to query if unfinished imports exist")
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			With("err", err).
+			Error(r.Context(), "failed to query if unfinished imports exist")
 		return []menu.MenuItem{}
 	}
 

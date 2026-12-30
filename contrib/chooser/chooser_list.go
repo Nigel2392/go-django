@@ -105,7 +105,9 @@ func (v *ChooserListPage[T]) Methods() []string {
 func (v *ChooserListPage[T]) Bind(w http.ResponseWriter, req *http.Request) (views.View, error) {
 	req, _, err := httputils.RequestParametersForModel(req, v._Definition.Model)
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Failure during request parameter retrieval for model: %v", err)
 		return nil, except.Fail(
 			http.StatusInternalServerError,
 			trans.T(req.Context(), "Failure during request parameter retrieval for model"),

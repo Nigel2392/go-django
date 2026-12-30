@@ -103,7 +103,9 @@ func (v AdminCreateView[T]) formSpec(adminSite *Admin) adminFormSpec[T] {
 			)
 
 			if err != nil {
-				logger.Errorf("failed to call initial data embedders: %v", err)
+				logger.Errorf(r.Context(),
+
+					"failed to call initial data embedders: %v", err)
 				except.Fail(
 					http.StatusInternalServerError,
 					trans.T(r.Context(), "Failed to call initial data embedders"),

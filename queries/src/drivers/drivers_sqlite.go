@@ -122,7 +122,9 @@ func init() {
 
 			case sqlite3.ErrWarningAutoIndex:
 				// return errors.InternalError.WithCause(err)
-				logger.Warnf("SQLite warning: %s", err.Error())
+				logger.Warnf(context.Background(),
+
+					"SQLite warning: %s", err.Error())
 				return nil
 			}
 

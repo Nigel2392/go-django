@@ -258,7 +258,8 @@ func (v *View[T]) Clone() *View[T] {
 }
 
 func (v *View[T]) onError(w http.ResponseWriter, r *http.Request, err error) {
-	logger.Errorf(
+	logger.Errorf(r.Context(),
+
 		"Error while serving view: %v", err,
 	)
 	if v.OnError != nil {

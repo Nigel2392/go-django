@@ -404,7 +404,9 @@ func Invoke(view View, w http.ResponseWriter, req *http.Request, allowedMethods 
 	// Check if the method is allowed.
 	if len(allowedMethods) > 0 && !slices.Contains(allowedMethods, method) {
 		var err = errs.Error("Method not allowed")
-		django.App().Log.Error(err)
+		django.App().Log.Error(req.Context(),
+
+			err)
 		errFn(
 			w, req,
 			err, http.StatusMethodNotAllowed,
@@ -437,7 +439,9 @@ forLoop:
 		for mixin := range mixins.Mixins[View, View](view, false) {
 			if checker, ok := mixin.(Checker); ok {
 				if err = checker.Check(w, req); err != nil {
-					django.App().Log.Error(err)
+					django.App().Log.Error(req.Context(),
+
+						err)
 					checker.Fail(w, req, err)
 					return err
 				}
@@ -461,7 +465,9 @@ forLoop:
 		}
 
 		if err != nil {
-			django.App().Log.Error(err)
+			django.App().Log.Error(req.Context(),
+
+				err)
 			errFn(w, req, err, http.StatusInternalServerError)
 			return err
 		}
@@ -484,7 +490,9 @@ forLoop:
 
 	context, err := GetViewContext(req, view)
 	if err != nil {
-		django.App().Log.Error(err)
+		django.App().Log.Error(req.Context(),
+
+			err)
 		errFn(w, req, err, http.StatusInternalServerError)
 		return err
 	}
@@ -494,7 +502,9 @@ forLoop:
 	}
 
 	if err = TryServeTemplateView(w, req, []View{view, original}, context); err != nil {
-		django.App().Log.Error(err)
+		django.App().Log.Error(req.Context(),
+
+			err)
 		errFn(w, req, err, http.StatusInternalServerError)
 		return err
 	}

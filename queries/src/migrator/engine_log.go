@@ -1,6 +1,7 @@
 package migrator
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -48,8 +49,12 @@ func (e *MigrationEngineConsoleLog) Log(action ActionType, file *MigrationFile, 
 	}
 
 	if e.Prefix != "" {
-		logger.NameSpace(e.Prefix).Info(msg.String())
+		logger.NameSpace(e.Prefix).Info(context.Background(),
+
+			msg.String())
 	} else {
-		logger.Info(msg.String())
+		logger.Info(context.Background(),
+
+			msg.String())
 	}
 }

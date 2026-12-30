@@ -2,6 +2,7 @@ package translations
 
 import (
 	"cmp"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -108,7 +109,9 @@ var makeTranslationsCommand = &command.Cmd[translationsCommandContext]{
 		}
 
 		if len(matches) == 0 {
-			logger.Info("No translation strings found.")
+			logger.Info(context.Background(),
+
+				"No translation strings found.")
 			return nil
 		}
 
@@ -163,7 +166,9 @@ var makeTranslationsCommand = &command.Cmd[translationsCommandContext]{
 			}
 		}
 
-		logger.Infof("Writing translations to: %s", translationsFile)
+		logger.Infof(context.Background(),
+
+			"Writing translations to: %s", translationsFile)
 
 		var oldMatchMap = make(map[string]Translation)
 		for _, m := range translatorApp.translationMatches {
@@ -339,7 +344,9 @@ var makeTranslationsCommand = &command.Cmd[translationsCommandContext]{
 		}
 
 		// Success!
-		logger.Infof("Translations written to %s successfully.", translationsFile)
+		logger.Infof(context.Background(),
+
+			"Translations written to %s successfully.", translationsFile)
 		return nil
 	},
 }

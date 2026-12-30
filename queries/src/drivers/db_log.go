@@ -84,11 +84,11 @@ func LogSQL(ctx context.Context, from string, err error, query string, args ...a
 	}
 
 	if err != nil {
-		log.Errorf("[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
+		log.Errorf(ctx, "[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
 		return true
 	}
 
-	log.Debugf("[%s%s.Query]: %s %v", txStr, from, query, args)
+	log.Debugf(ctx, "[%s%s.Query]: %s %v", txStr, from, query, args)
 	return true
 }
 
@@ -114,7 +114,7 @@ func LogSQLScope(ctx context.Context, log bool, fn func(context.Context) error) 
 	// probably should do this only when query could be logged? right?
 	if err != nil && log && logged {
 		if w := getLogger(); w != nil {
-			w.Errorf("Error in LogSQLScope: %v", err)
+			w.Errorf(newCtx, "Error in LogSQLScope: %v", err)
 		}
 	}
 

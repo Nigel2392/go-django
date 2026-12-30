@@ -45,7 +45,9 @@ var commandMigrate = &command.Cmd[migrationFlags]{
 
 		err = engine.Migrate(ctx, appsList...)
 		if errors.Is(err, ErrNoChanges) {
-			logger.Info(err)
+			logger.Info(context.Background(),
+
+				err)
 			return errors.Join(
 				err, command.ErrShouldExit,
 			)

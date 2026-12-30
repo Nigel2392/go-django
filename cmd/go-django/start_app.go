@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -65,7 +66,8 @@ var startAppCommand = &cli.Command{
 			AppName: appName,
 		}
 
-		logger.Infof(
+		logger.Infof(context.Background(),
+
 			"Creating application %q in directory %q",
 			appName, projectPath,
 		)

@@ -133,12 +133,16 @@ func RunInTransaction[T attrs.Definer](c context.Context, fn func(ctx context.Co
 	// this should do nothing if the transaction is already committed.
 	defer func() {
 		if rec := recover(); rec != nil {
-			logger.Errorf("RunInTransaction: panic recovered: %v", rec)
+			logger.Errorf(c,
+
+				"RunInTransaction: panic recovered: %v", rec)
 		}
 
 		if transaction != nil && !comitted {
 			if err := transaction.Rollback(ctx); err != nil {
-				logger.Errorf("RunInTransaction: failed to rollback transaction: %v", err)
+				logger.Errorf(c,
+
+					"RunInTransaction: failed to rollback transaction: %v", err)
 			}
 		}
 	}()

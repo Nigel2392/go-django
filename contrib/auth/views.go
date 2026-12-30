@@ -207,7 +207,8 @@ func LogoutView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := Logout(r); err != nil && !errors.Is(err, autherrors.ErrNoSession) {
-		logger.Errorf(
+		logger.Errorf(r.Context(),
+
 			"Failed to log user out: %v", err,
 		)
 		except.Fail(

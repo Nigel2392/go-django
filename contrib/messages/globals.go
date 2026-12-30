@@ -75,7 +75,9 @@ func ConfigureBackend(initBackend func(r *http.Request) (MessageBackend, error))
 
 func AddMessage(r *http.Request, tag MessageTag, message string, extraTags ...MessageTag) error {
 	if !django.AppInstalled(MESSAGES_NAMESPACE) {
-		logger.NameSpace(MESSAGES_NAMESPACE).Warn("Messages app not installed, not sending any messages")
+		logger.NameSpace(MESSAGES_NAMESPACE).Warn(r.Context(),
+
+			"Messages app not installed, not sending any messages")
 		return ErrMessagesNotInstalled
 	}
 

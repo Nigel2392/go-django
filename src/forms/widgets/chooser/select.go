@@ -40,7 +40,8 @@ func (o *Select) GetContextData(ctx context.Context, id, name string, value inte
 	var base_context = o.BaseWidget.GetContextData(ctx, id, name, value, widgetAttrs)
 	var modelInstances, err = o.QuerySet(ctx)
 	if err != nil {
-		logger.Errorf(
+		logger.Errorf(ctx,
+
 			"error getting model instances for model: %s, %s",
 			o.forModelDefinition.Name(),
 			err,

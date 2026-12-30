@@ -381,7 +381,9 @@ returnField:
 		getWidgetOptions := func(ctx context.Context) []widgets.Option {
 			opts, _, err := TryOptions(ctx, f.Options, field.Instance())
 			if err != nil {
-				logger.Errorf("could not retrieve options for %q in %T", field.Name(), field.Instance())
+				logger.Errorf(ctx,
+
+					"could not retrieve options for %q in %T", field.Name(), field.Instance())
 				return []widgets.Option{}
 			}
 
@@ -397,7 +399,8 @@ returnField:
 
 				v, err := opt.Value()
 				if err != nil {
-					logger.Errorf(
+					logger.Errorf(ctx,
+
 						"could not retrieve options raw value for %q in %T (%v)",
 						field.Name(), field.Instance(), l,
 					)

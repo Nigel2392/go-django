@@ -80,7 +80,11 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 
 	r, params, err := httputils.RequestParametersForModel(r, l.Model)
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("admin").
+			With("err", err).
+			Error(r.Context(), "failure during request parameter retrieval for model")
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -191,7 +195,11 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 				)
 
 				if err != nil {
-					logger.Errorf("failed to call mixins embedders: %v", err)
+					logger.Ctx(r.Context()).
+						NameSpace("shop").
+						NameSpace("admin").
+						With("err", err).
+						Error(r.Context(), "failed to call mixins embedders")
 					except.Fail(
 						http.StatusInternalServerError,
 						trans.T(r.Context(), "Failed to call mixins embedders"),
@@ -242,7 +250,11 @@ func (l ListViewConfig[T]) TakeControl(w http.ResponseWriter, r *http.Request, _
 				)
 
 				if err != nil {
-					logger.Errorf("failed to call header actions embedders: %v", err)
+					logger.Ctx(req.Context()).
+						NameSpace("shop").
+						NameSpace("admin").
+						With("err", err).
+						Error(req.Context(), "failed to call header actions embedders")
 					except.Fail(
 						http.StatusInternalServerError,
 						trans.T(req.Context(), "Failed to call header actions embedders"),

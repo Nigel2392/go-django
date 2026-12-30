@@ -32,7 +32,12 @@ func (s SupplierHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	r, _, err := httputils.RequestParametersForModel(r, &products.Product{})
 	if err != nil {
-		logger.Errorf("Failure during request parameter retrieval for model: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("admin").
+			NameSpace("imports").
+			With("model", "products.Product", "err", err).
+			Error(r.Context(), "failure during request parameter retrieval for model")
 		except.Fail(
 			http.StatusInternalServerError,
 			trans.T(r.Context(), "Failure during request parameter retrieval for model"),
@@ -123,7 +128,12 @@ var ViewImportProductFromSupplier = SupplierHandler(func(w http.ResponseWriter, 
 
 			tag, err := translations.TagFromRequest(translations.LOCALE_PARAM, r)
 			if err != nil {
-				logger.Warnf("error parsing locale from request: %v", err)
+				logger.Ctx(r.Context()).
+					NameSpace("shop").
+					NameSpace("admin").
+					NameSpace("imports").
+					With("supplier", supplierModel.InternalName(), "err", err).
+					Warn(r.Context(), "error parsing locale from request")
 				tag = trans.LocaleFromContext(r.Context())
 			}
 

@@ -95,7 +95,8 @@ func (o *ModelSelect) GetContextData(ctx context.Context, id, name string, value
 	var base_context = o.BaseWidget.GetContextData(ctx, id, name, value, widgetAttrs)
 	var modelInstances, err = o.QuerySet(ctx)
 	if err != nil {
-		logger.Errorf(
+		logger.Errorf(ctx,
+
 			"error getting model instances for model: %s, %s",
 			o.ModelDefinition().Name(),
 			err,
@@ -187,7 +188,9 @@ type MultiSelectWidget[T attrs.Definer] struct {
 func (o *MultiSelectWidget[T]) ValueToGo(value interface{}) (interface{}, error) {
 	var objects []attrs.Definer
 	if value == nil || fields.IsZero(value) {
-		logger.Warnf("Value is nil or zero, returning nil slice: %v", value)
+		logger.Warnf(context.Background(),
+
+			"Value is nil or zero, returning nil slice: %v", value)
 		return nil, nil
 	}
 
@@ -208,14 +211,18 @@ func (o *MultiSelectWidget[T]) ValueToGo(value interface{}) (interface{}, error)
 		)
 		rowsCount, rowsIter, err := qs.IterAll()
 		if err != nil {
-			logger.Errorf("error getting queryset for MultiSelectWidget: %s", err)
+			logger.Errorf(context.Background(),
+
+				"error getting queryset for MultiSelectWidget: %s", err)
 			return nil, err
 		}
 
 		objects = make([]attrs.Definer, 0, rowsCount)
 		for row, err := range rowsIter {
 			if err != nil {
-				logger.Errorf("error iterating queryset for MultiSelectWidget: %s", err)
+				logger.Errorf(context.Background(),
+
+					"error iterating queryset for MultiSelectWidget: %s", err)
 				return nil, err
 			}
 
@@ -224,13 +231,17 @@ func (o *MultiSelectWidget[T]) ValueToGo(value interface{}) (interface{}, error)
 	case []attrs.Definer:
 		objects = v
 	default:
-		logger.Warnf("Value %v (%T) is not a []string or []attrs.Definer", value, value)
+		logger.Warnf(context.Background(),
+
+			"Value %v (%T) is not a []string or []attrs.Definer", value, value)
 		return nil, errors.TypeMismatch.Wrapf(
 			"Value %v (%T) is not a []string or []attrs.Definer",
 			value, value,
 		)
 	}
-	logger.Warnf("Returning %d objects for MultiSelectWidget: %v", len(objects), objects)
+	logger.Warnf(context.Background(),
+
+		"Returning %d objects for MultiSelectWidget: %v", len(objects), objects)
 	return objects, nil
 }
 

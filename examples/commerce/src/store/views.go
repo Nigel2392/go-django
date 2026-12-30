@@ -209,7 +209,9 @@ func loadOrderAndPayment(w http.ResponseWriter, r *http.Request) (*orders.Order,
 }
 
 func serverError(w http.ResponseWriter, err error) {
-	logger.Error(err)
+	logger.Error(context.Background(),
+
+		err)
 	http.Error(w, "Internal store error", http.StatusInternalServerError)
 }
 

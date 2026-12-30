@@ -539,7 +539,9 @@ func (fs *BaseFormSet[FORM]) CheckIsValid(ctx context.Context, formObj any) (isV
 
 func (b *BaseFormSet[FORM]) Load() {
 	if (b.FormData.Values != nil && b.FormData.Request != nil || b.FormData.Files != nil && b.FormData.Request != nil) || forms.HasErrors(b) {
-		logger.Warnf("Formset: already loaded, skipping Load()")
+		logger.Warnf(context.Background(),
+
+			"Formset: already loaded, skipping Load()")
 		return
 	}
 
@@ -570,7 +572,8 @@ func (b *BaseFormSet[FORM]) Load() {
 func (b *BaseFormSet[FORM]) HasChanged() bool {
 	formList, err := b.Forms()
 	if err != nil {
-		logger.Warnf(
+		logger.Warnf(context.Background(),
+
 			"Formset: failed to initialize forms while checking for changes; treating as unchanged: %v",
 			err,
 		)

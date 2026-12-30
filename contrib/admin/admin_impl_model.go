@@ -164,7 +164,8 @@ func (o *OptionsModel[T]) GetMenuItem(r *http.Request) (item menu.MenuItem) {
 
 	var listUrl, impl, err = o.admin.ModelURL(o.this, URL_INDEX)
 	if err != nil {
-		logger.Errorf(
+		logger.Errorf(r.Context(),
+
 			"error during menu item retrieval of model %T in app %q: %v",
 			o.Options.Model, o.app.GetName(), err,
 		)

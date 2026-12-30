@@ -75,7 +75,8 @@ func translationCatalog(w http.ResponseWriter, req *http.Request) {
 		"json": func(v any) string {
 			b, err := json.Marshal(v)
 			if err != nil {
-				logger.Errorf(
+				logger.Errorf(req.Context(),
+
 					"failed to marshal JSON: %v",
 					err,
 				)

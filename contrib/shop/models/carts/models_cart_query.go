@@ -2,6 +2,7 @@ package carts
 
 import (
 	"cmp"
+	"fmt"
 	"iter"
 	"net/http"
 	"slices"
@@ -279,13 +280,21 @@ func (qs *CartQuery) calc(includeProductDetails bool) (int, iter.Seq2[*CartRow, 
 			}
 
 			if row.Object.Cart == nil {
-				logger.Warnf("cart not found for redemption ID %v", row.Object.ID)
+				logger.Ctx(qs.Context()).
+					NameSpace("shop").
+					NameSpace("carts").
+					With("redemption_id", row.Object.ID).
+					Warn(qs.Context(), "cart not found for redemption")
 				continue
 			}
 
 			cartObj, ok := row.Object.Cart.(*Cart)
 			if !ok {
-				logger.Warnf("object %T is not of type *Cart", row.Object.Cart)
+				logger.Ctx(qs.Context()).
+					NameSpace("shop").
+					NameSpace("carts").
+					With("redemption_id", row.Object.ID, "cart_type", fmt.Sprintf("%T", row.Object.Cart)).
+					Warn(qs.Context(), "redemption cart is not of type *Cart")
 				continue
 			}
 

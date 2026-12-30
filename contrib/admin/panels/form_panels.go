@@ -364,7 +364,9 @@ func (f *rowPanel) Forms(r *http.Request, ctx context.Context, instance attrs.De
 		if fp, ok := panel.(FormPanel); ok {
 			f, formList, err := fp.Forms(r, ctx, instance)
 			if err != nil {
-				logger.Errorf("rowPanel.Forms: error getting forms from panel: %v", err)
+				logger.Errorf(ctx,
+
+					"rowPanel.Forms: error getting forms from panel: %v", err)
 				continue
 			}
 			m[PathPart(panel, i)] = f
@@ -620,7 +622,9 @@ func (a *AlertPanel) GetHTML(ctx context.Context) template.HTML {
 		return template.HTML(s)
 	}
 
-	logger.Warnf("AlertPanel.GetHTML: unexpected HTML type %T", a.HTML)
+	logger.Warnf(ctx,
+
+		"AlertPanel.GetHTML: unexpected HTML type %T", a.HTML)
 	assert.Fail(
 		"AlertPanel.GetHTML: unexpected HTML type %T", a.HTML,
 	)

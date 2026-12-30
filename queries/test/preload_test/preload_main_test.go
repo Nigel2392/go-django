@@ -73,7 +73,9 @@ func TestMain(m *testing.M) {
 
 	django.App(django.Configure(settings))
 
-	logger.Debugf("Using %s database for queries tests", which)
+	logger.Debugf(context.Background(),
+
+		"Using %s database for queries tests", which)
 
 	//if !testing.Verbose() {
 	//	logger.SetLevel(logger.WRN)
@@ -92,12 +94,16 @@ func TestMain(m *testing.M) {
 	tables.Create()
 	defer tables.Drop()
 
-	logger.Infof("Creating preload authors, profiles, and books")
+	logger.Infof(context.Background(),
+
+		"Creating preload authors, profiles, and books")
 
 	var err error
 	preloadAuthors, err = queries.GetQuerySet(&PreloadAuthor{}).BulkCreate(preloadAuthors)
 	if err != nil {
-		logger.Errorf("Failed to create preload authors: %v", err)
+		logger.Errorf(context.Background(),
+
+			"Failed to create preload authors: %v", err)
 		os.Exit(1)
 	}
 
@@ -106,55 +112,79 @@ func TestMain(m *testing.M) {
 	preloadAuthorProfiles[2].Author = preloadAuthors[2]
 	preloadAuthorProfiles[3].Author = preloadAuthors[3]
 
-	logger.Infof("Creating profiles for %d authors", len(preloadAuthors))
+	logger.Infof(context.Background(),
+
+		"Creating profiles for %d authors", len(preloadAuthors))
 
 	preloadAuthorProfiles, err = queries.GetQuerySet(&PreloadAuthorProfile{}).BulkCreate(preloadAuthorProfiles)
 	if err != nil {
-		logger.Errorf("Failed to create preload author profiles: %v", err)
+		logger.Errorf(context.Background(),
+
+			"Failed to create preload author profiles: %v", err)
 		os.Exit(1)
 	}
 
-	logger.Infof("Adding books to author %q", preloadAuthors[0].Name)
+	logger.Infof(context.Background(),
+
+		"Adding books to author %q", preloadAuthors[0].Name)
 
 	_, err = preloadAuthors[0].Books.Objects().AddTargets(author0Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[0].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[0].Name, err)
 		os.Exit(1)
 	}
 
-	logger.Infof("Adding books to author %q", preloadAuthors[1].Name)
+	logger.Infof(context.Background(),
+
+		"Adding books to author %q", preloadAuthors[1].Name)
 
 	_, err = preloadAuthors[1].Books.Objects().AddTargets(author1Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[1].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[1].Name, err)
 		os.Exit(1)
 	}
 
-	logger.Infof("Adding books to author %q", preloadAuthors[2].Name)
+	logger.Infof(context.Background(),
+
+		"Adding books to author %q", preloadAuthors[2].Name)
 
 	_, err = preloadAuthors[2].Books.Objects().AddTargets(author2Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[2].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[2].Name, err)
 		os.Exit(1)
 	}
 
-	logger.Infof("Adding books to shared author %q", preloadAuthors[3].Name)
+	logger.Infof(context.Background(),
+
+		"Adding books to shared author %q", preloadAuthors[3].Name)
 
 	_, err = preloadAuthors[3].Books.Objects().AddTargets(author0Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
 		os.Exit(1)
 	}
 
 	_, err = preloadAuthors[3].Books.Objects().AddTargets(author1Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
 		os.Exit(1)
 	}
 
 	_, err = preloadAuthors[3].Books.Objects().AddTargets(author2Books...)
 	if err != nil {
-		logger.Errorf("Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
+		logger.Errorf(context.Background(),
+
+			"Failed to add books to author %s: %v", preloadAuthors[3].Name, err)
 		os.Exit(1)
 	}
 
@@ -181,11 +211,15 @@ func TestMain(m *testing.M) {
 	authorToProfileMap[preloadAuthors[2].ID] = preloadAuthorProfiles[2]
 	authorToProfileMap[preloadAuthors[3].ID] = preloadAuthorProfiles[3]
 
-	logger.Debug("Running preload tests")
+	logger.Debug(context.Background(),
+
+		"Running preload tests")
 
 	var exitCode = m.Run()
 	if err := db.Close(); err != nil {
-		logger.Errorf("Failed to close test database: %v", err)
+		logger.Errorf(context.Background(),
+
+			"Failed to close test database: %v", err)
 		exitCode = 1
 	}
 	os.Exit(exitCode)

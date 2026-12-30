@@ -27,7 +27,9 @@ func init() {
 
 				var count, err = panel.QuerySet(r).Count()
 				if err != nil {
-					logger.Errorf("Error counting panel items for panel %d: %v", i, err)
+					logger.Errorf(r.Context(),
+
+						"Error counting panel items for panel %d: %v", i, err)
 					continue
 				}
 

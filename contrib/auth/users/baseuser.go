@@ -261,7 +261,9 @@ func (u *Base) checkDatabasePermissions(ctx context.Context, _ interface{}, perm
 		Filter(expr.Q("ID", defs.Primary().GetValue()), expr.And(q...)).
 		Exists()
 	if err != nil {
-		logger.Warnf("users.Base.checkDatabasePermissions: %v", err)
+		logger.Warnf(ctx,
+
+			"users.Base.checkDatabasePermissions: %v", err)
 		return false
 	}
 	return exists

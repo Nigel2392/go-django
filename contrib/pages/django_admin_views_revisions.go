@@ -293,7 +293,9 @@ func revisionDetailHandler(w http.ResponseWriter, r *http.Request, a *PagesAdmin
 	adminForm.Form.SaveInstance = func(ctx context.Context, d attrs.Definer) error {
 		var hasChanged = adminForm.HasChanged()
 		if !hasChanged && !publishPage {
-			logger.Warnf("No changes detected for page: %s", instance.Reference().Title)
+			logger.Warnf(ctx,
+
+				"No changes detected for page: %s", instance.Reference().Title)
 			return nil
 		}
 
@@ -893,10 +895,10 @@ func (v *GenericBoundPreview[T]) MakePreviewRequest(w http.ResponseWriter, origi
 }
 
 type GenericPreviewHandler[T attrs.Definer] struct {
-	Model               T
-	URLKey              string
-	Expiration          time.Duration
-	SessionKeyPrefix    string
+	Model            T
+	URLKey           string
+	Expiration       time.Duration
+	SessionKeyPrefix string
 	// CheckPermission authorizes preview requests against the target object before preview state is accessed or rendered.
 	CheckPermission     func(h *GenericPreviewHandler[T], r *http.Request, obj T) bool
 	GetObjectQuerySet   func(h *GenericPreviewHandler[T], r *http.Request) *queries.QuerySet[T]
@@ -972,7 +974,8 @@ func (v *GenericPreviewHandler[T]) Methods() []string {
 }
 
 func (v *GenericPreviewHandler[T]) onError(w http.ResponseWriter, r *http.Request, err error, status int) {
-	logger.Errorf(
+	logger.Errorf(r.Context(),
+
 		"Error while serving view: %v", err,
 	)
 	except.Fail(
@@ -982,7 +985,8 @@ func (v *GenericPreviewHandler[T]) onError(w http.ResponseWriter, r *http.Reques
 }
 
 func (v *GenericPreviewHandler[T]) onErrorJSON(w http.ResponseWriter, r *http.Request, err error, status int) {
-	logger.Errorf(
+	logger.Errorf(r.Context(),
+
 		"Error while serving view: %v", err,
 	)
 	w.Header().Set("Content-Type", "application/json")
@@ -992,7 +996,9 @@ func (v *GenericPreviewHandler[T]) onErrorJSON(w http.ResponseWriter, r *http.Re
 	}
 	var enc = json.NewEncoder(w)
 	if err := enc.Encode(resp); err != nil {
-		logger.Errorf("Failed to encode JSON response: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to encode JSON response: %v", err)
 	}
 }
 
@@ -1023,7 +1029,9 @@ func (v *GenericPreviewHandler[T]) TakeControl(w http.ResponseWriter, req *http.
 
 		var enc = json.NewEncoder(w)
 		if err := enc.Encode(resp); err != nil {
-			logger.Errorf("Failed to encode JSON response: %v", err)
+			logger.Errorf(req.Context(),
+
+				"Failed to encode JSON response: %v", err)
 		}
 		return
 	}
@@ -1120,7 +1128,9 @@ func (v *GenericPreviewHandler[T]) TakeControl(w http.ResponseWriter, req *http.
 	// a preview of the current object state.
 	// Log a warning and continue.
 	if previewData == nil {
-		logger.Warnf("no preview data found for object %T with ID %v", instance, attrs.PrimaryKey(req.Context(), instance))
+		logger.Warnf(req.Context(),
+
+			"no preview data found for object %T with ID %v", instance, attrs.PrimaryKey(req.Context(), instance))
 		servePreviewRequest(w, req, v, viewObj, instance)
 		return
 	}
@@ -1158,7 +1168,9 @@ func (v *GenericPreviewHandler[T]) TakeControl(w http.ResponseWriter, req *http.
 			return
 		}
 	} else {
-		logger.Warnf("form does not have Save method for previews: %v", err)
+		logger.Warnf(req.Context(),
+
+			"form does not have Save method for previews: %v", err)
 	}
 
 	servePreviewRequest(w, req, v, viewObj, instance)

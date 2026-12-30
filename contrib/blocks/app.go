@@ -61,7 +61,7 @@ func init() {
 		var instance = f.Instance()
 		block, err := methodGetBlock(instance, f)
 		if err != nil {
-			logger.Error("blocks: failed to get block for field %s on %T: %v", f.Name(), instance, err)
+			logger.Errorf(context.Background(), "blocks: failed to get block for field %s on %T: %v", f.Name(), instance, err)
 			return nil, false
 		}
 

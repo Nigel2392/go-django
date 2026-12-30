@@ -69,7 +69,9 @@ func (p *BoundModelFormPanel[TARGET, FORM]) Hidden() bool {
 func (p *BoundModelFormPanel[TARGET, FORM]) Render() template.HTML {
 	defer func() {
 		if err := recover(); err != nil {
-			logger.Errorf("Error in %T: %v: %s", p, err, string(debug.Stack()))
+			logger.Errorf(context.Background(),
+
+				"Error in %T: %v: %s", p, err, string(debug.Stack()))
 		}
 	}()
 	p.validate()
@@ -465,7 +467,9 @@ func (p *BoundModelFormPanel[TARGET, FORM]) formsComponent() templ.Component {
 		ctx = templ.ClearChildren(ctx)
 		defer func() {
 			if r := recover(); r != nil {
-				logger.Errorf("BoundModelFormPanel: panic: %v\n%s", r, debug.Stack())
+				logger.Errorf(context.Background(),
+
+					"BoundModelFormPanel: panic: %v\n%s", r, debug.Stack())
 				panic(fmt.Errorf("BoundModelFormPanel: %v", r))
 			}
 		}()

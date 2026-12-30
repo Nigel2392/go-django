@@ -196,7 +196,7 @@ func (m *ModelFormPanel[TARGET, FORM]) resolvePanels(ctx context.Context, r *htt
 
 type modelFormPanelForm[TARGET attrs.Definer, FORM modelforms.ModelForm[TARGET]] struct {
 	modelforms.ModelForm[TARGET]
-	panel       *ModelFormPanel[TARGET, FORM]
+	panel *ModelFormPanel[TARGET, FORM]
 	// Store the current request on the form wrapper so Save can enforce per-child add and edit permissions.
 	req         *http.Request
 	formset     *formsets.BaseFormSet[modelforms.ModelForm[TARGET]]
@@ -538,7 +538,9 @@ func (p *ModelFormPanel[TARGET, FORM]) GetForms(ctx context.Context, r *http.Req
 			instRevField, _ := targetDefs.Field(fieldName)
 
 			if err := instRevField.SetValue(source, true); err != nil {
-				logger.Warnf("failed to set source %T on target %T.%s: %v", source, target, fieldName, err)
+				logger.Warnf(ctx,
+
+					"failed to set source %T on target %T.%s: %v", source, target, fieldName, err)
 			}
 		}
 
@@ -700,17 +702,23 @@ func (m *ModelFormPanel[TARGET, FORM]) clampLimits(rel attrs.Relation) {
 	case attrs.RelManyToOne, attrs.RelOneToOne:
 		if m.MinNum > 1 || m.MinNum < 0 {
 			m.MinNum = 1
-			logger.Warnf("ModelFormPanel.Bind: m.MinNum > 1 || m.MinNum < 0 for ManyToOne or OneToOne relation; setting MinNum to 1")
+			logger.Warnf(context.Background(),
+
+				"ModelFormPanel.Bind: m.MinNum > 1 || m.MinNum < 0 for ManyToOne or OneToOne relation; setting MinNum to 1")
 		}
 
 		if m.MaxNum > 1 || m.MaxNum < 0 {
 			m.MaxNum = 1
-			logger.Warnf("ModelFormPanel.Bind: m.MaxNum > 1 || m.MaxNum < 0 for ManyToOne or OneToOne relation; setting MaxNum to 1")
+			logger.Warnf(context.Background(),
+
+				"ModelFormPanel.Bind: m.MaxNum > 1 || m.MaxNum < 0 for ManyToOne or OneToOne relation; setting MaxNum to 1")
 		}
 
 		if m.Extra > 1 || (m.MinNum == 1 && m.Extra > 0) {
 			m.Extra = 0
-			logger.Warnf("ModelFormPanel.Bind: Extra > 0 for ManyToOne or OneToOne relation; setting Extra to 0")
+			logger.Warnf(context.Background(),
+
+				"ModelFormPanel.Bind: Extra > 0 for ManyToOne or OneToOne relation; setting Extra to 0")
 		}
 	}
 }
@@ -1229,7 +1237,9 @@ func (m *ModelFormPanel[TARGET, FORM]) validate(rel attrs.Relation, base int, li
 	switch rel.Type() {
 	case attrs.RelManyToOne, attrs.RelOneToOne:
 		if len(list) > 1 {
-			logger.Warnf("ModelFormPanel.Bind: more than one related object found for ManyToOne or OneToOne relation; only the first will be used")
+			logger.Warnf(context.Background(),
+
+				"ModelFormPanel.Bind: more than one related object found for ManyToOne or OneToOne relation; only the first will be used")
 			list = list[:1]
 		}
 	}

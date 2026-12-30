@@ -31,7 +31,7 @@ func (c *SearchComponent) Render() string {
 	context.Set("instances", c.Objects)
 	var html, err = tpl.Render(context, "images/image_search_list.tmpl")
 	if err != nil {
-		logger.Errorf("Failed to render image search list template: %v", err)
+		logger.Errorf(c.View.R.Context(), "Failed to render image search list template: %v", err)
 		assert.Fail("Failed to render image search list template: %v", err)
 	}
 	return string(html)

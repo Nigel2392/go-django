@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"io"
+	"log/slog"
 	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/command"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/alexedwards/scs/v2"
 )
 
@@ -119,6 +122,12 @@ var _ = checks.Register(checks.TagSettings, func(ctx context.Context, app *Appli
 		_settingsCheckImpl[bool]{setting: APPVAR_REQUESTS_PROXIED},
 		_settingsCheckImpl[*scs.SessionManager]{setting: APPVAR_SESSION_MANAGER},
 		_settingsCheckImpl[bool]{setting: APPVAR_DISABLE_NOSURF},
+		_settingsCheckImpl[logger.LogLevel]{setting: APPVAR_LOG_LEVEL},
+		_settingsCheckImpl[string]{setting: APPVAR_LOG_PREFIX},
+		_settingsCheckImpl[io.Writer]{setting: APPVAR_LOG_OUTPUT},
+		_settingsCheckImpl[slog.Handler]{setting: APPVAR_LOG_HANDLER},
+		_settingsCheckImpl[map[string]logger.LogLevel]{setting: APPVAR_LOG_NAMESPACE_LEVELS},
+		_settingsCheckImpl[map[string]slog.Handler]{setting: APPVAR_LOG_NAMESPACE_HANDLERS},
 	}
 
 	for _, check := range settingsChecks {

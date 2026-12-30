@@ -1,6 +1,7 @@
 package queries_test
 
 import (
+	"context"
 	"flag"
 	"os"
 	"testing"
@@ -31,7 +32,9 @@ func init() {
 
 	django.App(django.Configure(settings))
 
-	logger.Debugf("Using %s database for queries tests", which)
+	logger.Debugf(context.Background(),
+
+		"Using %s database for queries tests", which)
 
 	if !testing.Verbose() {
 		logger.SetLevel(logger.WRN)

@@ -33,7 +33,9 @@ func registerAdminHooks() {
 				data["content_type"] = cTypeDef.ContentType()
 			}
 			if _, err := Log(ctx, hookName, level, instance, data); err != nil {
-				logger.Warn(err)
+				logger.Warn(r.Context(),
+
+					err)
 			}
 		}
 

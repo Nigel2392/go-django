@@ -211,7 +211,8 @@ func (n *Specific[E]) Specific(ctx context.Context, refresh bool) (attrs.Definer
 	if ref == nil {
 		// If the reference is nil, we cannot really do anything with it,
 		// log a warning and return the row object.
-		logger.Warnf(
+		logger.Warnf(ctx,
+
 			"specific: Specific cannot set reference for model %s with ID %v, reference pointer is nil",
 			n.SpecificContentType.ShortTypeName(), reVal.Elem().Interface(),
 		)

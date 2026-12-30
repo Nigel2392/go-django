@@ -11,8 +11,8 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components/menu"
 	chooser "github.com/Nigel2392/go-django/contrib/chooser"
 	"github.com/Nigel2392/go-django/contrib/reports"
 	auditlogs "github.com/Nigel2392/go-django/contrib/reports/audit_logs"
@@ -306,7 +306,9 @@ func NewAppConfig() django.AppConfig {
 		}
 
 		if !routePrefixSet {
-			django.Global.Log.Fatal(1, "Route prefix was not set before calling django.App.Initialize().")
+			django.Global.Log.Fatal(context.Background(),
+
+				1, "Route prefix was not set before calling django.App.Initialize().")
 		}
 
 		var handler = http.StripPrefix(pageApp.routePrefix, Serve(

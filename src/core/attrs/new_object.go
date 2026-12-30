@@ -46,7 +46,9 @@ func Setup[T any](ctx context.Context, obj any) T {
 
 	err := embedder.Init.Bind(ctx, obj)
 	if err != nil {
-		logger.Warnf("error during model object setup: %v", err)
+		logger.Warnf(ctx,
+
+			"error during model object setup: %v", err)
 	}
 
 	if setupObj, ok := obj.(CanSetup); ok {

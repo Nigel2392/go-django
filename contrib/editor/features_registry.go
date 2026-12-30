@@ -195,7 +195,9 @@ func (e *EditorJSBlockData) Render() (template.HTML, error) {
 func (e *EditorJSBlockData) MustRender() template.HTML {
 	html, err := e.Render()
 	if err != nil {
-		logger.Errorf("Error rendering editorjs block data: %v", err)
+		logger.Errorf(context.Background(),
+
+			"Error rendering editorjs block data: %v", err)
 		return ""
 	}
 	return html
@@ -237,7 +239,9 @@ func (e *editorRegistry) Features(f ...string) []BaseFeature {
 		if feature, ok := e.features.Get(name); ok {
 			features = append(features, feature)
 		} else {
-			logger.Infof("Feature %q not found in feature registry", name)
+			logger.Infof(context.Background(),
+
+				"Feature %q not found in feature registry", name)
 		}
 	}
 

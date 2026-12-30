@@ -240,7 +240,9 @@ var ChoosePageRevisions = chooser.ChooserDefinition[*revisions.Revision]{
 				func(r *http.Request, defs attrs.Definitions, row *revisions.Revision) interface{} {
 					var obj, err = row.AsObject(r.Context())
 					if err != nil {
-						logger.Errorf("failed to get revision object: %v", err)
+						logger.Errorf(r.Context(),
+
+							"failed to get revision object: %v", err)
 						return ""
 					}
 					return attrs.ToString(obj)

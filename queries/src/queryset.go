@@ -235,13 +235,14 @@ func (i *QuerySetInternals) AddField(field *FieldInfo[attrs.FieldDefinition]) {
 			// set the through model to the new field's through model
 			info.Through = field.Through
 
-			logger.Debugf(
+			logger.Debugf(context.Background(),
+
 				"QuerySetInternals.AddField: field %q already exists in the queryset, updating through model: %+v",
 				key, field.Through,
 			)
 		} else {
-			logger.Warnf(
-				"QuerySetInternals.AddField: field %q already exists in the queryset, adding again anyways...",
+			logger.Warnf(context.Background(),
+				"QuerySetInternals.AddField: field %q already exists in the queryset (%+v), adding again anyways...",
 				key, info,
 			)
 			i.Fields = append(i.Fields, field)
@@ -3843,7 +3844,8 @@ func (qs *QuerySet[T]) BulkCreate(objects []T) ([]T, error) {
 		var canSetPK = qs.internals.Model.Primary != nil && attrs.CanAutoIncrement(qs.internals.Model.Primary)
 
 		if canSetPK && isCommitContext && len(results) == 0 {
-			logger.Warnf(
+			logger.Warnf(context.Background(),
+
 				"no results returned after insert, cannot set primary key for %T",
 				qs.internals.Model.Object,
 			)

@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 
@@ -134,7 +135,9 @@ func (qs *SpecificPageQuerySet) All() (queries.Rows[Page], error) {
 		// If the page has no content type or page ID, we skip it,
 		// it cannot be preloaded - log a warning.
 		if row.Object.PageID == 0 || row.Object.ContentType == "" {
-			logger.Warnf("page with ID %d has no content type or page ID, skipping preload", row.Object.PageID)
+			logger.Warnf(context.Background(),
+
+				"page with ID %d has no content type or page ID, skipping preload", row.Object.PageID)
 
 			// add the row to the results, increase idx
 			rows[rowIdx] = specificPageRow

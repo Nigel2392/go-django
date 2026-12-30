@@ -145,7 +145,9 @@ func (mc *multipleComparison) HasChanged() (bool, error) {
 func (mc *multipleComparison) HTMLDiff() (template.HTML, error) {
 	defer func() {
 		if r := recover(); r != nil {
-			logger.Errorf("panic in multipleComparison.HTMLDiff: %s", debug.Stack())
+			logger.Errorf(context.Background(),
+
+				"panic in multipleComparison.HTMLDiff: %s", debug.Stack())
 		}
 	}()
 	var argList = make([][]any, 0, len(mc.Comparisons))

@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"context"
 	"net/http"
 
 	django "github.com/Nigel2392/go-django/src"
@@ -106,7 +107,8 @@ func (b *SessionBackend) Store(message Message) error {
 		sessionMessages = make([]Message, 0)
 	}
 
-	logger.NameSpace(MESSAGES_NAMESPACE).Debugf(
+	logger.NameSpace(MESSAGES_NAMESPACE).Debugf(context.Background(),
+
 		"Storing into backend, message: %s, level: %v, extraTags: %v",
 		message.Message(), message.Tag(), message.ExtraTags(),
 	)

@@ -76,7 +76,9 @@ func StartFulfillmentWorker(ctx context.Context, interval time.Duration) {
 		defer ticker.Stop()
 		for ctx.Err() == nil {
 			if err := DrainFulfillmentQueue(ctx); err != nil && ctx.Err() == nil {
-				logger.Warnf("fulfillment worker: %v", err)
+				logger.Warnf(ctx,
+
+					"fulfillment worker: %v", err)
 			}
 			select {
 			case <-ctx.Done():

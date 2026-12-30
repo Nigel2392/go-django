@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"net/http"
 	"slices"
 
@@ -102,19 +103,25 @@ func modelAllowsCreate(a *Admin, mdl Model) bool {
 	}
 
 	if !a.CanModelURL(mdl.GetObject(), URL_ADD) {
-		logger.Warnf("model %T (%T) does not allow creation as the model's create URL cannot be retrieved", mdl, mdl.GetObject())
+		logger.Warnf(context.Background(),
+
+			"model %T (%T) does not allow creation as the model's create URL cannot be retrieved", mdl, mdl.GetObject())
 		return false
 	}
 
 	creatable, ok := mdl.(CreateableModel)
 	if !ok {
-		logger.Warnf("model %T (%T) does not allow creation as the model does not implement CreateableModel", mdl, mdl.GetObject())
+		logger.Warnf(context.Background(),
+
+			"model %T (%T) does not allow creation as the model does not implement CreateableModel", mdl, mdl.GetObject())
 		return false
 	}
 
 	ok = creatable.CreateView(a, mdl) != nil
 	if !ok {
-		logger.Warnf("model %T (%T) does not allow creation as the model returned a nil CreateView", mdl, mdl.GetObject())
+		logger.Warnf(context.Background(),
+
+			"model %T (%T) does not allow creation as the model returned a nil CreateView", mdl, mdl.GetObject())
 	}
 	return ok
 }
@@ -249,7 +256,9 @@ func ChooserFormCreateView[T attrs.Definer](r *http.Request, d *chooser.ChooserD
 			)
 
 			if err != nil {
-				logger.Errorf("failed to call initial data embedders: %v", err)
+				logger.Errorf(req.Context(),
+
+					"failed to call initial data embedders: %v", err)
 				except.Fail(
 					http.StatusInternalServerError,
 					trans.T(req.Context(), "Failed to call initial data embedders"),

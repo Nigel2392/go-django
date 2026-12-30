@@ -210,8 +210,8 @@ func (r *typeRegistry[T]) registerType(typ reflect.Type, t T) {
 		return
 	}
 	if _, exists := r.byType[typ]; exists {
-		logger.Warnf(
-			"Type %s already registered with type %s, overwriting with %d",
+		logger.Warnf(context.Background(),
+			"Type %s already registered with type %v, overwriting with %v",
 			typ.String(), r.byType[typ], t,
 		)
 	}
@@ -224,8 +224,8 @@ func (r *typeRegistry[T]) registerKind(knd reflect.Kind, t T) {
 		return
 	}
 	if _, exists := r.byKind[knd]; exists {
-		logger.Warnf(
-			"Kind %s already registered with type %d, overwriting with %d",
+		logger.Warnf(context.Background(),
+			"Kind %s already registered with type %v, overwriting with %v",
 			knd.String(), r.byKind[knd], t,
 		)
 	}
@@ -234,7 +234,9 @@ func (r *typeRegistry[T]) registerKind(knd reflect.Kind, t T) {
 
 func (r *typeRegistry[T]) Add(srcTyp any, t T, forceKind ...bool) bool {
 	if r.locked.Load() {
-		logger.Warn("Type registry is locked, cannot add new types")
+		logger.Warn(context.Background(),
+
+			"Type registry is locked, cannot add new types")
 		return false
 	}
 
@@ -323,5 +325,7 @@ func (r *typeRegistry[T]) Unlock() {
 		return
 	}
 
-	logger.Warn("Type registry is not locked, cannot unlock")
+	logger.Warn(context.Background(),
+
+		"Type registry is not locked, cannot unlock")
 }

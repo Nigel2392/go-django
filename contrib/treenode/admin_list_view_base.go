@@ -72,7 +72,9 @@ func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], cu
 		)
 
 		if err != nil {
-			logger.Errorf("failed to call bulk actions embedders: %v", err)
+			logger.Errorf(r.Context(),
+
+				"failed to call bulk actions embedders: %v", err)
 			except.Fail(
 				http.StatusInternalServerError,
 				trans.T(r.Context(), "Failed to call bulk actions embedders"),
@@ -102,7 +104,9 @@ func (v BaseTreeNodeView[T]) mixinsForView(r *http.Request, lv *list.View[T], cu
 		)
 
 		if err != nil {
-			logger.Errorf("failed to call mixins embedders: %v", err)
+			logger.Errorf(r.Context(),
+
+				"failed to call mixins embedders: %v", err)
 			except.Fail(
 				http.StatusInternalServerError,
 				trans.T(r.Context(), "Failed to call mixins embedders"),

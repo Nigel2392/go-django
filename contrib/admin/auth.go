@@ -171,7 +171,8 @@ func (a *auth) authenticatedMiddleware(next http.Handler) http.Handler {
 		}
 
 		if !permissions.HasPermission(req, a.admin.Permission(PERM_ACCESS_ADMIN)) {
-			logger.Warnf(
+			logger.Warnf(req.Context(),
+
 				"User \"%s\" tried to access %q without permission",
 				attrs.ToString(user), a.admin.name,
 			)

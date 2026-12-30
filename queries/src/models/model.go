@@ -1056,7 +1056,8 @@ func (m *Model) Save(ctx context.Context) error {
 		return saveAble.SaveObject(ctx, config)
 	}
 
-	logger.Debugf(
+	logger.Debugf(ctx,
+
 		"Model %T does not implement the `SaveableObject` interface, using default save method",
 		this,
 	)
@@ -1090,7 +1091,8 @@ func (m *Model) Create(ctx context.Context) error {
 		return saveAble.SaveObject(ctx, config)
 	}
 
-	logger.Debugf(
+	logger.Debugf(ctx,
+
 		"Model %T does not implement the `SaveableObject` interface, using default save method",
 		this,
 	)
@@ -1123,7 +1125,8 @@ func (m *Model) Update(ctx context.Context) error {
 		return saveAble.SaveObject(ctx, config)
 	}
 
-	logger.Debugf(
+	logger.Debugf(ctx,
+
 		"Model %T does not implement the `SaveableObject` interface, using default save method",
 		this,
 	)
@@ -1146,7 +1149,8 @@ func (m *Model) Delete(ctx context.Context) error {
 		return deleteAble.DeleteObject(ctx)
 	}
 
-	logger.Debugf(
+	logger.Debugf(ctx,
+
 		"Model %T does not implement the `DeleteableObject` interface, using default delete method",
 		this,
 	)
@@ -1543,7 +1547,8 @@ func saveField[T attrs.FieldDefinition](ctx context.Context, action string, cnf 
 			)
 		}
 
-		logger.Warnf(
+		logger.Warnf(ctx,
+
 			"(%s) field %T(%q) in model %T is not saveable, skipping: %v",
 			action, field, field.Name(), cnf.this, err,
 		)

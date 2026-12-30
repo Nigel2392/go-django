@@ -142,7 +142,9 @@ func NewAppConfig() django.AppConfig {
 		err := admin.AdminSite.Register(NewAdminApp())
 
 		if err != nil {
-			logger.Warnf("auditlogs: admin registration skipped: %v", err)
+			logger.Warnf(context.Background(),
+
+				"auditlogs: admin registration skipped: %v", err)
 		}
 
 		return nil
@@ -184,7 +186,9 @@ func NewAppConfig() django.AppConfig {
 		logData["ip"] = django.GetIP(r)
 
 		if _, err := Log(r.Context(), "auth.login_failed", logger.ERR, nil, logData); err != nil {
-			logger.Warn(err)
+			logger.Warn(ctx,
+
+				err)
 		}
 
 		return nil
@@ -310,7 +314,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 					OrderBy("Type").
 					ValuesList("Type")
 				if err != nil {
-					logger.Errorf("Failed to get types for audit logs: %v", err)
+					logger.Errorf(ctx,
+
+						"Failed to get types for audit logs: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						"Failed to get types for audit logs",
@@ -374,7 +380,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 					Filter(expr.Q("ContentType", "").Not(true)).
 					ValuesList("ContentType")
 				if err != nil {
-					logger.Errorf("Failed to get content types for audit logs: %v", err)
+					logger.Errorf(ctx,
+
+						"Failed to get content types for audit logs: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						"Failed to get content types for audit logs",
@@ -427,7 +435,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 					Distinct().
 					IterAll()
 				if err != nil {
-					logger.Errorf("Failed to get users for audit logs: %v", err)
+					logger.Errorf(ctx,
+
+						"Failed to get users for audit logs: %v", err)
 					except.Fail(
 						http.StatusInternalServerError,
 						"Failed to get users for audit logs",
@@ -439,7 +449,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 				var opts = make([]widgets.Option, rowCnt)
 				for row, err := range rowIter {
 					if err != nil {
-						logger.Errorf("Failed to iterate users for audit logs: %v", err)
+						logger.Errorf(ctx,
+
+							"Failed to iterate users for audit logs: %v", err)
 						except.Fail(
 							http.StatusInternalServerError,
 							"Failed to iterate users for audit logs",
@@ -508,7 +520,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 
 	qs, err = filter.Filter(r, r.URL.Query(), qs)
 	if err != nil && !errors.Is(err, filters.ErrForm) {
-		logger.Errorf("Failed to filter audit logs: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to filter audit logs: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Failed to filter audit logs",
@@ -523,7 +537,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 
 	w, r, err = exportMixin.Hijack(w, r, nil, qs, adminCtx)
 	if err != nil {
-		logger.Errorf("Failed to hijack response for audit logs export: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to hijack response for audit logs export: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Failed to hijack response for audit logs export",
@@ -584,7 +600,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 
 	page, err := paginator.Page(pageNum)
 	if err != nil && !errors.Is(err, errors.NoRows) {
-		logger.Errorf("Failed to retrieve audit logs: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to retrieve audit logs: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Failed to retrieve audit logs",
@@ -668,7 +686,9 @@ func auditLogViewForAdmin(adminSite *admin.Admin, w http.ResponseWriter, r *http
 	})
 
 	if err := tpl.FRender(w, adminCtx, adminSite.Name(), "auditlogs/views/logs.tmpl"); err != nil {
-		logger.Errorf("Failed to render audit logs template: %v", err)
+		logger.Errorf(r.Context(),
+
+			"Failed to render audit logs template: %v", err)
 		return
 	}
 }

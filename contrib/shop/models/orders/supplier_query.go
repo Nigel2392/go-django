@@ -72,7 +72,11 @@ func (qs *SupplierQuery) BoundSuppliers(r *http.Request) ([]BoundSupplierBackend
 		if countriesObj, ok := backend.(LocalizedSupplierBackend); ok && trans.Enabled(qs.Context()) {
 			tag, err := translations.TagFromRequest(translations.LOCALE_PARAM, r)
 			if err != nil {
-				logger.Warnf("error parsing locale from request: %v", err)
+				logger.Ctx(r.Context()).
+					NameSpace("shop").
+					NameSpace("suppliers").
+					With("supplier", row.Object.InternalName, "err", err).
+					Warn(r.Context(), "error parsing locale from request")
 				tag = trans.LocaleFromContext(qs.Context())
 			}
 

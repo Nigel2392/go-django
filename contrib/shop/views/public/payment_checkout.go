@@ -144,7 +144,11 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		configError = "invalid checkout return path"
 	}
 	if configError != "" {
-		logger.Warnf("shop checkout configuration: %s", configError)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("checkout").
+			With("config_error", configError).
+			Warn(r.Context(), "shop checkout configuration invalid")
 		api.RespondError(w, http.StatusServiceUnavailable, "shop checkout is unavailable")
 		return
 	}
@@ -152,7 +156,10 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case queries.IsTransactionContext(r.Context()),
 		!queries.IsCommitContext(r.Context()):
-		logger.Warnf("checkout preparation failed: the checkout endpoint must commit its own transaction")
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("checkout").
+			Warn(r.Context(), "checkout preparation failed: the checkout endpoint must commit its own transaction")
 		api.RespondError(w, http.StatusInternalServerError, "could not prepare checkout")
 		return
 	}
@@ -231,7 +238,15 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		return
 
 	case err != nil:
-		logger.Warnf("provider checkout failed: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("checkout").
+			With(
+				"account_id", accountID.String(),
+				"method", request.Method,
+				"err", err,
+			).
+			Warn(r.Context(), "provider checkout failed")
 		api.RespondError(w, http.StatusBadGateway, "could not open provider checkout")
 		return
 	}
@@ -245,7 +260,15 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 			RedirectURL: returnURL,
 			Free:        true,
 		}); err != nil {
-			logger.Warnf("error writing free checkout response: %v", err)
+			logger.Ctx(r.Context()).
+				NameSpace("shop").
+				NameSpace("checkout").
+				With(
+					"order_id", result.Order.ID.String(),
+					"payment_id", result.Payment.ID.String(),
+					"err", err,
+				).
+				Warn(r.Context(), "error writing free checkout response")
 		}
 		return
 	}
@@ -280,6 +303,15 @@ func (c CheckoutAPI) Checkout(w http.ResponseWriter, r *http.Request) {
 		State:       result.Payment.State,
 		RedirectURL: redirectURL,
 	}); err != nil {
-		logger.Warnf("error writing checkout response: %v", err)
+		logger.Ctx(r.Context()).
+			NameSpace("shop").
+			NameSpace("checkout").
+			With(
+				"order_id", result.Order.ID.String(),
+				"payment_id", result.Payment.ID.String(),
+				"method", result.Payment.Method,
+				"err", err,
+			).
+			Warn(r.Context(), "error writing checkout response")
 	}
 }

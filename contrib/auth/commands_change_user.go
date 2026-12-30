@@ -40,7 +40,9 @@ var command_change_user = &command.Cmd[changeUserStorage]{
 
 				_, err = mail.ParseAddress(identifier)
 				if err != nil {
-					logger.Warn("invalid email address")
+					logger.Warn(context.Background(),
+
+						"invalid email address")
 					identifier = ""
 					continue
 				}
@@ -60,7 +62,7 @@ var command_change_user = &command.Cmd[changeUserStorage]{
 			}
 
 			if err != nil {
-				logger.Warn("Error retrieving user: %v", err)
+				logger.Warnf(ctx, "Error retrieving user: %v", err)
 				identifier = ""
 				continue
 			}

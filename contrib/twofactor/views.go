@@ -48,7 +48,9 @@ func (a *App) requireAdminAuth(w http.ResponseWriter, r *http.Request) (*admin.A
 
 	var userKey, err = a.UserKey(r.Context(), user)
 	if err != nil {
-		logger.Errorf("twofactor: failed to resolve user key: %v", err)
+		logger.Errorf(r.Context(),
+
+			"twofactor: failed to resolve user key: %v", err)
 		http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 		return nil, nil, "", false
 	}
@@ -71,7 +73,9 @@ func (a *App) verifyHandler(w http.ResponseWriter, r *http.Request) {
 
 	var device, err = DeviceForUser(r.Context(), scope, userKey)
 	if err != nil {
-		logger.Errorf("twofactor: failed to load device: %v", err)
+		logger.Errorf(r.Context(),
+
+			"twofactor: failed to load device: %v", err)
 		http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 		return
 	}
@@ -127,7 +131,9 @@ func (a *App) setupHandler(w http.ResponseWriter, r *http.Request) {
 	var scope = adm.Name()
 	var device, plainSecret, err = a.BeginSetup(r.Context(), scope, userKey)
 	if err != nil {
-		logger.Errorf("twofactor: begin setup: %v", err)
+		logger.Errorf(r.Context(),
+
+			"twofactor: begin setup: %v", err)
 		http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 		return
 	}
@@ -151,7 +157,9 @@ func (a *App) setupHandler(w http.ResponseWriter, r *http.Request) {
 		c.Set("DisableURL", adm.Reverse(RouteDisable))
 		c.Set("HomeURL", adm.Reverse("home"))
 		if err := tpl.FRender(w, c, templateKey(adm), "twofactor/manage.tmpl"); err != nil {
-			logger.Errorf("twofactor: render manage template: %v", err)
+			logger.Errorf(r.Context(),
+
+				"twofactor: render manage template: %v", err)
 			http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 		}
 		return
@@ -202,7 +210,9 @@ func (a *App) setupHandler(w http.ResponseWriter, r *http.Request) {
 			c.Set("RecoveryCodes", generatedCodes)
 			c.Set("ContinueURL", httputils.SanitizeRedirectURL(req.URL.Query().Get("_next"), adm.Reverse("home")))
 			if err := tpl.FRender(w, c, templateKey(adm), "twofactor/recovery_codes.tmpl"); err != nil {
-				logger.Errorf("twofactor: render recovery codes template: %v", err)
+				logger.Errorf(req.Context(),
+
+					"twofactor: render recovery codes template: %v", err)
 				http.Error(w, trans.T(req.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 			}
 		},
@@ -220,7 +230,9 @@ func (a *App) disableHandler(w http.ResponseWriter, r *http.Request) {
 	var scope = adm.Name()
 	var device, err = DeviceForUser(r.Context(), scope, userKey)
 	if err != nil {
-		logger.Errorf("twofactor: failed to load device: %v", err)
+		logger.Errorf(r.Context(),
+
+			"twofactor: failed to load device: %v", err)
 		http.Error(w, trans.T(r.Context(), "Two-factor authentication error"), http.StatusInternalServerError)
 		return
 	}

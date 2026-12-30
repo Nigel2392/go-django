@@ -38,7 +38,8 @@ func (a *Admin) templateFuncs() template.FuncMap {
 
 			defer func() {
 				if r := recover(); r != nil {
-					logger.Errorf(
+					logger.Errorf(context.Background(),
+
 						"Failed to render icon %q: %v: %s",
 						name, r, debug.Stack(),
 					)

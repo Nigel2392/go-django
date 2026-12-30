@@ -8,6 +8,8 @@ import (
 	"flag"
 	"fmt"
 	"html/template"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -289,7 +291,8 @@ func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	a.Log.Errorf(
+	a.Log.Errorf(r.Context(),
+
 		"Error serving request (%d: %s) %s",
 		serverError.StatusCode(),
 		utils_text.Trunc(r.URL.String(), 75),
@@ -300,7 +303,9 @@ func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Requ
 }
 
 func (a *Application) veryBadServerError(err error, w http.ResponseWriter, r *http.Request) {
-	a.Log.Errorf("An unexpected error occurred: %s (%s)", err, r.URL.String())
+	a.Log.Errorf(r.Context(),
+
+		"An unexpected error occurred: %s (%s)", err, r.URL.String())
 	http.Error(w, "An unexpected error occurred", http.StatusInternalServerError)
 }
 
@@ -407,16 +412,22 @@ func (a *Application) Task(description string, fn func(*Application) error) erro
 		w         = a.Log.NameSpace("Task")
 	)
 
-	w.Infof("Starting task: %s", description)
+	w.Infof(context.Background(),
+
+		"Starting task: %s", description)
 
 	var (
 		err       = fn(a)
 		timeTaken = time.Since(startTime)
 	)
 	if err != nil {
-		w.Errorf("Task failed: %s (%s)", description, timeTaken)
+		w.Errorf(context.Background(),
+
+			"Task failed: %s (%s)", description, timeTaken)
 	} else {
-		w.Infof("Task completed: %s (%s)", description, timeTaken)
+		w.Infof(context.Background(),
+
+			"Task completed: %s (%s)", description, timeTaken)
 	}
 
 	return err
@@ -486,7 +497,8 @@ func (a *Application) logCheckMessages(ctx context.Context, whenChecks string, m
 	)
 
 	if seriousCount > 0 {
-		a.Log.Errorf(
+		a.Log.Errorf(ctx,
+
 			"%s have failed and %d %q error(s) were found",
 			whenChecks, seriousCount, checks.SERIOUS_TYPE,
 		)
@@ -494,7 +506,9 @@ func (a *Application) logCheckMessages(ctx context.Context, whenChecks string, m
 
 	for _, msg := range messages {
 		if !msg.Silenced(ctx) {
-			a.Log.Log(msg.Type, msg.String(ctx))
+			a.Log.Log(ctx,
+
+				msg.Type, msg.String(ctx))
 		}
 	}
 
@@ -507,24 +521,45 @@ func (a *Application) Initialize() error {
 		return nil
 	}
 
-	if a.Log == nil {
-		a.Log = &logger.Logger{
-			Level:      logger.GetLevel(),
-			OutputTime: true,
-			Prefix:     "django",
-			WrapPrefix: logger.ColoredLogWrapper,
-		}
-
-		a.Log.SetOutput(
-			logger.OutputAll,
-			os.Stdout,
-		)
-
-		logger.Setup(a.Log)
-	}
-
 	if err := assert.False(a.Settings == nil, "Settings cannot be nil"); err != nil {
 		return err
+	}
+
+	if a.Log == nil {
+		var (
+			level   = djangoapps.CONFIG.Get(APPVAR_LOG_LEVEL, logger.GetLevel())
+			prefix  = djangoapps.CONFIG.Get(APPVAR_LOG_PREFIX, "django")
+			handler = djangoapps.CONFIG.Get[slog.Handler](APPVAR_LOG_HANDLER)
+		)
+
+		if handler != nil {
+			a.Log = logger.New(
+				handler,
+				logger.WithLevel(level),
+				logger.WithPrefix(prefix),
+			)
+		} else {
+			a.Log = &logger.Logger{
+				Level:      level,
+				OutputTime: true,
+				Prefix:     prefix,
+				WrapPrefix: logger.ColoredLogWrapper,
+			}
+			a.Log.SetOutput(
+				logger.OutputAll,
+				djangoapps.CONFIG.Get[io.Writer](APPVAR_LOG_OUTPUT, os.Stdout),
+			)
+		}
+
+		for ns, nsLevel := range djangoapps.CONFIG.Get[map[string]logger.LogLevel](APPVAR_LOG_NAMESPACE_LEVELS) {
+			a.Log.SetNamespaceLevel(ns, nsLevel)
+		}
+
+		for ns, nsHandler := range djangoapps.CONFIG.Get[map[string]slog.Handler](APPVAR_LOG_NAMESPACE_HANDLERS) {
+			a.Log.AddNamespaceHandler(ns, nsHandler)
+		}
+
+		logger.Setup(a.Log)
 	}
 
 	var c = context.Background()
@@ -574,7 +609,8 @@ func (a *Application) Initialize() error {
 	// add a handler for the static route
 	var staticUrl = a.staticURL()
 	if staticUrl != "" {
-		a.Log.Debugf(
+		a.Log.Debugf(context.Background(),
+
 			"Initializing static files at %q",
 			staticUrl,
 		)
@@ -604,7 +640,8 @@ func (a *Application) Initialize() error {
 	// add a handler for the static route
 	var mediaURL = a.mediaURL()
 	if len(mediafiles.MapRegistry()) > 0 && mediaURL != "" {
-		a.Log.Debugf(
+		a.Log.Debugf(context.Background(),
+
 			"Initializing media files at %q",
 			mediaURL,
 		)
@@ -933,7 +970,9 @@ func (a *Application) Initialize() error {
 			return err
 
 		case errors.Is(err, command.ErrUnknownCommand):
-			a.Log.Fatalf(1, "Error running command: %s", err)
+			a.Log.Fatalf(context.Background(),
+
+				1, "Error running command: %s", err)
 			return nil
 
 		case errors.Is(err, flag.ErrHelp):
@@ -949,7 +988,9 @@ func (a *Application) Initialize() error {
 		}
 
 		if commandsRan {
-			a.Log.Infof("Commands executed, continuing with application initialization")
+			a.Log.Infof(context.Background(),
+
+				"Commands executed, continuing with application initialization")
 		}
 	}
 
@@ -1103,7 +1144,9 @@ func (a *Application) Serve() error {
 		)
 
 		if listening_https {
-			a.Log.Logf(logger.INF, "Shutting down http server")
+			a.Log.Logf(context.Background(),
+
+				logger.INF, "Shutting down http server")
 			err1 = server_http.Shutdown(context.Background())
 		}
 
@@ -1113,7 +1156,9 @@ func (a *Application) Serve() error {
 		}
 
 		if listening_http {
-			a.Log.Logf(logger.INF, "Shutting down https server")
+			a.Log.Logf(context.Background(),
+
+				logger.INF, "Shutting down https server")
 			err2 = server_https.Shutdown(context.Background())
 		}
 
@@ -1149,10 +1194,14 @@ func (a *Application) Serve() error {
 	if listening_https {
 		chanCt++
 
-		a.Log.Logf(logger.INF, "Listening on https://%s (TLS)", addr_https)
+		a.Log.Logf(context.Background(),
+
+			logger.INF, "Listening on https://%s (TLS)", addr_https)
 
 		if TLS_PORT == "" || TLS_PORT == "0" {
-			a.Log.Fatalf(1, "TLS_PORT must be set to a valid port number, got %q", TLS_PORT)
+			a.Log.Fatalf(context.Background(),
+
+				1, "TLS_PORT must be set to a valid port number, got %q", TLS_PORT)
 		}
 
 		// Start https server, if it exits close http server
@@ -1165,7 +1214,9 @@ func (a *Application) Serve() error {
 	if listening_http {
 		chanCt++
 
-		a.Log.Logf(logger.INF, "Listening on http://%s", addr_http)
+		a.Log.Logf(context.Background(),
+
+			logger.INF, "Listening on http://%s", addr_http)
 
 		// Start http server, if it exits close https server
 		go func() {
@@ -1175,7 +1226,9 @@ func (a *Application) Serve() error {
 	}
 
 	if chanCt == 0 {
-		a.Log.Fatalf(1, "Server cannot be started, no valid ports found: %q, %q", PORT, TLS_PORT)
+		a.Log.Fatalf(context.Background(),
+
+			1, "Server cannot be started, no valid ports found: %q, %q", PORT, TLS_PORT)
 	}
 
 	// Wait for both servers to exit

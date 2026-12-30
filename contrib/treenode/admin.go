@@ -212,7 +212,8 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 	menuURL, menuImpl, err := m.admin.ModelURL(m.self(), URL_MENU)
 	if err != nil || !menuImpl {
 		if err != nil {
-			logger.Errorf(
+			logger.Errorf(r.Context(),
+
 				"error during menu URL retrieval of treenode model %T in app %q: %v",
 				m.Options.Model, m.App().GetName(), err,
 			)
@@ -223,7 +224,8 @@ func (m *TreeNodeModel[T]) GetMenuItem(r *http.Request) menu.MenuItem {
 	rootURL, rootImpl, err := m.admin.ModelURL(m.self(), admin.URL_INDEX)
 	if err != nil || !rootImpl {
 		if err != nil {
-			logger.Errorf(
+			logger.Errorf(r.Context(),
+
 				"error during root URL retrieval of treenode model %T in app %q: %v",
 				m.Options.Model, m.App().GetName(), err,
 			)

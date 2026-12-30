@@ -138,7 +138,8 @@ func (m BoundBulkActionsMixin[T]) Hijack(w http.ResponseWriter, r *http.Request,
 		var model = m.BulkActions.Model
 		var changed, err = action.Execute(w, r, model, qs)
 		if err != nil {
-			logger.Errorf(
+			logger.Errorf(r.Context(),
+
 				"Failed to execute bulk action %s: %v",
 				action.Name(), err,
 			)
@@ -261,7 +262,7 @@ func BulkActionDelete[T attrs.Definer]() BulkAction[T] {
 
 			q := url.Values{
 				"pk_list": values,
-				"_next":    []string{r.URL.RequestURI()},
+				"_next":   []string{r.URL.RequestURI()},
 			}
 			http.Redirect(w, r, fmt.Sprintf("%s?%s", bulkDeleteURL, q.Encode()), http.StatusSeeOther)
 			return 0, nil

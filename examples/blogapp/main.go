@@ -146,7 +146,9 @@ func main() {
 		}
 
 		if err := json.NewEncoder(w).Encode(devtools); err != nil {
-			logger.Errorf("Failed to encode devtools file: %v", err)
+			logger.Errorf(req.Context(),
+
+				"Failed to encode devtools file: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -177,9 +179,13 @@ func main() {
 	}
 
 	if created {
-		logger.Infof("Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
+		logger.Infof(context.Background(),
+
+			"Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
 	} else {
-		logger.Infof("Admin user already exists: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
+		logger.Infof(context.Background(),
+
+			"Admin user already exists: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
 	}
 
 	var entrySet, ok = user.DataStore().GetValue("EntrySet")
@@ -193,7 +199,7 @@ func main() {
 
 	for _, entry := range entries.AsList() {
 		entry := entry.(*auditlogs.Entry)
-		logger.Infof("Entry: %v %v %v %v", entry.ID, entry.Src, entry.Usr, entry.ObjectID)
+		logger.Infof(ctx, "Entry: %v %v %v %v", entry.ID(), entry.Src, entry.Usr, entry.ObjectID())
 	}
 
 	if len(os.Args) == 1 {

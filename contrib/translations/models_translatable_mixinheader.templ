@@ -16,7 +16,7 @@ func TagFromRequest(param string, r *http.Request) (trans.Tag, error) {
 	tag, err := trans.ParseTag(languageId)
 	if err != nil {
 		if languageId != "" {
-			_logger().Warnf("error parsing languageId %q: %v", languageId, err)
+			_logger().Warnf(r.Context(), "error parsing languageId %q: %v", languageId, err)
 		}
 		tag = trans.LocaleFromContext(r.Context())
 	}

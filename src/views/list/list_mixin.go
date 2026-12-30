@@ -287,7 +287,9 @@ func (m *ListExportMixin[T]) Hijack(w http.ResponseWriter, r *http.Request, view
 	}
 
 	if len(filteredCols) == 0 {
-		logger.Warnf("No exportable columns found for model %T in list view", new(T))
+		logger.Warnf(r.Context(),
+
+			"No exportable columns found for model %T in list view", new(T))
 		return w, r, nil
 	}
 

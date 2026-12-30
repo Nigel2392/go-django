@@ -230,7 +230,9 @@ func (m *MySQLSchemaEditor) AddIndex(ctx context.Context, table migrator.Table, 
 		}
 		if exists {
 			// Index already exists, nothing to do
-			logger.Debugf("Index `%s` on table `%s` already exists, skipping creation.", index.Name(), table.TableName())
+			logger.Debugf(ctx,
+
+				"Index `%s` on table `%s` already exists, skipping creation.", index.Name(), table.TableName())
 			return nil
 		}
 	}

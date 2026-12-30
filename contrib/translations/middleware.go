@@ -49,6 +49,7 @@ func TranslatorMiddleware() func(next http.Handler) http.Handler {
 			)
 
 			_logger().Debugf(
+				req.Context(),
 				"Using locale '%s' for header %s",
 				tag.String(),
 				header,

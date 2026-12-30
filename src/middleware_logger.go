@@ -2,6 +2,7 @@ package django
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -12,38 +13,40 @@ import (
 	"github.com/Nigel2392/mux/v2/hosts"
 )
 
-// loggerMiddleware is a middleware that logs the request method, time taken, remote address and path of the request.
+// loggerMiddleware logs HTTP requests using the "HTTP" namespace with structured slog attributes
+// (method, path, ip, duration, and static) and attaches a request-scoped logger onto r.Context().
 //
-// It logs the request in the following format:
-//
-//	<method> <time taken> <remote address> <path>
-//
-// The message might be prefixed and / or suffixed with additional information.
-//
-// If the request is a static route request, it will log the request with a debug level.
+// If APPVAR_ROUTE_LOGGING_ENABLED is false, next is returned directly with zero per-request overhead.
 func (a *Application) loggerMiddleware(next http.Handler) http.Handler {
-	var logggingEnabled = djangoapps.CONFIG.Get(APPVAR_ROUTE_LOGGING_ENABLED,
+	var loggingEnabled = djangoapps.CONFIG.Get(APPVAR_ROUTE_LOGGING_ENABLED,
 		djangoapps.CONFIG.Get(APPVAR_DEBUG, true),
 	)
-	if !logggingEnabled {
+	if !loggingEnabled {
 		return next
 	}
 
 	var log = a.Log.NameSpace("HTTP")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var startTime = time.Now()
-
-		next.ServeHTTP(w, r)
-
-		var logLevel = logger.INF
-		if static.Request(r) {
-			if !djangoapps.CONFIG.Get(APPVAR_DEBUG, true) || !djangoapps.CONFIG.Get(APPVAR_STATIC_ROUTE_LOGGING_ENABLED, false) {
-				return
-			}
+		var (
+			startTime = time.Now()
+			isStatic  = static.Request(r)
+			logLevel  = logger.INF
+		)
+		if isStatic {
 			logLevel = logger.DBG
 		}
 
+		next.ServeHTTP(w, r)
+
+		if isStatic && (!djangoapps.CONFIG.Get(APPVAR_DEBUG, true) || !djangoapps.CONFIG.Get(APPVAR_STATIC_ROUTE_LOGGING_ENABLED, false)) {
+			return
+		}
+		if logLevel < log.GetLevel() {
+			return
+		}
+
 		var (
+			ctx        = r.Context()
 			timeTaken  = time.Since(startTime)
 			remoteAddr = hosts.GetIP(
 				r, djangoapps.CONFIG.Get(
@@ -54,23 +57,34 @@ func (a *Application) loggerMiddleware(next http.Handler) http.Handler {
 		)
 
 		pathBuf.WriteString(r.URL.Path)
-
 		if r.URL.RawQuery != "" {
 			pathBuf.WriteByte('?')
 			pathBuf.WriteString(r.URL.RawQuery)
 		}
+		path := pathBuf.String()
+
+		if l, ok := a.Log.(*logger.Logger); ok && l.Handler != nil {
+			reqLog := log.With(
+				slog.String("method", r.Method),
+				slog.String("path", path),
+				slog.String("ip", remoteAddr),
+				slog.Duration("duration", timeTaken),
+			)
+			if isStatic {
+				reqLog = reqLog.With(slog.Bool("static", true))
+			}
+			reqLog.Logf(ctx, logLevel, "%s %s", r.Method, path)
+			return
+		}
 
 		log.Logf(
+			ctx,
 			logLevel,
 			"%s %s %s %s",
-			logger.Colorize(
-				r.Context(),
-				method_color,
-				r.Method,
-			),
-			colorizeTimeTaken(r.Context(), timeTaken),
+			logger.Colorize(ctx, method_color, r.Method),
+			colorizeTimeTaken(ctx, timeTaken),
 			remoteAddr,
-			pathBuf.String(),
+			path,
 		)
 	})
 }

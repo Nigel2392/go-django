@@ -318,7 +318,9 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminA
 				options.NewSelectInput(nil, func(ctx context.Context) []widgets.Option {
 					var vals, err = queries.GetQuerySet(&PageNode{}).Distinct().ValuesList("ContentType")
 					if err != nil {
-						logger.Errorf("Failed to get content types for audit logs: %v", err)
+						logger.Errorf(ctx,
+
+							"Failed to get content types for audit logs: %v", err)
 						except.Fail(
 							http.StatusInternalServerError,
 							"Failed to get content types for audit logs",
@@ -339,7 +341,9 @@ func outdatedPagesHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminA
 
 						var cTypeDef = contenttypes.DefinitionForType(v)
 						if cTypeDef == nil {
-							logger.Errorf("Content type %q not found", v)
+							logger.Errorf(ctx,
+
+								"Content type %q not found", v)
 							continue
 						}
 
@@ -831,7 +835,9 @@ func addPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m 
 		if django.AppInstalled("revisions") {
 			_, err = revisions.CreateDatedRevision(ctx, ref, authentication.Retrieve(r).(users.User), timeNow)
 			if err != nil {
-				logger.Errorf("Failed to create revision for page %d: %v", ref.ID(), err)
+				logger.Errorf(ctx,
+
+					"Failed to create revision for page %d: %v", ref.ID(), err)
 				return err
 			}
 		}
@@ -1057,7 +1063,9 @@ func editPageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp, m
 
 			rev, err := revisions.CreateDatedRevision(ctx, d, authentication.Retrieve(r).(users.User), timeNow)
 			if err != nil {
-				logger.Errorf("Failed to create revision for page %d: %v", ref.ID(), err)
+				logger.Errorf(ctx,
+
+					"Failed to create revision for page %d: %v", ref.ID(), err)
 				return err
 			}
 
@@ -1181,7 +1189,9 @@ func deletePageHandler(w http.ResponseWriter, r *http.Request, a *PagesAdminApp,
 		}
 
 		if revisionsDeleted > 0 {
-			logger.Infof("Deleted %d revisions for page ID %d", revisionsDeleted, p.ID())
+			logger.Infof(r.Context(),
+
+				"Deleted %d revisions for page ID %d", revisionsDeleted, p.ID())
 		}
 
 		auditlogs.Log(r.Context(), "pages:delete", logger.WRN, p, map[string]interface{}{

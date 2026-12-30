@@ -417,7 +417,9 @@ func (f *BaseUserForm) Login() error {
 	}
 	if err != nil {
 		if !errors.Is(err, errors.NoRows) {
-			logger.Errorf("Error getting user: %v", err)
+			logger.Errorf(context.Background(),
+
+				"Error getting user: %v", err)
 		}
 		return errors.Wrap(
 			autherrors.ErrGenericAuthFail,

@@ -319,7 +319,8 @@ func queryPreload[T attrs.Definer](ctx context.Context, qs *QuerySet[T], preload
 			}
 
 			if zeroCount > 0 {
-				logger.Warnf(
+				logger.Warnf(ctx,
+
 					"could not retrieve PK of field %T.%q for %d times during preload.",
 					preload.Model, preload.FieldName, zeroCount,
 				)

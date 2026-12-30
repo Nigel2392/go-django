@@ -84,7 +84,9 @@ func TestMain(m *testing.M) {
 		Matches: filesystem.MatchPrefix("auth/"),
 	})
 
-	logger.Debugf("Using %s database for queries tests", which)
+	logger.Debugf(context.Background(),
+
+		"Using %s database for queries tests", which)
 
 	var tables = quest.Table[*testing.T](nil,
 		&auth.User{},

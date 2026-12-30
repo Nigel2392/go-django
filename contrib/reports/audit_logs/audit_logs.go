@@ -60,7 +60,9 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 				"no definition registered for log entry type %q, cannot log",
 				entryType,
 			)
-			logger.Warn(err)
+			logger.Warn(ctx,
+
+				err)
 			return uuid.Nil, err
 		}
 	}
@@ -138,13 +140,17 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 			entryType,
 		)
 
-		logger.Warn(err)
+		logger.Warn(ctx,
+
+			err)
 		goto storeLogEntry
 	}
 
 	for _, filter := range filtersForTyp {
 		if !filter.EntryFilter(entry) {
-			logger.Warnf("filter %q rejected log entry", filter.Type())
+			logger.Warnf(ctx,
+
+				"filter %q rejected log entry", filter.Type())
 			return uuid.Nil, nil
 		}
 	}
@@ -156,12 +162,15 @@ func Log(ctx context.Context, entryType string, level logger.LogLevel, forObject
 	}
 
 storeLogEntry:
-	logger.Logf(
+	logger.Logf(ctx,
+
 		level, "Adding new %q entry to audit log", entryType,
 	)
 
 	if err = entry.Create(ctx); err != nil {
-		logger.Errorf("Error saving log entry: %v", err)
+		logger.Errorf(ctx,
+
+			"Error saving log entry: %v", err)
 		return uuid.Nil, err
 	}
 

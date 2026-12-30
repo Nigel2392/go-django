@@ -541,7 +541,9 @@ type BoundFormPanel[T forms.Form, P Panel] struct {
 func (p *BoundFormPanel[T, P]) Render() template.HTML {
 	defer func() {
 		if err := recover(); err != nil {
-			logger.Errorf("Error in %T: %v: %s", p, err, string(debug.Stack()))
+			logger.Errorf(context.Background(),
+
+				"Error in %T: %v: %s", p, err, string(debug.Stack()))
 		}
 	}()
 
@@ -1118,7 +1120,9 @@ type boundTabbedPanel struct {
 func (p *boundTabbedPanel) Render() template.HTML {
 	defer func() {
 		if err := recover(); err != nil {
-			logger.Errorf("Error in %T: %v: %s", p, err, string(debug.Stack()))
+			logger.Errorf(context.Background(),
+
+				"Error in %T: %v: %s", p, err, string(debug.Stack()))
 		}
 	}()
 
@@ -1297,7 +1301,9 @@ type BoundJSONDetailPanel struct {
 func (p *BoundJSONDetailPanel) Render() template.HTML {
 	defer func() {
 		if err := recover(); err != nil {
-			logger.Errorf("Error in %T: %v: %s", p, err, string(debug.Stack()))
+			logger.Errorf(context.Background(),
+
+				"Error in %T: %v: %s", p, err, string(debug.Stack()))
 		}
 	}()
 

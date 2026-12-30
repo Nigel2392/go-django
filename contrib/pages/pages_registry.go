@@ -216,7 +216,8 @@ func (p *pageRegistry) SpecificInstance(ctx context.Context, node *PageNode, wit
 		if ref == nil {
 			// If the reference is nil, we cannot really do anything with it,
 			// log a warning and return the row object.
-			logger.Warnf(
+			logger.Warnf(ctx,
+
 				"pages: SpecificInstance cannot set reference for node %s with PageID %d, reference pointer is nil",
 				typeName, node.PageID,
 			)

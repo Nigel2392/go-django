@@ -134,7 +134,9 @@ func main() {
 		panic(fmt.Errorf("failed to create admin user: %w", err))
 	}
 
-	logger.Infof("Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
+	logger.Infof(context.Background(),
+
+		"Admin user created: %v %s %s %t %t", user.ID, user.Username, user.Email, user.IsAdministrator, user.IsActive)
 
 	// Query the user's audit logs
 	// This is accessed through the DataStore because it is a reverse foreign key relation.
@@ -150,7 +152,7 @@ func main() {
 
 	for _, entry := range entries.AsList() {
 		entry := entry.(*auditlogs.Entry)
-		logger.Infof("Entry: %v %v %v %v", entry.ID, entry.Src, entry.Usr, entry.ObjectID)
+		logger.Infof(context.Background(), "Entry: %v %v %v %v", entry.ID(), entry.Src, entry.Usr, entry.ObjectID())
 	}
 
 	// Query all created todos

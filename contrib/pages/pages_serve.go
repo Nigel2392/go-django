@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -189,7 +190,9 @@ func servePageView(w http.ResponseWriter, req *http.Request, specific Page) {
 		viewCtx, err = c.GetContext(req, specific)
 	}
 	if err != nil {
-		logger.Errorf("Error getting context: %v", err)
+		logger.Errorf(req.Context(),
+
+			"Error getting context: %v", err)
 		except.Fail(
 			http.StatusInternalServerError,
 			"Internal server error: %v", err,
@@ -220,7 +223,9 @@ func servePageView(w http.ResponseWriter, req *http.Request, specific Page) {
 
 		if baseKey == "" && template == "" && !rViewOk {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			logger.Errorf("No template or base key provided for rendering, nor a plain render method found")
+			logger.Errorf(req.Context(),
+
+				"No template or base key provided for rendering, nor a plain render method found")
 			return
 		}
 
@@ -230,7 +235,9 @@ func servePageView(w http.ResponseWriter, req *http.Request, specific Page) {
 
 		if err := r.Render(w, req, template, specific, viewCtx); err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			logger.Errorf("Error rendering page: %v", err)
+			logger.Errorf(req.Context(),
+
+				"Error rendering page: %v", err)
 			return
 		}
 		return
@@ -240,19 +247,25 @@ renderView:
 	if rViewOk {
 		if err := rView.Render(w, req, specific, viewCtx); err != nil {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
-			logger.Errorf("Error rendering page: %v", err)
+			logger.Errorf(req.Context(),
+
+				"Error rendering page: %v", err)
 			return
 		}
 		return
 	}
 
 	http.Error(w, "Internal server error", http.StatusInternalServerError)
-	logger.Errorf("No render method found for page")
+	logger.Errorf(req.Context(),
+
+		"No render method found for page")
 }
 
 func pageNotFound(_ http.ResponseWriter, _ *http.Request, err error, pathParts []string) {
 	if err != nil {
-		logger.Errorf("Error retrieving page: %v (%v)", err, pathParts)
+		logger.Errorf(context.Background(),
+
+			"Error retrieving page: %v (%v)", err, pathParts)
 	}
 	if pathParts == nil {
 		except.Fail(

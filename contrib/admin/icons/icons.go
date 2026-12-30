@@ -101,13 +101,17 @@ func Icons() []IconInterface {
 func Load(name string) template.HTML {
 	var filename = filepath.Base(name)
 	if strings.Contains(filename, ".") {
-		logger.Fatalf(500, "icons: %s is not a valid icon name", name)
+		logger.Fatalf(context.Background(),
+
+			500, "icons: %s is not a valid icon name", name)
 		return ""
 	}
 
 	var icon, ok = registry.icons.Get(filename)
 	if !ok {
-		logger.Errorf("icons: %s is not a registered icon: %s", name, string(debug.Stack()))
+		logger.Errorf(context.Background(),
+
+			"icons: %s is not a registered icon: %s", name, string(debug.Stack()))
 		return ""
 	}
 

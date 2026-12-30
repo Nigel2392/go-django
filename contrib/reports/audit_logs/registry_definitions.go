@@ -44,7 +44,7 @@ func (p *loginFailedDefinition) FormatMessage(r *http.Request, logEntry LogEntry
 
 	var form, ok = data["form"].(map[string]interface{})
 	if !ok {
-		logger.Warn("Expected form field to be a map, got %T", data["form"])
+		logger.Warnf(r.Context(), "Expected form field to be a map, got %T", data["form"])
 		return template.HTML(sb.String())
 	}
 
@@ -68,7 +68,7 @@ func (p *loginFailedDefinition) FormatMessage(r *http.Request, logEntry LogEntry
 	for _, k := range formKeys {
 		var val, ok = form[k].([]interface{})
 		if !ok {
-			logger.Warn("Expected form field '%s' to be an array, got %T", k, form[k])
+			logger.Warnf(r.Context(), "Expected form field '%s' to be an array, got %T", k, form[k])
 			continue
 		}
 

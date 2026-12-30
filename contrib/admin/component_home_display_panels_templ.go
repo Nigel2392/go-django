@@ -65,7 +65,8 @@ func (p *homePageDisplayPanels) Media() media.Media {
 func (p *homePageDisplayPanels) HTML() template.HTML {
 	var b = new(bytes.Buffer)
 	if err := p.Component().Render(p.r.Context(), b); err != nil {
-		logger.Errorf(
+		logger.Errorf(context.Background(),
+
 			"error rendering home page display panels component: %v\n%s",
 			err, debug.Stack(),
 		)

@@ -39,7 +39,7 @@ func (a *AppConfig) serveDocumentFnView(fn func(*AppConfig, http.ResponseWriter,
 
 		var document, err = fn(a, w, r)
 		if err != nil {
-			logger.Error("Error retrieving document: %s", err)
+			logger.Errorf(r.Context(), "Error retrieving document: %s", err)
 			http.Error(w, "Error retrieving document", http.StatusInternalServerError)
 			return
 		}
@@ -47,14 +47,14 @@ func (a *AppConfig) serveDocumentFnView(fn func(*AppConfig, http.ResponseWriter,
 		var backend = a.MediaBackend()
 		fileObj, err := backend.Open(document.Path)
 		if err != nil {
-			logger.Error("Error opening file object: %s", err)
+			logger.Errorf(r.Context(), "Error opening file object: %s", err)
 			http.Error(w, "Error opening file object", http.StatusInternalServerError)
 			return
 		}
 
 		file, err := fileObj.Open()
 		if err != nil {
-			logger.Error("Error opening file: %s", err)
+			logger.Errorf(r.Context(), "Error opening file: %s", err)
 			http.Error(w, "Error opening file", http.StatusInternalServerError)
 			return
 		}
@@ -62,14 +62,14 @@ func (a *AppConfig) serveDocumentFnView(fn func(*AppConfig, http.ResponseWriter,
 
 		stat, err := file.Stat()
 		if err != nil {
-			logger.Error("Error retrieving file info: %s", err)
+			logger.Errorf(r.Context(), "Error retrieving file info: %s", err)
 			http.Error(w, "Error retrieving file info", http.StatusInternalServerError)
 			return
 		}
 
 		modTime, err := stat.TimeModified()
 		if err != nil && !errors.Is(err, mediafiles.ErrNotImplemented) {
-			logger.Error("Error retrieving file modified time: %s", err)
+			logger.Errorf(r.Context(), "Error retrieving file modified time: %s", err)
 			http.Error(w, "Error retrieving file modified time", http.StatusInternalServerError)
 			return
 		}
@@ -77,7 +77,7 @@ func (a *AppConfig) serveDocumentFnView(fn func(*AppConfig, http.ResponseWriter,
 		var buf = make([]byte, stat.Size())
 		_, err = file.Read(buf)
 		if err != nil {
-			logger.Error("Error reading file: %s", err)
+			logger.Errorf(r.Context(), "Error reading file: %s", err)
 			http.Error(w, "Error reading file", http.StatusInternalServerError)
 			return
 		}
