@@ -11,32 +11,54 @@ import (
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/Nigel2392/mux/v2/hosts"
+	"github.com/google/uuid"
 )
 
-// loggerMiddleware logs HTTP requests using the "HTTP" namespace with structured slog attributes
-// (method, path, ip, duration, and static) and attaches a request-scoped logger onto r.Context().
-//
-// If APPVAR_ROUTE_LOGGING_ENABLED is false, next is returned directly with zero per-request overhead.
+func attachRequestLogAttrs(r *http.Request, ip string) (*http.Request, string) {
+	reqID := uuid.NewString()
+	return r.WithContext(logger.ContextWithAttrs(
+		r.Context(),
+		slog.Group("request",
+			slog.String("id", reqID),
+			slog.String("ip", ip),
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+		),
+	)), reqID
+}
+
+// loggerMiddleware attaches a UUID request ID plus the request's IP, method, and path onto
+// r.Context() via logger.ContextWithAttrs for all downstream log calls, and logs completed
+// HTTP requests under the "HTTP" namespace when APPVAR_ROUTE_LOGGING_ENABLED is true.
 func (a *Application) loggerMiddleware(next http.Handler) http.Handler {
-	var loggingEnabled = djangoapps.CONFIG.Get(APPVAR_ROUTE_LOGGING_ENABLED,
-		djangoapps.CONFIG.Get(APPVAR_DEBUG, true),
+	var (
+		loggingEnabled = djangoapps.CONFIG.Get(APPVAR_ROUTE_LOGGING_ENABLED,
+			djangoapps.CONFIG.Get(APPVAR_DEBUG, true),
+		)
+		proxied = djangoapps.CONFIG.Get(APPVAR_REQUESTS_PROXIED, false)
 	)
 	if !loggingEnabled {
-		return next
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r, _ = attachRequestLogAttrs(r, hosts.GetIP(r, proxied))
+			next.ServeHTTP(w, r)
+		})
 	}
 
 	var log = a.Log.NameSpace("HTTP")
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var (
-			startTime = time.Now()
-			isStatic  = static.Request(r)
-			logLevel  = logger.INF
+			startTime  = time.Now()
+			isStatic   = static.Request(r)
+			logLevel   = logger.INF
+			remoteAddr = hosts.GetIP(r, proxied)
+			origCtx    = r.Context()
 		)
 		if isStatic {
 			logLevel = logger.DBG
 		}
 
-		next.ServeHTTP(w, r)
+		reqWithAttrs, reqID := attachRequestLogAttrs(r, remoteAddr)
+		next.ServeHTTP(w, reqWithAttrs)
 
 		if isStatic && (!djangoapps.CONFIG.Get(APPVAR_DEBUG, true) || !djangoapps.CONFIG.Get(APPVAR_STATIC_ROUTE_LOGGING_ENABLED, false)) {
 			return
@@ -46,14 +68,8 @@ func (a *Application) loggerMiddleware(next http.Handler) http.Handler {
 		}
 
 		var (
-			ctx        = r.Context()
-			timeTaken  = time.Since(startTime)
-			remoteAddr = hosts.GetIP(
-				r, djangoapps.CONFIG.Get(
-					APPVAR_REQUESTS_PROXIED, false,
-				),
-			)
-			pathBuf = new(strings.Builder)
+			timeTaken = time.Since(startTime)
+			pathBuf   = new(strings.Builder)
 		)
 
 		pathBuf.WriteString(r.URL.Path)
@@ -65,24 +81,25 @@ func (a *Application) loggerMiddleware(next http.Handler) http.Handler {
 
 		if l, ok := a.Log.(*logger.Logger); ok && l.Handler != nil {
 			reqLog := log.With(
+				slog.String("request_id", reqID),
 				slog.String("method", r.Method),
+				slog.Duration("duration", timeTaken),
 				slog.String("path", path),
 				slog.String("ip", remoteAddr),
-				slog.Duration("duration", timeTaken),
 			)
 			if isStatic {
 				reqLog = reqLog.With(slog.Bool("static", true))
 			}
-			reqLog.Logf(ctx, logLevel, "%s %s", r.Method, path)
+			reqLog.Logf(origCtx, logLevel, "%s %s", r.Method, path)
 			return
 		}
 
 		log.Logf(
-			ctx,
+			origCtx,
 			logLevel,
 			"%s %s %s %s",
-			logger.Colorize(ctx, method_color, r.Method),
-			colorizeTimeTaken(ctx, timeTaken),
+			logger.Colorize(origCtx, method_color, r.Method),
+			colorizeTimeTaken(origCtx, timeTaken),
 			remoteAddr,
 			path,
 		)

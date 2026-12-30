@@ -15,6 +15,7 @@ import (
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/google/uuid"
 )
 
 func TestAppRootLogSettings(t *testing.T) {
@@ -148,5 +149,85 @@ func TestAppNamespaceHandlersSetting(t *testing.T) {
 	}
 	if entry["namespace"] != "gcd / shop / checkout" || entry["order_id"] != "ORD-99" || entry["api_token"] != "REDACTED" {
 		t.Fatalf("unexpected shop JSON entry: %+v", entry)
+	}
+}
+
+func TestRequestIPAlwaysAttachedToContext(t *testing.T) {
+	prevGlobal := django.Global
+	prevLogger := logger.Default()
+	t.Cleanup(func() {
+		django.Global = prevGlobal
+		logger.Setup(prevLogger)
+	})
+	if dbtype.IsLocked() {
+		dbtype.TYPES.Unlock()
+	}
+	django.Global = nil
+
+	var buf bytes.Buffer
+	app := django.App(
+		django.Configure(map[string]any{
+			django.APPVAR_ALLOWED_HOSTS:         []string{"*"},
+			django.APPVAR_ROUTE_LOGGING_ENABLED: false,
+			django.APPVAR_LOG_LEVEL:             logger.INF,
+			django.APPVAR_LOG_PREFIX:            "myshop",
+			django.APPVAR_LOG_HANDLER:           slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}),
+		}),
+		django.Flag(
+			django.FlagSkipCmds,
+			django.FlagSkipChecks,
+			django.FlagSkipDepsCheck,
+		),
+	)
+	if err := app.Initialize(); err != nil {
+		t.Fatalf("Initialize failed: %v", err)
+	}
+
+	app.Mux.Post("/checkout", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logger.NameSpace("shop").Infof(r.Context(), "processing checkout")
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// 1. Even with APPVAR_ROUTE_LOGGING_ENABLED=false, handler logs include request.ip/method/path.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/checkout", nil)
+	req.RemoteAddr = "203.0.113.5:54321"
+	app.Mux.ServeHTTP(rec, req)
+
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected 1 log line, got %d: %q", len(lines), buf.String())
+	}
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v (%s)", err, lines[0])
+	}
+	reqGroup, _ := entry["request"].(map[string]any)
+	reqID, _ := reqGroup["id"].(string)
+	if _, err := uuid.Parse(reqID); err != nil {
+		t.Fatalf("expected valid UUID request.id, got %q: %v", reqID, err)
+	}
+	if entry["namespace"] != "myshop / shop" || reqGroup["ip"] != "203.0.113.5" || reqGroup["method"] != "POST" || reqGroup["path"] != "/checkout" {
+		t.Fatalf("unexpected request group attrs: %+v", entry)
+	}
+
+	// 2. 404 NotFoundHandler -> ServerError also logs request.id/ip/method/path.
+	buf.Reset()
+	rec404 := httptest.NewRecorder()
+	req404 := httptest.NewRequest(http.MethodGet, "/missing", nil)
+	req404.RemoteAddr = "198.51.100.9:1111"
+	app.Mux.ServeHTTP(rec404, req404)
+
+	entry = nil
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &entry); err != nil {
+		t.Fatalf("invalid 404 JSON: %v (%s)", err, buf.String())
+	}
+	reqGroup, _ = entry["request"].(map[string]any)
+	reqID404, _ := reqGroup["id"].(string)
+	if _, err := uuid.Parse(reqID404); err != nil || reqID404 == reqID {
+		t.Fatalf("expected distinct valid UUID request.id for 404, got %q", reqID404)
+	}
+	if reqGroup["ip"] != "198.51.100.9" || reqGroup["method"] != "GET" || reqGroup["path"] != "/missing" {
+		t.Fatalf("unexpected 404 request group attrs: %+v", entry)
 	}
 }

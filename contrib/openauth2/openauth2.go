@@ -4,8 +4,10 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
 	"github.com/Nigel2392/go-django/contrib/admin/searches"
@@ -29,6 +31,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
@@ -37,6 +40,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
+	"github.com/Nigel2392/mux/v2/middleware/sessions"
 )
 
 const (
@@ -47,6 +51,8 @@ const (
 
 var (
 	App *OpenAuth2AppConfig
+
+	registerOpenAuth2LogExtractorOnce sync.Once
 
 	//go:embed assets/*
 	assets embed.FS
@@ -157,6 +163,17 @@ func NewAppConfig(cnf Config) django.AppConfig {
 	}
 
 	App.Init = func(settings django.Settings, db drivers.Database) error {
+		registerOpenAuth2LogExtractorOnce.Do(func() {
+			logger.RegisterContextExtractor(func(ctx context.Context) []slog.Attr {
+				if s := sessions.SessionFromContext(ctx); s != nil {
+					if uid, ok := s.Get(USER_ID_SESSION_KEY).(uint64); ok && uid > 0 {
+						return []slog.Attr{slog.Uint64("user_id", uid)}
+					}
+				}
+				return nil
+			})
+		})
+
 		//if len(App.Config.AuthConfigurations) == 0 {
 		//	return errors.New("OpenAuth2: No providers configured")
 		//}

@@ -286,6 +286,9 @@ func (a *Application) Register(apps ...any) {
 }
 
 func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Request) {
+	if r != nil && len(logger.ContextAttrs(r.Context())) == 0 {
+		r, _ = attachRequestLogAttrs(r, GetIP(r))
+	}
 	var serverError = except.GetServerError(err)
 	if serverError == nil {
 		a.veryBadServerError(err, w, r)
@@ -293,7 +296,6 @@ func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Requ
 	}
 
 	a.Log.Errorf(r.Context(),
-
 		"Error serving request (%d: %s) %s",
 		serverError.StatusCode(),
 		utils_text.Trunc(r.URL.String(), 75),
@@ -305,7 +307,6 @@ func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Requ
 
 func (a *Application) veryBadServerError(err error, w http.ResponseWriter, r *http.Request) {
 	a.Log.Errorf(r.Context(),
-
 		"An unexpected error occurred: %s (%s)", err, r.URL.String())
 	http.Error(w, "An unexpected error occurred", http.StatusInternalServerError)
 }

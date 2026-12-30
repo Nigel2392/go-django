@@ -4,7 +4,9 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/contrib/admin/icons"
@@ -28,6 +30,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms"
 	"github.com/Nigel2392/go-django/src/forms/fields"
@@ -37,6 +40,7 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
+	"github.com/Nigel2392/mux/v2/middleware/sessions"
 	"github.com/alexedwards/scs/v2"
 )
 
@@ -49,6 +53,8 @@ type AuthApplication struct {
 }
 
 var Auth *AuthApplication = &AuthApplication{}
+
+var registerAuthLogExtractorOnce sync.Once
 
 //go:embed migrations/*
 var migrationFS embed.FS
@@ -130,6 +136,16 @@ func NewAppConfig() django.AppConfig {
 		}
 	}
 	app.Init = func(settings django.Settings) error {
+		registerAuthLogExtractorOnce.Do(func() {
+			logger.RegisterContextExtractor(func(ctx context.Context) []slog.Attr {
+				if s := sessions.SessionFromContext(ctx); s != nil {
+					if uid, ok := s.Get(SESSION_COOKIE_NAME).(uint64); ok && uid > 0 {
+						return []slog.Attr{slog.Uint64("user_id", uid)}
+					}
+				}
+				return nil
+			})
+		})
 
 		loginWithEmail, ok := settings.Get(APPVAR_AUTH_EMAIL_LOGIN)
 		if ok {
