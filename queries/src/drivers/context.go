@@ -45,22 +45,34 @@ func ContextQueryInfo(ctx context.Context) (*QueryInformation, bool) {
 }
 
 func ContextQueryExec[T any](ctx context.Context, driver string, query string, args []any, flags QueryFlag, fn func(ctx context.Context, query string, args ...any) (T, error)) (T, error) {
-	var qi, ok = ContextQueryInfo(ctx)
-	if !ok {
-		return fn(ctx, query, args...)
+	var qi, trackInfo = ContextQueryInfo(ctx)
+	var needTiming = trackInfo || shouldTimeSQL(ctx)
+
+	var start time.Time
+	if needTiming {
+		start = time.Now()
 	}
 
-	var start = time.Now()
 	var result, err = fn(ctx, query, args...)
-	qi.Queries = append(qi.Queries, &Query{
-		Context:   qi,
-		Driver:    driver,
-		Query:     query,
-		Args:      args,
-		Error:     err,
-		Start:     start,
-		TimeTaken: time.Since(start),
-		Flags:     flags,
-	})
+
+	var duration time.Duration
+	if needTiming {
+		duration = time.Since(start)
+	}
+
+	if trackInfo {
+		qi.Queries = append(qi.Queries, &Query{
+			Context:   qi,
+			Driver:    driver,
+			Query:     query,
+			Args:      args,
+			Error:     err,
+			Start:     start,
+			TimeTaken: duration,
+			Flags:     flags,
+		})
+	}
+
+	logQuery(ctx, driver, flags, duration, err, query, args...)
 	return result, err
 }

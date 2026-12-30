@@ -2,19 +2,26 @@ package drivers
 
 import (
 	"context"
-	"sync"
+	"database/sql"
+	"errors"
+	"time"
 
 	"github.com/Nigel2392/go-django/src/core/logger"
+	"github.com/jackc/pgx/v5"
 )
 
 var (
-	LOG_SQL_QUERIES   = true
-	LOG_SQL_NAMESPACE = "SQL"
+	LOG_SQL_QUERIES        = true
+	LOG_SQL_NAMESPACE      = "SQL"
+	LOG_SQL_SLOW_THRESHOLD time.Duration
 )
 
 var canLogContextKey = dbContextKey{"db.canLogSQL"}
 
 func canLogSQL(ctx context.Context) bool {
+	if ctx == nil {
+		return LOG_SQL_QUERIES
+	}
 	var value = ctx.Value(canLogContextKey)
 	if value == nil {
 		return LOG_SQL_QUERIES
@@ -28,25 +35,43 @@ func canLogSQL(ctx context.Context) bool {
 	return boolean
 }
 
-func wasLogged(level logger.LogLevel) bool {
-	return logger.GetLevel() <= level
+func getLogger() logger.Log {
+	return logger.NameSpace(LOG_SQL_NAMESPACE)
 }
 
-var (
-	_getLogger func() logger.Log = sync.OnceValue(func() logger.Log {
-		return logger.NameSpace(LOG_SQL_NAMESPACE)
-	})
-)
+func wasLogged(level logger.LogLevel) bool {
+	return getLogger().GetLevel() <= level
+}
 
-func getLogger() logger.Log {
-	if log := _getLogger(); log != nil {
-		return log
+func shouldTimeSQL(ctx context.Context) bool {
+	if !canLogSQL(ctx) {
+		return false
 	}
+	lvl := getLogger().GetLevel()
+	if lvl <= logger.DBG {
+		return true
+	}
+	return LOG_SQL_SLOW_THRESHOLD > 0 && lvl <= logger.WRN
+}
 
-	return &logger.Logger{}
+func shouldCaptureQuery(ctx context.Context) bool {
+	if _, ok := ContextQueryInfo(ctx); ok {
+		return true
+	}
+	return canLogSQL(ctx) && getLogger().GetLevel() <= logger.ERR
+}
+
+func isIgnoredRollbackErr(flags QueryFlag, err error) bool {
+	if flags != Q_TROLLBACK || err == nil {
+		return false
+	}
+	return errors.Is(err, sql.ErrTxDone) || errors.Is(err, pgx.ErrTxClosed)
 }
 
 func ContextLogIsTx(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
 	b, ok := ctx.Value(txContextKey).(*bool)
 	return (b != nil && ok && *b)
 }
@@ -55,44 +80,67 @@ func ContextLogMarkTx(ctx context.Context, mark *bool) context.Context {
 	return context.WithValue(ctx, txContextKey, mark)
 }
 
-// LogSQL logs the SQL query and its arguments if logging is enabled in the context.
-//
-// It logs the query with the source of the query (from) and the error if it exists.
-//
-// If the error is not nil, it logs an error message; otherwise, it logs a debug message.
-func LogSQL(ctx context.Context, from string, err error, query string, args ...any) (logged bool) {
-	if err != nil {
-		if !wasLogged(logger.ERR) {
-			return false
-		}
-	} else if !wasLogged(logger.DBG) {
+func logQuery(
+	ctx context.Context,
+	driver string,
+	flags QueryFlag,
+	duration time.Duration,
+	err error,
+	query string,
+	args ...any,
+) (logged bool) {
+	if isIgnoredRollbackErr(flags, err) {
 		return false
 	}
-
 	if !canLogSQL(ctx) {
 		return false
 	}
 
+	level := logger.DBG
+	switch {
+	case err != nil:
+		level = logger.ERR
+	case LOG_SQL_SLOW_THRESHOLD > 0 && duration >= LOG_SQL_SLOW_THRESHOLD:
+		level = logger.WRN
+	}
+
 	log := getLogger()
-	if log == nil {
+	if log == nil || log.GetLevel() > level {
 		return false
 	}
 
-	var txStr string
+	attrs := make([]any, 0, 12)
+	if driver != "" {
+		attrs = append(attrs, "driver", driver)
+	}
+	if flags != Q_UNKNOWN {
+		attrs = append(attrs, "op", flags.String())
+	}
+	if duration > 0 {
+		attrs = append(attrs, "duration", duration)
+	}
 	if ContextLogIsTx(ctx) {
-		txStr = "TX."
+		attrs = append(attrs, "tx", true)
 	}
-
+	if len(args) > 0 {
+		attrs = append(attrs, "args", args)
+	}
 	if err != nil {
-		log.Errorf(ctx, "[%s%s.Query]: %s: %s %v", txStr, from, err.Error(), query, args)
-		return true
+		attrs = append(attrs, "err", err)
 	}
 
-	log.Debugf(ctx, "[%s%s.Query]: %s %v", txStr, from, query, args)
+	log.With(attrs...).
+		Log(ctx, level, query)
 	return true
 }
 
-// SetLogSQL sets the logging flag for SQL queries in the context.
+// LogSQL logs a SQL query and its arguments if SQL logging is enabled for ctx.
+// If err is non-nil it logs at ERR; otherwise at DBG.
+func LogSQL(ctx context.Context, from string, err error, query string, args ...any) (logged bool) {
+	return logQuery(ctx, from, Q_UNKNOWN, 0, err, query, args...)
+}
+
+// SetLogSQLContext sets the logging flag for SQL queries in the context.
 //
 // It allows you to enable or disable SQL query logging for the current context.
 func SetLogSQLContext(ctx context.Context, log bool) context.Context {
@@ -111,10 +159,10 @@ func LogSQLScope(ctx context.Context, log bool, fn func(context.Context) error) 
 	var err = fn(newCtx)
 	var logged = canLogSQL(newCtx) && wasLogged(logger.DBG)
 
-	// probably should do this only when query could be logged? right?
 	if err != nil && log && logged {
 		if w := getLogger(); w != nil {
-			w.Errorf(newCtx, "Error in LogSQLScope: %v", err)
+			w.With("err", err).
+				Error(newCtx, "error in LogSQLScope")
 		}
 	}
 

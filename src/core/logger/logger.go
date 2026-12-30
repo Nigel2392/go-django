@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"os"
 	"reflect"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -162,16 +160,17 @@ func (lw *LogWriter) Write(p []byte) (n int, err error) {
 	if lw.Logger == nil {
 		return 0, ErrOutputInvalid
 	}
-	if !lw.Logger.enabled(lw.Logger.effectiveContext(), lw.Level) {
+	c := lw.Logger.effectiveContext()
+	if !lw.Logger.enabled(c, lw.Level) {
 		return len(p), nil
 	}
 	out := lw.Logger.Output(lw.Level)
 	if out == nil || out == io.Discard {
 		return len(p), nil
 	}
-	st := lw.Logger.ensureState()
-	st.writeMu.Lock()
-	defer st.writeMu.Unlock()
+	root := lw.Logger.ensureRoot()
+	root.writeMu.Lock()
+	defer root.writeMu.Unlock()
 
 	var b bytes.Buffer
 	lw.Logger.writePrefix(lw.Level, &b)
@@ -189,7 +188,7 @@ type Log interface {
 	// PWriter returns a new io.Writer that writes to the log output for the given log level with a prefix.
 	PWriter(label string, level LogLevel) io.Writer
 
-	// NameSpace returns a new Log with the given label as the prefix.
+	// NameSpace returns a Log for the given child namespace node in the logger tree.
 	NameSpace(label string) Log
 
 	// With returns a derived Log carrying structured slog key-value pairs or slog.Attr values.
@@ -217,7 +216,7 @@ type Log interface {
 	// Log messages with a log level lower than the current log level will not be written.
 	SetLevel(level LogLevel)
 
-	// SetNamespaceLevel sets a dynamic level override for a specific namespace (e.g. "SQL", "trans").
+	// SetNamespaceLevel sets a dynamic level override for a specific namespace (e.g. "SQL", "shop / payments").
 	SetNamespaceLevel(namespace string, level LogLevel)
 
 	// AddNamespaceHandler registers an additional slog.Handler that receives log records
@@ -279,8 +278,7 @@ func WithLevel(level LogLevel) Option {
 // WithPrefix sets the root namespace/prefix.
 func WithPrefix(prefix string) Option {
 	return func(l *Logger) {
-		l.Prefix = prefix
-		l.resolved.Store(nil)
+		l.setPrefix(prefix)
 	}
 }
 
@@ -299,41 +297,18 @@ func WithNamespaceHandler(namespace string, h slog.Handler) Option {
 	}
 }
 
-type stateSnapshot struct {
-	gen               uint64
-	level             LogLevel
-	namespaceLevels   map[string]LogLevel
-	namespaceHandlers map[string][]slog.Handler
-	outDebug          io.Writer
-	outInfo           io.Writer
-	outWarn           io.Writer
-	outError          io.Writer
-	handler           slog.Handler
+type consoleOutputs struct {
+	debug, info, warn, err io.Writer
 }
 
-type loggerState struct {
-	mu       sync.Mutex
-	writeMu  sync.Mutex
-	levelVar slog.LevelVar
-	snap     atomic.Pointer[stateSnapshot]
-}
-
-type resolvedLogger struct {
-	gen            uint64
-	effectiveLevel LogLevel
-	rootHandler    slog.Handler
-	extraHandlers  []slog.Handler
-	rootIsConsole  bool
-	isConsoleOnly  bool
-}
-
-// Logger is a slog-backed structured & formatted logger supporting live dynamic levels,
-// per-namespace overrides, context extractors, secret redaction, and pluggable slog.Handlers.
+// Logger is a node in a statically built namespace tree supporting dynamic per-node levels,
+// per-namespace slog.Handler fan-out, context extractors, secret redaction, and pluggable
+// slog.Handler backends.
 type Logger struct {
-	// Level is the initial log level (mutations via SetLevel update shared state dynamically).
+	// Level is the initial log level (mutations via SetLevel update the node atomically).
 	Level LogLevel
 
-	// Prefix is the namespace/prefix for each log message.
+	// Prefix is the display prefix for this node (e.g. "django / shop / payments").
 	Prefix string
 
 	// Suffix is an optional suffix appended to console log messages.
@@ -342,7 +317,7 @@ type Logger struct {
 	// OutputTime displays a timestamp alongside console log messages.
 	OutputTime bool
 
-	// Outputs for the default console handler.
+	// Outputs for the default console writer (on root).
 	OutputDebug io.Writer
 	OutputInfo  io.Writer
 	OutputWarn  io.Writer
@@ -351,23 +326,30 @@ type Logger struct {
 	// WrapPrefix optionally transforms/colorizes the console prefix.
 	WrapPrefix func(context.Context, LogLevel, string) string
 
-	// Context binds a request/operation context for context extractors and slog handlers.
+	// Context binds a default context for context extractors and slog handlers.
 	Context context.Context
 
-	// Handler overrides the default ConsoleHandler with any slog.Handler
+	// Handler overrides the default console writer with any slog.Handler
 	// (e.g., slog.NewJSONHandler, slog.NewMultiHandler, OTel).
 	Handler slog.Handler
 
-	stateMu    sync.Mutex
-	state      atomic.Pointer[loggerState]
-	resolved   atomic.Pointer[resolvedLogger]
-	namespaces []string
-	groups     []string
-	attrs      []slog.Attr
+	// Tree structure: built lazily as namespaces are accessed and reused across calls.
+	segment       string
+	parent        *Logger
+	root          atomic.Pointer[Logger]
+	mu            sync.RWMutex
+	children      map[string]*Logger
+	level         atomic.Int32 // -1 = inherit from parent
+	extraHandlers atomic.Pointer[[]slog.Handler]
+
+	// Root-only fields (accessed via ensureRoot()).
+	writeMu        sync.Mutex
+	outputs        atomic.Pointer[consoleOutputs]
+	wrappedHandler slog.Handler
 }
 
-// New constructs a Logger backed by any slog.Handler (wrapped with context extraction
-// and safety.IsSecretField redaction). If handler is nil, a default ConsoleHandler is used.
+// New constructs a root Logger backed by any slog.Handler (wrapped with context extraction
+// and safety.IsSecretField redaction). If handler is nil, the default console writer is used.
 func New(handler slog.Handler, opts ...Option) *Logger {
 	l := &Logger{
 		Level:       INF,
@@ -379,7 +361,7 @@ func New(handler slog.Handler, opts ...Option) *Logger {
 		WrapPrefix:  ColoredLogWrapper,
 		Handler:     handler,
 	}
-	l.ensureState()
+	l.ensureRoot()
 	for _, opt := range opts {
 		if opt != nil {
 			opt(l)
@@ -388,337 +370,273 @@ func New(handler slog.Handler, opts ...Option) *Logger {
 	return l
 }
 
-func (l *Logger) ensureState() *loggerState {
-	if st := l.state.Load(); st != nil {
-		return st
+func (l *Logger) ensureRoot() *Logger {
+	if r := l.root.Load(); r != nil {
+		return r
 	}
-	l.stateMu.Lock()
-	defer l.stateMu.Unlock()
-	if st := l.state.Load(); st != nil {
-		return st
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if r := l.root.Load(); r != nil {
+		return r
 	}
+	l.level.Store(int32(l.Level))
 	outDebug, outInfo, outWarn, outError := resolveOutputs(
 		l.OutputDebug, l.OutputInfo, l.OutputWarn, l.OutputError,
 	)
-	st := &loggerState{}
-	st.levelVar.Set(l.Level.SlogLevel())
-	st.snap.Store(&stateSnapshot{
-		gen:      1,
-		level:    l.Level,
-		outDebug: outDebug,
-		outInfo:  outInfo,
-		outWarn:  outWarn,
-		outError: outError,
-		handler:  WrapHandler(l.Handler),
+	l.outputs.Store(&consoleOutputs{
+		debug: outDebug,
+		info:  outInfo,
+		warn:  outWarn,
+		err:   outError,
 	})
-	l.state.Store(st)
-	return st
+	l.wrappedHandler = l.Handler
+	l.root.Store(l)
+	return l
 }
 
-func (l *Logger) resolve() *resolvedLogger {
-	st := l.ensureState()
-	snap := st.snap.Load()
-	if r := l.resolved.Load(); r != nil && r.gen == snap.gen {
-		return r
+func (l *Logger) setPrefix(prefix string) {
+	l.ensureRoot()
+	l.mu.Lock()
+	l.Prefix = prefix
+	children := l.children
+	l.mu.Unlock()
+	for _, c := range children {
+		c.refreshPrefix(prefix)
 	}
-	return l.rebuildResolved(st, snap)
 }
 
-func (l *Logger) rebuildResolved(st *loggerState, snap *stateSnapshot) *resolvedLogger {
-	effectiveLevel := snap.level
-	if len(snap.namespaceLevels) > 0 {
-		found := false
-		for i := len(l.namespaces); i > 0; i-- {
-			if override, ok := snap.namespaceLevels[strings.Join(l.namespaces[:i], " / ")]; ok {
-				effectiveLevel = override
-				found = true
-				break
-			}
-			if override, ok := snap.namespaceLevels[l.namespaces[i-1]]; ok {
-				effectiveLevel = override
-				found = true
-				break
-			}
-		}
-		if !found && l.Prefix != "" {
-			if override, ok := snap.namespaceLevels[l.Prefix]; ok {
-				effectiveLevel = override
-			}
-		}
-	}
-
-	var rootHandler slog.Handler
-	rootIsConsole := snap.handler == nil
-	if !rootIsConsole {
-		rootHandler = l.withRecordMeta(snap.handler, true)
+func (l *Logger) refreshPrefix(parentPrefix string) {
+	l.mu.Lock()
+	if parentPrefix != "" {
+		l.Prefix = parentPrefix + " / " + l.segment
 	} else {
-		outDebug, outInfo, outWarn, outError := resolveOutputs(snap.outDebug, snap.outInfo, snap.outWarn, snap.outError)
-		ch := &ConsoleHandler{
-			mu:          &st.writeMu,
-			level:       effectiveLevel,
-			prefix:      l.Prefix,
-			suffix:      l.Suffix,
-			outputTime:  l.OutputTime,
-			timeFormat:  "2006-01-02 15:04:05",
-			wrapPrefix:  l.WrapPrefix,
-			outputDebug: outDebug,
-			outputInfo:  outInfo,
-			outputWarn:  outWarn,
-			outputError: outError,
-		}
-		rootHandler = l.withRecordMeta(WrapHandler(ch), false)
+		l.Prefix = l.segment
 	}
-
-	var extraHandlers []slog.Handler
-	if len(snap.namespaceHandlers) > 0 {
-		rawExtra := l.matchingNamespaceHandlers(snap.namespaceHandlers)
-		if len(rawExtra) > 0 {
-			extraHandlers = make([]slog.Handler, len(rawExtra))
-			for i, eh := range rawExtra {
-				extraHandlers[i] = l.withRecordMeta(eh, true)
-			}
-		}
+	prefix := l.Prefix
+	children := l.children
+	l.mu.Unlock()
+	for _, c := range children {
+		c.refreshPrefix(prefix)
 	}
-
-	r := &resolvedLogger{
-		gen:            snap.gen,
-		effectiveLevel: effectiveLevel,
-		rootHandler:    rootHandler,
-		extraHandlers:  extraHandlers,
-		rootIsConsole:  rootIsConsole,
-		isConsoleOnly:  rootIsConsole && len(extraHandlers) == 0,
-	}
-	l.resolved.Store(r)
-	return r
 }
 
-// SetOutput sets the output for the given log level across this logger and all derived namespaces.
+func (l *Logger) getOrCreateChild(root *Logger, seg string) *Logger {
+	l.mu.RLock()
+	if c, ok := l.children[seg]; ok {
+		l.mu.RUnlock()
+		return c
+	}
+	l.mu.RUnlock()
+
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if c, ok := l.children[seg]; ok {
+		return c
+	}
+	if l.children == nil {
+		l.children = make(map[string]*Logger, 4)
+	}
+	prefix := seg
+	if l.Prefix != "" {
+		prefix = l.Prefix + " / " + seg
+	}
+	c := &Logger{
+		Prefix:  prefix,
+		segment: seg,
+		parent:  l,
+	}
+	c.level.Store(-1)
+	c.root.Store(root)
+	l.children[seg] = c
+	return c
+}
+
+func (l *Logger) child(label string) *Logger {
+	if label == "" {
+		return l
+	}
+	root := l.ensureRoot()
+	if !strings.Contains(label, " / ") {
+		if l == root && root.Prefix != "" && label == root.Prefix {
+			return l
+		}
+		return l.getOrCreateChild(root, label)
+	}
+	cur := l
+	first := true
+	for seg := range strings.SplitSeq(label, " / ") {
+		if seg == "" {
+			continue
+		}
+		if first && cur == root && root.Prefix != "" && seg == root.Prefix {
+			first = false
+			continue
+		}
+		first = false
+		cur = cur.getOrCreateChild(root, seg)
+	}
+	return cur
+}
+
+// SetOutput sets the output for the given log level across this logger tree.
 func (l *Logger) SetOutput(level LogLevel, w io.Writer) {
-	st := l.ensureState()
-	st.mu.Lock()
-	next := *st.snap.Load()
-	next.gen++
+	root := l.ensureRoot()
+	root.mu.Lock()
 	switch level {
 	case DBG:
-		next.outDebug = w
-		l.OutputDebug = w
+		root.OutputDebug = w
 	case INF:
-		next.outInfo = w
-		l.OutputInfo = w
+		root.OutputInfo = w
 	case WRN:
-		next.outWarn = w
-		l.OutputWarn = w
+		root.OutputWarn = w
 	case ERR:
-		next.outError = w
-		l.OutputError = w
+		root.OutputError = w
 	case OutputAll:
-		next.outDebug = w
-		next.outInfo = w
-		next.outWarn = w
-		next.outError = w
-		l.OutputDebug = w
-		l.OutputInfo = w
-		l.OutputWarn = w
-		l.OutputError = w
+		root.OutputDebug = w
+		root.OutputInfo = w
+		root.OutputWarn = w
+		root.OutputError = w
 	}
-	st.snap.Store(&next)
-	st.mu.Unlock()
+	outDebug, outInfo, outWarn, outError := resolveOutputs(
+		root.OutputDebug, root.OutputInfo, root.OutputWarn, root.OutputError,
+	)
+	root.outputs.Store(&consoleOutputs{
+		debug: outDebug,
+		info:  outInfo,
+		warn:  outWarn,
+		err:   outError,
+	})
+	root.mu.Unlock()
 }
 
 // Output returns the configured io.Writer for the given log level.
 func (l *Logger) Output(level LogLevel) io.Writer {
-	snap := l.ensureState().snap.Load()
-	outDebug, outInfo, outWarn, outError := resolveOutputs(snap.outDebug, snap.outInfo, snap.outWarn, snap.outError)
-
+	outs := l.ensureRoot().outputs.Load()
 	switch {
 	case level <= DBG:
-		return outDebug
+		return outs.debug
 	case level == INF:
-		return outInfo
+		return outs.info
 	case level == WRN:
-		return outWarn
+		return outs.warn
 	default:
-		return outError
+		return outs.err
 	}
 }
 
-// SetLevel dynamically updates the minimum log level for this logger and all derived namespaces.
+// SetLevel dynamically updates the minimum log level for this node and any descendants
+// that inherit from it.
 func (l *Logger) SetLevel(level LogLevel) {
-	st := l.ensureState()
-	st.mu.Lock()
-	next := *st.snap.Load()
-	next.gen++
-	next.level = level
-	st.levelVar.Set(level.SlogLevel())
-	st.snap.Store(&next)
-	st.mu.Unlock()
+	l.ensureRoot()
+	l.level.Store(int32(level))
 	l.Level = level
 }
 
-// GetLevel retrieves the effective minimum log level for this logger (respecting namespace
-// and parent-namespace overrides from most specific to least specific).
+// GetLevel retrieves the effective minimum log level for this node by walking up the tree.
 func (l *Logger) GetLevel() LogLevel {
-	return l.resolve().effectiveLevel
+	l.ensureRoot()
+	for n := l; n != nil; n = n.parent {
+		if lvl := n.level.Load(); lvl >= 0 {
+			return LogLevel(lvl)
+		}
+	}
+	return INF
 }
 
-// SetNamespaceLevel sets a dynamic minimum log level override for a specific namespace.
+// SetNamespaceLevel sets a dynamic minimum log level override for a specific namespace path
+// (e.g. "SQL", "shop", "shop / payments").
 func (l *Logger) SetNamespaceLevel(namespace string, level LogLevel) {
 	if namespace == "" {
 		l.SetLevel(level)
 		return
 	}
-	st := l.ensureState()
-	st.mu.Lock()
-	prev := st.snap.Load()
-	next := *prev
-	next.gen++
-	nextLevels := make(map[string]LogLevel, len(prev.namespaceLevels)+1)
-	maps.Copy(nextLevels, prev.namespaceLevels)
-	nextLevels[namespace] = level
-	next.namespaceLevels = nextLevels
-	st.snap.Store(&next)
-	st.mu.Unlock()
+	l.child(namespace).SetLevel(level)
 }
 
 // AddNamespaceHandler registers an additional slog.Handler (wrapped with context extraction
-// and safety.IsSecretField redaction) that receives records for namespace and any of its
-// sub-namespaces alongside the root handler. An empty namespace matches all records.
+// and safety.IsSecretField redaction) on the given namespace node. Records logged to that
+// namespace or any of its descendants are fanned out to it alongside the root handler.
+// An empty namespace attaches the handler to this node (all descendants when called on root).
 func (l *Logger) AddNamespaceHandler(namespace string, h slog.Handler) {
 	if h == nil {
 		return
 	}
-	st := l.ensureState()
-	st.mu.Lock()
-	prev := st.snap.Load()
-	next := *prev
-	next.gen++
-	nextHandlers := make(map[string][]slog.Handler, len(prev.namespaceHandlers)+1)
-	maps.Copy(nextHandlers, prev.namespaceHandlers)
-	existing := prev.namespaceHandlers[namespace]
-	updated := make([]slog.Handler, len(existing)+1)
-	copy(updated, existing)
-	updated[len(existing)] = WrapHandler(h)
-	nextHandlers[namespace] = updated
-	next.namespaceHandlers = nextHandlers
-	st.snap.Store(&next)
-	st.mu.Unlock()
+	l.ensureRoot()
+	target := l
+	if namespace != "" {
+		target = l.child(namespace)
+	}
+	target.addHandler(h)
 }
 
-func (l *Logger) matchingNamespaceHandlers(m map[string][]slog.Handler) []slog.Handler {
-	var (
-		matched []slog.Handler
-		seen    []string
-	)
-	addKey := func(k string) {
-		hs, ok := m[k]
-		if !ok || len(hs) == 0 {
-			return
-		}
-		if slices.Contains(seen, k) {
-			return
-		}
-		seen = append(seen, k)
-		matched = append(matched, hs...)
-	}
-
-	addKey("")
-	for i := 1; i <= len(l.namespaces); i++ {
-		addKey(strings.Join(l.namespaces[:i], " / "))
-		if i > 1 {
-			addKey(l.namespaces[i-1])
-		}
-	}
-	if l.Prefix != "" {
-		if strings.Contains(l.Prefix, " / ") {
-			parts := strings.Split(l.Prefix, " / ")
-			for i := 1; i <= len(parts); i++ {
-				addKey(strings.Join(parts[:i], " / "))
-			}
-		} else {
-			addKey(l.Prefix)
-		}
-	}
-	return matched
-}
-
-// Copy returns a derived logger sharing live level/output/handler state with l.
-func (l *Logger) Copy() *Logger {
-	st := l.ensureState()
-	cp := &Logger{
-		Level:       l.GetLevel(),
-		Prefix:      l.Prefix,
-		Suffix:      l.Suffix,
-		OutputTime:  l.OutputTime,
-		WrapPrefix:  l.WrapPrefix,
-		OutputDebug: l.OutputDebug,
-		OutputInfo:  l.OutputInfo,
-		OutputWarn:  l.OutputWarn,
-		OutputError: l.OutputError,
-		Context:     l.Context,
-		Handler:     l.Handler,
-		namespaces:  slices.Clone(l.namespaces),
-		groups:      slices.Clone(l.groups),
-		attrs:       slices.Clone(l.attrs),
-	}
-	cp.state.Store(st)
-	return cp
-}
-
-// NameSpace returns a derived Log with label appended to its prefix/namespace,
-// sharing dynamic level and output configuration with its parent.
-func (l *Logger) NameSpace(label string) Log {
-	child := l.Copy()
-	if label == "" {
-		return child
-	}
-	if l.Prefix != "" {
-		child.Prefix = l.Prefix + " / " + label
+func (l *Logger) addHandler(h slog.Handler) {
+	l.mu.Lock()
+	var next []slog.Handler
+	if cur := l.extraHandlers.Load(); cur != nil {
+		next = make([]slog.Handler, len(*cur)+1)
+		copy(next, *cur)
+		next[len(*cur)] = h
 	} else {
-		child.Prefix = label
+		next = []slog.Handler{h}
 	}
-	child.namespaces = append(child.namespaces, label)
-	return child
+	l.extraHandlers.Store(&next)
+	l.mu.Unlock()
 }
 
-// With returns a derived Log with structured slog key-value pairs or slog.Attr values attached.
+// NameSpace returns the cached child *Logger node for label (building tree nodes lazily).
+func (l *Logger) NameSpace(label string) Log {
+	return l.child(label)
+}
+
+// With returns a lightweight scoped Log carrying structured slog key-value pairs or slog.Attr values.
 func (l *Logger) With(args ...any) Log {
 	if len(args) == 0 {
 		return l
 	}
-	child := l.Copy()
-	child.attrs = append(child.attrs, argsToAttrs(args)...)
-	return child
+	attrs := argsToAttrs(args)
+	redactAttrsInPlace(l.effectiveContext(), attrs)
+	return &scopedLogger{
+		Context: l.Context,
+		base:    l,
+		attrs:   attrs,
+	}
 }
 
-// WithGroup returns a derived Log that groups subsequent structured attributes under name.
+// WithGroup returns a lightweight scoped Log that groups subsequent structured attributes under name.
 func (l *Logger) WithGroup(name string) Log {
 	if name == "" {
 		return l
 	}
-	child := l.Copy()
-	child.groups = append(child.groups, name)
-	return child
+	return &scopedLogger{
+		Context: l.Context,
+		base:    l,
+		groups:  []string{name},
+	}
 }
 
-// WithContext returns a derived Log bound to ctx.
+// WithContext returns a lightweight scoped Log bound to ctx (and implementing context.Context).
 func (l *Logger) WithContext(ctx context.Context) Log {
 	if ctx == nil {
 		return l
 	}
-	child := l.Copy()
-	child.Context = ctx
-	return child
+	if l.Context == ctx {
+		return l
+	}
+	return &scopedLogger{
+		Context: ctx,
+		base:    l,
+	}
 }
 
-// Slog returns a *slog.Logger backed by this logger's live handler pipeline.
+// Slog returns a *slog.Logger backed by this logger node.
 func (l *Logger) Slog() *slog.Logger {
-	return slog.New(&loggerBridgeHandler{logger: l})
+	return slog.New(&loggerBridgeHandler{base: l, ctx: l.Context})
 }
 
 // Writer returns a new io.Writer that writes to the log output for the given log level.
 func (l *Logger) Writer(level LogLevel) io.Writer {
 	return &LogWriter{
-		Logger: l.Copy(),
+		Logger: l,
 		Level:  level,
 	}
 }
@@ -726,7 +644,7 @@ func (l *Logger) Writer(level LogLevel) io.Writer {
 // PWriter returns a new io.Writer that writes to the log output for the given log level with a prefix.
 func (l *Logger) PWriter(label string, level LogLevel) io.Writer {
 	return &LogWriter{
-		Logger: l.NameSpace(label).(*Logger),
+		Logger: l.child(label),
 		Level:  level,
 	}
 }
@@ -741,28 +659,28 @@ func (l *Logger) effectiveContext(ctx ...context.Context) context.Context {
 	return context.Background()
 }
 
-func (l *Logger) enabledResolved(ctx context.Context, level LogLevel) *resolvedLogger {
-	r := l.resolve()
-	if level < r.effectiveLevel {
-		return nil
+func (l *Logger) enabled(ctx context.Context, level LogLevel) bool {
+	if level < l.GetLevel() {
+		return false
 	}
-	if r.isConsoleOnly {
-		return r
+	root := l.ensureRoot()
+	if root.wrappedHandler == nil {
+		return true
 	}
 	slogLevel := level.SlogLevel()
-	if r.rootHandler != nil && r.rootHandler.Enabled(ctx, slogLevel) {
-		return r
+	if root.wrappedHandler.Enabled(ctx, slogLevel) {
+		return true
 	}
-	for _, eh := range r.extraHandlers {
-		if eh.Enabled(ctx, slogLevel) {
-			return r
+	for n := l; n != nil; n = n.parent {
+		if hs := n.extraHandlers.Load(); hs != nil {
+			for _, eh := range *hs {
+				if eh.Enabled(ctx, slogLevel) {
+					return true
+				}
+			}
 		}
 	}
-	return nil
-}
-
-func (l *Logger) enabled(ctx context.Context, level LogLevel) bool {
-	return l.enabledResolved(ctx, level) != nil
+	return false
 }
 
 func sprintArgs(args []interface{}) string {
@@ -776,104 +694,104 @@ func sprintArgs(args []interface{}) string {
 
 func (l *Logger) Debug(ctx context.Context, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, DBG); r != nil {
-		l.emitResolved(c, r, DBG, 2, sprintArgs(args))
+	if l.enabled(c, DBG) {
+		l.emit(c, DBG, sprintArgs(args), nil, nil)
 	}
 }
 
 func (l *Logger) Info(ctx context.Context, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, INF); r != nil {
-		l.emitResolved(c, r, INF, 2, sprintArgs(args))
+	if l.enabled(c, INF) {
+		l.emit(c, INF, sprintArgs(args), nil, nil)
 	}
 }
 
 func (l *Logger) Warn(ctx context.Context, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, WRN); r != nil {
-		l.emitResolved(c, r, WRN, 2, sprintArgs(args))
+	if l.enabled(c, WRN) {
+		l.emit(c, WRN, sprintArgs(args), nil, nil)
 	}
 }
 
 func (l *Logger) Error(ctx context.Context, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, ERR); r != nil {
-		l.emitResolved(c, r, ERR, 2, sprintArgs(args))
+	if l.enabled(c, ERR) {
+		l.emit(c, ERR, sprintArgs(args), nil, nil)
 	}
 }
 
 func (l *Logger) Fatal(ctx context.Context, errorcode int, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, CRIT); r != nil {
-		l.emitResolved(c, r, CRIT, 2, sprintArgs(args))
+	if l.enabled(c, CRIT) {
+		l.emit(c, CRIT, sprintArgs(args), nil, nil)
 	}
 	os.Exit(errorcode)
 }
 
 func (l *Logger) Debugf(ctx context.Context, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, DBG); r != nil {
-		l.emitResolved(c, r, DBG, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, DBG) {
+		l.emit(c, DBG, fmt.Sprintf(format, args...), nil, nil)
 	}
 }
 
 func (l *Logger) Infof(ctx context.Context, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, INF); r != nil {
-		l.emitResolved(c, r, INF, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, INF) {
+		l.emit(c, INF, fmt.Sprintf(format, args...), nil, nil)
 	}
 }
 
 func (l *Logger) Warnf(ctx context.Context, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, WRN); r != nil {
-		l.emitResolved(c, r, WRN, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, WRN) {
+		l.emit(c, WRN, fmt.Sprintf(format, args...), nil, nil)
 	}
 }
 
 func (l *Logger) Errorf(ctx context.Context, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, ERR); r != nil {
-		l.emitResolved(c, r, ERR, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, ERR) {
+		l.emit(c, ERR, fmt.Sprintf(format, args...), nil, nil)
 	}
 }
 
 func (l *Logger) Fatalf(ctx context.Context, errorcode int, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, CRIT); r != nil {
-		l.emitResolved(c, r, CRIT, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, CRIT) {
+		l.emit(c, CRIT, fmt.Sprintf(format, args...), nil, nil)
 	}
 	os.Exit(errorcode)
 }
 
 func (l *Logger) Log(ctx context.Context, level LogLevel, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, level); r != nil {
-		l.emitResolved(c, r, level, 2, sprintArgs(args))
+	if l.enabled(c, level) {
+		l.emit(c, level, sprintArgs(args), nil, nil)
 	}
 }
 
 func (l *Logger) Logf(ctx context.Context, level LogLevel, format string, args ...interface{}) {
 	c := l.effectiveContext(ctx)
-	if r := l.enabledResolved(c, level); r != nil {
-		l.emitResolved(c, r, level, 2, fmt.Sprintf(format, args...))
+	if l.enabled(c, level) {
+		l.emit(c, level, fmt.Sprintf(format, args...), nil, nil)
 	}
 }
 
 func (l *Logger) WriteString(s string) (int, error) {
 	c := l.effectiveContext()
-	r := l.resolve()
-	level := r.effectiveLevel
+	level := l.GetLevel()
 	if level < DBG || level > CRIT {
 		level = INF
 	}
-	if r := l.enabledResolved(c, level); r != nil {
-		l.emitResolved(c, r, level, 2, s)
+	if l.enabled(c, level) {
+		l.emit(c, level, s, nil, nil)
 	}
 	return len(s), nil
 }
 
 func (l *Logger) writePrefix(level LogLevel, w io.Writer) {
+	root := l.ensureRoot()
 	var b bytes.Buffer
 	b.WriteByte('[')
 	b.WriteString(level.String())
@@ -881,64 +799,147 @@ func (l *Logger) writePrefix(level LogLevel, w io.Writer) {
 		b.WriteString(" / ")
 		b.WriteString(l.Prefix)
 	}
-	if l.OutputTime {
+	if root.OutputTime {
 		b.WriteString(" / ")
 		b.WriteString(time.Now().Format("2006-01-02 15:04:05"))
 	}
 	b.WriteString("]: ")
 
 	prefix := b.String()
-	if l.WrapPrefix != nil {
-		prefix = l.WrapPrefix(l.effectiveContext(), level, prefix)
+	if root.WrapPrefix != nil {
+		prefix = root.WrapPrefix(l.effectiveContext(), level, prefix)
 	}
 	_, _ = w.Write([]byte(prefix))
 }
 
 func (l *Logger) writeSuffix(w io.Writer) {
-	if l.Suffix != "" {
+	root := l.ensureRoot()
+	if root.Suffix != "" {
 		_, _ = w.Write([]byte(" "))
-		_, _ = w.Write([]byte(l.Suffix))
+		_, _ = w.Write([]byte(root.Suffix))
 	}
 }
 
-func (l *Logger) emitResolved(ctx context.Context, r *resolvedLogger, level LogLevel, skip int, msg string) {
-	var pc uintptr
-	if !r.isConsoleOnly {
-		var pcs [1]uintptr
-		runtime.Callers(skip+1, pcs[:])
-		pc = pcs[0]
-	}
-	rec := slog.NewRecord(time.Now(), level.SlogLevel(), msg, pc)
-	_ = l.dispatchResolved(ctx, r, rec)
+func (l *Logger) emit(ctx context.Context, level LogLevel, msg string, attrs []slog.Attr, groups []string) {
+	rec := slog.NewRecord(time.Now(), level.SlogLevel(), msg, 0)
+	_ = l.handleRecord(ctx, rec, attrs, groups)
 }
 
-func (l *Logger) withRecordMeta(h slog.Handler, includeNamespace bool) slog.Handler {
-	if includeNamespace && l.Prefix != "" {
+func (l *Logger) writeConsole(ctx context.Context, root *Logger, r slog.Record, attrs []slog.Attr, groups []string) error {
+	lvl := FromSlogLevel(r.Level)
+	out := l.Output(lvl)
+	if out == nil || out == io.Discard {
+		return nil
+	}
+
+	b := consoleBufPool.Get().(*bytes.Buffer)
+	b.Reset()
+	defer func() {
+		if b.Cap() <= 64*1024 {
+			consoleBufPool.Put(b)
+		}
+	}()
+
+	formatConsolePrefix(b, ctx, lvl, l.Prefix, root.OutputTime, "2006-01-02 15:04:05", root.WrapPrefix, r.Time)
+	b.WriteString(r.Message)
+
+	for _, a := range attrs {
+		appendAttr(b, "", a)
+	}
+
+	var recPrefix string
+	for _, g := range groups {
+		if g != "" {
+			recPrefix += g + "."
+		}
+	}
+	if r.NumAttrs() > 0 {
+		r.Attrs(func(a slog.Attr) bool {
+			appendAttr(b, recPrefix, redactAttr(ctx, a))
+			return true
+		})
+	}
+	if ctx != nil {
+		for _, fn := range loadContextExtractors() {
+			if extracted := fn(ctx); len(extracted) > 0 {
+				for _, a := range extracted {
+					appendAttr(b, recPrefix, redactAttr(ctx, a))
+				}
+			}
+		}
+	}
+
+	if root.Suffix != "" {
+		b.WriteByte(' ')
+		b.WriteString(root.Suffix)
+	}
+	b.WriteByte('\n')
+
+	root.writeMu.Lock()
+	_, err := out.Write(b.Bytes())
+	root.writeMu.Unlock()
+	return err
+}
+
+func (l *Logger) prepareSlogRecord(ctx context.Context, r slog.Record, attrs []slog.Attr, groups []string) slog.Record {
+	ext := loadContextExtractors()
+	needsClean := r.NumAttrs() > 0 || (ctx != nil && len(ext) > 0)
+	needsInlineMeta := len(groups) == 0 && (l.Prefix != "" || len(attrs) > 0)
+	if !needsClean && !needsInlineMeta {
+		return r
+	}
+
+	rec := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	if len(groups) == 0 {
+		if l.Prefix != "" {
+			rec.AddAttrs(slog.String("namespace", l.Prefix))
+		}
+		if len(attrs) > 0 {
+			rec.AddAttrs(attrs...)
+		}
+	}
+	if r.NumAttrs() > 0 {
+		r.Attrs(func(a slog.Attr) bool {
+			rec.AddAttrs(redactAttr(ctx, a))
+			return true
+		})
+	}
+	if ctx != nil {
+		for _, fn := range ext {
+			if extracted := fn(ctx); len(extracted) > 0 {
+				for _, a := range extracted {
+					rec.AddAttrs(redactAttr(ctx, a))
+				}
+			}
+		}
+	}
+	return rec
+}
+
+func (l *Logger) dispatchHandler(ctx context.Context, h slog.Handler, rec slog.Record, attrs []slog.Attr, groups []string) error {
+	if !h.Enabled(ctx, rec.Level) {
+		return nil
+	}
+	if len(groups) == 0 {
+		return h.Handle(ctx, rec)
+	}
+	if l.Prefix != "" {
 		h = h.WithAttrs([]slog.Attr{slog.String("namespace", l.Prefix)})
 	}
-	for _, g := range l.groups {
+	if len(attrs) > 0 {
+		h = h.WithAttrs(attrs)
+	}
+	for _, g := range groups {
 		h = h.WithGroup(g)
 	}
-	if len(l.attrs) > 0 {
-		h = h.WithAttrs(l.attrs)
-	}
-	return h
+	return h.Handle(ctx, rec)
 }
 
-func (l *Logger) handleRecord(ctx context.Context, r slog.Record) error {
+func (l *Logger) handleRecord(ctx context.Context, r slog.Record, attrs []slog.Attr, groups []string) error {
 	if ctx == nil {
 		ctx = l.effectiveContext()
 	}
-	return l.dispatchResolved(ctx, l.resolve(), r)
-}
-
-func (l *Logger) dispatchResolved(ctx context.Context, res *resolvedLogger, r slog.Record) error {
-	if len(res.extraHandlers) == 0 {
-		if res.rootIsConsole || res.rootHandler.Enabled(ctx, r.Level) {
-			return res.rootHandler.Handle(ctx, r)
-		}
-		return nil
-	}
+	root := l.ensureRoot()
 
 	var firstErr error
 	var extraErrs []error
@@ -953,15 +954,35 @@ func (l *Logger) dispatchResolved(ctx context.Context, res *resolvedLogger, r sl
 		}
 	}
 
-	if res.rootIsConsole || res.rootHandler.Enabled(ctx, r.Level) {
-		recordErr(res.rootHandler.Handle(ctx, r.Clone()))
+	var (
+		prepared    bool
+		preparedRec slog.Record
+	)
+	getPrepared := func() slog.Record {
+		if !prepared {
+			preparedRec = l.prepareSlogRecord(ctx, r, attrs, groups)
+			prepared = true
+		}
+		return preparedRec
 	}
 
-	for _, eh := range res.extraHandlers {
-		if !eh.Enabled(ctx, r.Level) {
-			continue
+	if root.wrappedHandler != nil {
+		if root.wrappedHandler.Enabled(ctx, r.Level) {
+			recordErr(l.dispatchHandler(ctx, root.wrappedHandler, getPrepared(), attrs, groups))
 		}
-		recordErr(eh.Handle(ctx, r.Clone()))
+	} else {
+		recordErr(l.writeConsole(ctx, root, r, attrs, groups))
+	}
+
+	for n := l; n != nil; n = n.parent {
+		if hs := n.extraHandlers.Load(); hs != nil {
+			for _, eh := range *hs {
+				if !eh.Enabled(ctx, r.Level) {
+					continue
+				}
+				recordErr(l.dispatchHandler(ctx, eh, getPrepared().Clone(), attrs, groups))
+			}
+		}
 	}
 
 	if len(extraErrs) == 0 {
@@ -970,39 +991,302 @@ func (l *Logger) dispatchResolved(ctx context.Context, res *resolvedLogger, r sl
 	return errors.Join(append([]error{firstErr}, extraErrs...)...)
 }
 
-// loggerBridgeHandler exposes a *Logger as a live slog.Handler for *slog.Logger interop.
+// scopedLogger is a lightweight ephemeral Log wrapper for With/WithGroup/WithContext
+// that also embeds context.Context so IntoContext/FromContext avoid double allocations.
+type scopedLogger struct {
+	context.Context
+	base   *Logger
+	attrs  []slog.Attr
+	groups []string
+}
+
+func (s *scopedLogger) Deadline() (time.Time, bool) {
+	if s.Context == nil {
+		return time.Time{}, false
+	}
+	return s.Context.Deadline()
+}
+
+func (s *scopedLogger) Done() <-chan struct{} {
+	if s.Context == nil {
+		return nil
+	}
+	return s.Context.Done()
+}
+
+func (s *scopedLogger) Err() error {
+	if s.Context == nil {
+		return nil
+	}
+	return s.Context.Err()
+}
+
+func (s *scopedLogger) Value(key any) any {
+	if key == (loggerContextKey{}) {
+		return s
+	}
+	if s.Context == nil {
+		return nil
+	}
+	return s.Context.Value(key)
+}
+
+func (s *scopedLogger) effectiveContext(ctx ...context.Context) context.Context {
+	if len(ctx) > 0 && ctx[0] != nil {
+		return ctx[0]
+	}
+	if s.Context != nil {
+		return s.Context
+	}
+	return s.base.effectiveContext()
+}
+
+func (s *scopedLogger) Writer(level LogLevel) io.Writer {
+	return s.base.Writer(level)
+}
+
+func (s *scopedLogger) PWriter(label string, level LogLevel) io.Writer {
+	return s.base.PWriter(label, level)
+}
+
+func (s *scopedLogger) NameSpace(label string) Log {
+	child := s.base.child(label)
+	if child == s.base {
+		return s
+	}
+	return &scopedLogger{
+		Context: s.Context,
+		base:    child,
+		attrs:   s.attrs,
+		groups:  s.groups,
+	}
+}
+
+func (s *scopedLogger) With(args ...any) Log {
+	if len(args) == 0 {
+		return s
+	}
+	added := argsToAttrs(args)
+	redactAttrsInPlace(s.effectiveContext(), added)
+	for i := len(s.groups) - 1; i >= 0; i-- {
+		added = []slog.Attr{{Key: s.groups[i], Value: slog.GroupValue(added...)}}
+	}
+	merged := make([]slog.Attr, len(s.attrs)+len(added))
+	copy(merged, s.attrs)
+	copy(merged[len(s.attrs):], added)
+	return &scopedLogger{
+		Context: s.Context,
+		base:    s.base,
+		attrs:   merged,
+		groups:  s.groups,
+	}
+}
+
+func (s *scopedLogger) WithGroup(name string) Log {
+	if name == "" {
+		return s
+	}
+	groups := make([]string, len(s.groups)+1)
+	copy(groups, s.groups)
+	groups[len(s.groups)] = name
+	return &scopedLogger{
+		Context: s.Context,
+		base:    s.base,
+		attrs:   s.attrs,
+		groups:  groups,
+	}
+}
+
+func (s *scopedLogger) WithContext(ctx context.Context) Log {
+	if ctx == nil || ctx == s.Context || ctx == s {
+		return s
+	}
+	return &scopedLogger{
+		Context: ctx,
+		base:    s.base,
+		attrs:   s.attrs,
+		groups:  s.groups,
+	}
+}
+
+func (s *scopedLogger) Slog() *slog.Logger {
+	return slog.New(&loggerBridgeHandler{
+		base:   s.base,
+		ctx:    s.Context,
+		attrs:  s.attrs,
+		groups: s.groups,
+	})
+}
+
+func (s *scopedLogger) GetLevel() LogLevel                                  { return s.base.GetLevel() }
+func (s *scopedLogger) SetOutput(level LogLevel, w io.Writer)               { s.base.SetOutput(level, w) }
+func (s *scopedLogger) SetLevel(level LogLevel)                             { s.base.SetLevel(level) }
+func (s *scopedLogger) SetNamespaceLevel(namespace string, level LogLevel)  { s.base.SetNamespaceLevel(namespace, level) }
+func (s *scopedLogger) AddNamespaceHandler(namespace string, h slog.Handler) { s.base.AddNamespaceHandler(namespace, h) }
+
+func (s *scopedLogger) Debug(ctx context.Context, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, DBG) {
+		s.base.emit(c, DBG, sprintArgs(args), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Info(ctx context.Context, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, INF) {
+		s.base.emit(c, INF, sprintArgs(args), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Warn(ctx context.Context, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, WRN) {
+		s.base.emit(c, WRN, sprintArgs(args), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Error(ctx context.Context, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, ERR) {
+		s.base.emit(c, ERR, sprintArgs(args), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Fatal(ctx context.Context, errorcode int, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, CRIT) {
+		s.base.emit(c, CRIT, sprintArgs(args), s.attrs, s.groups)
+	}
+	os.Exit(errorcode)
+}
+
+func (s *scopedLogger) Debugf(ctx context.Context, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, DBG) {
+		s.base.emit(c, DBG, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Infof(ctx context.Context, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, INF) {
+		s.base.emit(c, INF, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Warnf(ctx context.Context, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, WRN) {
+		s.base.emit(c, WRN, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Errorf(ctx context.Context, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, ERR) {
+		s.base.emit(c, ERR, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Fatalf(ctx context.Context, errorcode int, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, CRIT) {
+		s.base.emit(c, CRIT, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+	os.Exit(errorcode)
+}
+
+func (s *scopedLogger) Log(ctx context.Context, level LogLevel, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, level) {
+		s.base.emit(c, level, sprintArgs(args), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) Logf(ctx context.Context, level LogLevel, format string, args ...interface{}) {
+	c := s.effectiveContext(ctx)
+	if s.base.enabled(c, level) {
+		s.base.emit(c, level, fmt.Sprintf(format, args...), s.attrs, s.groups)
+	}
+}
+
+func (s *scopedLogger) WriteString(str string) (int, error) {
+	c := s.effectiveContext()
+	level := s.base.GetLevel()
+	if level < DBG || level > CRIT {
+		level = INF
+	}
+	if s.base.enabled(c, level) {
+		s.base.emit(c, level, str, s.attrs, s.groups)
+	}
+	return len(str), nil
+}
+
+// loggerBridgeHandler exposes a *Logger (and optional scoped attrs/groups) as a slog.Handler.
 type loggerBridgeHandler struct {
-	logger *Logger
+	base   *Logger
+	ctx    context.Context
+	attrs  []slog.Attr
+	groups []string
 }
 
 func (b *loggerBridgeHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return b.logger.enabled(ctx, FromSlogLevel(level))
+	if ctx == nil {
+		ctx = b.ctx
+	}
+	return b.base.enabled(b.base.effectiveContext(ctx), FromSlogLevel(level))
 }
 
 func (b *loggerBridgeHandler) Handle(ctx context.Context, r slog.Record) error {
-	return b.logger.handleRecord(ctx, r)
+	if ctx == nil {
+		ctx = b.ctx
+	}
+	return b.base.handleRecord(b.base.effectiveContext(ctx), r, b.attrs, b.groups)
 }
 
 func (b *loggerBridgeHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
 	if len(attrs) == 0 {
 		return b
 	}
-	child := b.logger.Copy()
-	child.attrs = append(child.attrs, attrs...)
-	return &loggerBridgeHandler{logger: child}
+	added := slices.Clone(attrs)
+	redactAttrsInPlace(b.base.effectiveContext(b.ctx), added)
+	for i := len(b.groups) - 1; i >= 0; i-- {
+		added = []slog.Attr{{Key: b.groups[i], Value: slog.GroupValue(added...)}}
+	}
+	merged := make([]slog.Attr, len(b.attrs)+len(added))
+	copy(merged, b.attrs)
+	copy(merged[len(b.attrs):], added)
+	return &loggerBridgeHandler{
+		base:   b.base,
+		ctx:    b.ctx,
+		attrs:  merged,
+		groups: b.groups,
+	}
+}
+
+func redactAttrsInPlace(ctx context.Context, attrs []slog.Attr) {
+	for i := range attrs {
+		attrs[i] = redactAttr(ctx, attrs[i])
+	}
 }
 
 func (b *loggerBridgeHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return b
 	}
-	child := b.logger.Copy()
-	child.groups = append(child.groups, name)
-	return &loggerBridgeHandler{logger: child}
+	groups := make([]string, len(b.groups)+1)
+	copy(groups, b.groups)
+	groups[len(b.groups)] = name
+	return &loggerBridgeHandler{
+		base:   b.base,
+		ctx:    b.ctx,
+		attrs:  b.attrs,
+		groups: groups,
+	}
 }
 
 func argsToAttrs(args []any) []slog.Attr {
-	var attrs []slog.Attr
+	attrs := make([]slog.Attr, 0, (len(args)+1)/2)
 	for i := 0; i < len(args); {
 		switch x := args[i].(type) {
 		case slog.Attr:

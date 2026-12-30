@@ -2,8 +2,6 @@ package safety
 
 import (
 	"context"
-	"regexp"
-	"strings"
 )
 
 type SecretChecker func(ctx context.Context, fieldName string) (isSecret bool)
@@ -23,7 +21,18 @@ func IsSecretField(ctx context.Context, fieldName string) bool {
 	return false
 }
 
-var fieldname_replace_regex = regexp.MustCompile(`[^a-zA-Z0-9.]`)
+func normalizeFieldName(buf []byte, fieldName string) []byte {
+	for i := 0; i < len(fieldName); i++ {
+		c := fieldName[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+			buf = append(buf, c+('a'-'A'))
+		case (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.':
+			buf = append(buf, c)
+		}
+	}
+	return buf
+}
 
 var secretFields = map[string]struct{}{
 	// Authentication
@@ -99,9 +108,9 @@ var secretFields = map[string]struct{}{
 
 func init() {
 	RegisterChecker(func(ctx context.Context, fieldName string) (isSecret bool) {
-		fieldName = fieldname_replace_regex.ReplaceAllString(fieldName, "")
-		fieldName = strings.ToLower(fieldName)
-		_, isSecret = secretFields[fieldName]
+		var stackBuf [64]byte
+		norm := normalizeFieldName(stackBuf[:0], fieldName)
+		_, isSecret = secretFields[string(norm)]
 		return isSecret
 	})
 }

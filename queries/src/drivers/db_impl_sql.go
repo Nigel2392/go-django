@@ -56,16 +56,14 @@ func (d *queryWrapper[T]) Unwrap() any {
 
 func (d *queryWrapper[T]) QueryContext(ctx context.Context, query string, args ...any) (SQLRows, error) {
 	var res, err = ContextQueryExec(ctx, d.d.Name, query, args, Q_QUERY, d.conn.QueryContext)
-	LogSQL(ctx, "sql.DB", err, query, args...)
 	return &sqlRowsWrapper{Rows: res, d: d.d}, databaseError(d.d, err)
 }
 
 func (d *queryWrapper[T]) QueryRowContext(ctx context.Context, query string, args ...any) SQLRow {
-	var res, err = ContextQueryExec(ctx, d.d.Name, query, args, Q_QUERYROW, func(ctx context.Context, query string, args ...any) (*sql.Row, error) {
+	var res, _ = ContextQueryExec(ctx, d.d.Name, query, args, Q_QUERYROW, func(ctx context.Context, query string, args ...any) (*sql.Row, error) {
 		r := d.conn.QueryRowContext(ctx, query, args...)
 		return r, databaseError(d.d, r.Err())
 	})
-	LogSQL(ctx, "sql.DB", err, query, args...)
 	return &sqlRowWrapper{
 		Row: res,
 		d:   d.d,
@@ -74,7 +72,6 @@ func (d *queryWrapper[T]) QueryRowContext(ctx context.Context, query string, arg
 
 func (d *queryWrapper[T]) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
 	var res, err = ContextQueryExec(ctx, d.d.Name, query, args, Q_EXEC, d.conn.ExecContext)
-	LogSQL(ctx, "sql.DB", err, query, args...)
 	return res, databaseError(d.d, err)
 }
 
@@ -86,7 +83,6 @@ func (d *dbWrapper) Begin(ctx context.Context) (Transaction, error) {
 	var tx, err = ContextQueryExec(ctx, d.d.Name, "BEGIN", nil, Q_TSTART, func(ctx context.Context, query string, args ...any) (*sql.Tx, error) {
 		return d.queryWrapper.conn.BeginTx(ctx, nil)
 	})
-	LogSQL(ctx, "sql.DB", err, "BEGIN")
 	if err != nil {
 		return nil, databaseError(d.d, err)
 	}
@@ -101,7 +97,6 @@ func (d *dbWrapper) Ping(ctx context.Context) error {
 	_, err := ContextQueryExec(ctx, d.d.Name, "PING", nil, Q_PING, func(ctx context.Context, query string, args ...any) (any, error) {
 		return nil, d.queryWrapper.conn.PingContext(ctx)
 	})
-	LogSQL(ctx, "sql.DB", err, "PING")
 	return databaseError(d.d, err)
 }
 
@@ -140,21 +135,17 @@ func (d *txWrapper) ExecContext(ctx context.Context, query string, args ...any) 
 
 func (t *txWrapper) Commit(ctx context.Context) error {
 	defer func() { t.inTx = false }()
-	var _, err = ContextQueryExec(ctx, t.d.Name, "COMMIT", nil, Q_TCOMMIT, func(ctx context.Context, query string, args ...any) (any, error) {
+	var _, err = ContextQueryExec(ContextLogMarkTx(ctx, &t.inTx), t.d.Name, "COMMIT", nil, Q_TCOMMIT, func(ctx context.Context, query string, args ...any) (any, error) {
 		return nil, t.queryWrapper.conn.Commit()
 	})
-	LogSQL(ctx, "sql.Tx", err, "COMMIT")
 	return databaseError(t.d, err)
 }
 
 func (t *txWrapper) Rollback(ctx context.Context) error {
 	defer func() { t.inTx = false }()
-	var _, err = ContextQueryExec(ctx, t.d.Name, "ROLLBACK", nil, Q_TROLLBACK, func(ctx context.Context, query string, args ...any) (any, error) {
+	var _, err = ContextQueryExec(ContextLogMarkTx(ctx, &t.inTx), t.d.Name, "ROLLBACK", nil, Q_TROLLBACK, func(ctx context.Context, query string, args ...any) (any, error) {
 		return nil, t.queryWrapper.conn.Rollback()
 	})
-	if err == nil || !errors.Is(err, sql.ErrTxDone) {
-		LogSQL(ctx, "sql.Tx", err, "ROLLBACK")
-	}
 	return databaseError(t.d, err)
 }
 

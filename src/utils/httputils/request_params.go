@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
-	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/shop/core/shared/signals"
 	"github.com/Nigel2392/go-django/src/core/attrs"
@@ -19,18 +18,8 @@ type (
 	requestParametersContextKey           struct{}
 )
 
-var (
-	_getLogger func() logger.Log = sync.OnceValue(func() logger.Log {
-		return logger.NameSpace("httputils")
-	})
-)
-
 func getLogger() logger.Log {
-	if log := _getLogger(); log != nil {
-		return log
-	}
-
-	return &logger.Logger{}
+	return logger.NameSpace("httputils")
 }
 
 var RequestParameterEmbeddersRegistry = bedmaking.Make[RequestParameterEmbeddersRegistryFunc](bedmaking.Config{

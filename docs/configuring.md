@@ -76,6 +76,13 @@ All built-in settings keys are exported as `APPVAR_*` constants in package `djan
 | `django.APPVAR_REQUESTS_PROXIED` | `"REQUESTS_PROXIED"` | `bool` | Default `false`. Controls proxy header inspection in `django.GetIP` and request logging. |
 | `django.APPVAR_SESSION_MANAGER` | `"SESSION_MANAGER"` | `*scs.SessionManager` | Session manager stored by the `session` app or provided manually. |
 | `django.APPVAR_DISABLE_NOSURF` | `"DISABLE_NOSURF"` | `bool` | Default `false`. Disables automatic `nosurf` CSRF protection middleware when `true`. |
+| `django.APPVAR_LOG_LEVEL` | `"LOG_LEVEL"` | `logger.LogLevel` | Root minimum log level (defaults to `logger.GetLevel()`). See [Logging](./logging.md). |
+| `django.APPVAR_LOG_PREFIX` | `"LOG_PREFIX"` | `string` | Default `"django"`. Root logger prefix/namespace. |
+| `django.APPVAR_LOG_OUTPUT` | `"LOG_OUTPUT"` | `io.Writer` | Default `os.Stdout`. Console output writer when `APPVAR_LOG_HANDLER` is unset. |
+| `django.APPVAR_LOG_HANDLER` | `"LOG_HANDLER"` | `slog.Handler` | Optional `slog.Handler` replacing the default console writer globally (e.g., `slog.NewJSONHandler`). |
+| `django.APPVAR_LOG_NAMESPACE_LEVELS` | `"LOG_NAMESPACE_LEVELS"` | `map[string]logger.LogLevel` | Per-namespace minimum log level overrides (e.g., `"SQL"`, `"shop"`, `"shop / payments"`). |
+| `django.APPVAR_LOG_NAMESPACE_HANDLERS` | `"LOG_NAMESPACE_HANDLERS"` | `map[string]slog.Handler` | Additional `slog.Handler` outputs fanned out for specific namespaces and their descendants alongside the root handler. |
+| `django.APPVAR_LOG_SQL_SLOW_THRESHOLD` | `"LOG_SQL_SLOW_THRESHOLD"` | `time.Duration` | Duration threshold above which SQL queries log at `WRN` level (`0` disables slow-query warnings). |
 | `django.APPVAR_TRANSLATIONS_DEFAULT_LOCALE` | `"TRANSLATIONS_DEFAULT_LOCALE"` | See caveat | Sets `trans.TRANSLATIONS_DEFAULT_LOCALE` during `Initialize()`. |
 | `django.APPVAR_ErrorCode(code int)` | `"HandleErrorCode%d"` | `func(http.ResponseWriter, *http.Request, except.ServerError)` | Custom HTTP error handler function for a specific status code (see [Errors](./errors.md)). |
 
@@ -203,7 +210,7 @@ func main() {
 `django.App(...)` returns an uninitialized `*django.Application`. Calling `app.Initialize()` executes the following steps in exact order:
 
 1. **Already-initialized guard:** If `a.initialized.Load()` is `true`, return `nil` immediately.
-2. **Logger setup:** If `a.Log == nil`, create a default `*logger.Logger` at `logger.GetLevel()`, with `OutputTime: true`, prefix `"django"`, `ColoredLogWrapper`, and `OutputAll` directed to `os.Stdout`, then call `logger.Setup(a.Log)`.
+2. **Logger setup:** If `a.Log == nil`, build the root logger from `APPVAR_LOG_LEVEL`, `APPVAR_LOG_PREFIX`, `APPVAR_LOG_HANDLER` (or default console writer using `APPVAR_LOG_OUTPUT`), apply `APPVAR_LOG_NAMESPACE_LEVELS`, `APPVAR_LOG_NAMESPACE_HANDLERS`, and `APPVAR_LOG_SQL_SLOW_THRESHOLD`, and call `logger.Setup(a.Log)`.
 3. **Settings assertion:** Assert `a.Settings != nil`.
 4. **Startup checks:** Unless `FlagSkipChecks` is set, run `checks.TagSettings` and `checks.TagSecurity` checks and fail if any serious errors occur.
 5. **Mux, default middleware, and static/media routes:** Set `a.Mux.NotFoundHandler` (delegating 404s to `a.ServerError`), register `AllowedHosts`, `loggerMiddleware`, `ContextDataStoreMiddleware`, optional `Recoverer`, and `BufferMiddleware` on `a.Mux`, and mount static (`/static/*`) and media (`/media/*`, when media backends are registered) routes with `MarkStaticRouteMiddleware` via `route.Preprocess`.

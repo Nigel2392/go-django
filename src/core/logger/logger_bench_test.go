@@ -213,3 +213,30 @@ func BenchmarkParallelEnabled(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkNameSpaceLookup(b *testing.B) {
+	var cnt atomic.Int64
+	root := logger.New(&countingHandler{level: slog.LevelDebug, count: &cnt}, logger.WithPrefix("django"))
+	_ = root.NameSpace("shop").NameSpace("payments")
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		_ = root.NameSpace("shop").NameSpace("payments")
+	}
+}
+
+func BenchmarkFromContextDirect(b *testing.B) {
+	var cnt atomic.Int64
+	root := logger.New(&countingHandler{level: slog.LevelDebug, count: &cnt}, logger.WithPrefix("django"))
+	ctx := logger.IntoContext(context.Background(), root.NameSpace("shop"))
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		logger.Ctx(ctx).Info(ctx, "scoped event")
+	}
+	if cnt.Load() != int64(b.N) {
+		b.Fatalf("count = %d, want %d", cnt.Load(), b.N)
+	}
+}

@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/checks"
@@ -86,9 +88,11 @@ func TestAppRootLogSettings(t *testing.T) {
 func TestAppNamespaceHandlersSetting(t *testing.T) {
 	prevGlobal := django.Global
 	prevLogger := logger.Default()
+	prevSlow := drivers.LOG_SQL_SLOW_THRESHOLD
 	t.Cleanup(func() {
 		django.Global = prevGlobal
 		logger.Setup(prevLogger)
+		drivers.LOG_SQL_SLOW_THRESHOLD = prevSlow
 	})
 	if dbtype.IsLocked() {
 		dbtype.TYPES.Unlock()
@@ -98,10 +102,11 @@ func TestAppNamespaceHandlersSetting(t *testing.T) {
 	var consoleBuf, shopBuf bytes.Buffer
 	app := django.App(
 		django.Configure(map[string]any{
-			django.APPVAR_ALLOWED_HOSTS: []string{"*"},
-			django.APPVAR_LOG_LEVEL:     logger.INF,
-			django.APPVAR_LOG_PREFIX:    "gcd",
-			django.APPVAR_LOG_OUTPUT:    &consoleBuf,
+			django.APPVAR_ALLOWED_HOSTS:          []string{"*"},
+			django.APPVAR_LOG_LEVEL:              logger.INF,
+			django.APPVAR_LOG_PREFIX:             "gcd",
+			django.APPVAR_LOG_OUTPUT:             &consoleBuf,
+			django.APPVAR_LOG_SQL_SLOW_THRESHOLD: 250 * time.Millisecond,
 			django.APPVAR_LOG_NAMESPACE_HANDLERS: map[string]slog.Handler{
 				"shop": slog.NewJSONHandler(&shopBuf, &slog.HandlerOptions{Level: slog.LevelDebug}),
 			},
@@ -114,6 +119,9 @@ func TestAppNamespaceHandlersSetting(t *testing.T) {
 	)
 	if err := app.Initialize(); err != nil {
 		t.Fatalf("Initialize failed: %v", err)
+	}
+	if drivers.LOG_SQL_SLOW_THRESHOLD != 250*time.Millisecond {
+		t.Fatalf("LOG_SQL_SLOW_THRESHOLD = %v, want 250ms", drivers.LOG_SQL_SLOW_THRESHOLD)
 	}
 
 	if msgs := checks.RunCheck(t.Context(), checks.TagSettings, app, app.Settings); len(msgs) != 0 {

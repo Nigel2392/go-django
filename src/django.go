@@ -21,6 +21,7 @@ import (
 
 	goErrs "errors"
 
+	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	"github.com/Nigel2392/go-django/src/components"
 	core "github.com/Nigel2392/go-django/src/core"
@@ -557,6 +558,10 @@ func (a *Application) Initialize() error {
 
 		for ns, nsHandler := range djangoapps.CONFIG.Get[map[string]slog.Handler](APPVAR_LOG_NAMESPACE_HANDLERS) {
 			a.Log.AddNamespaceHandler(ns, nsHandler)
+		}
+
+		if slowThreshold := djangoapps.CONFIG.Get[time.Duration](APPVAR_LOG_SQL_SLOW_THRESHOLD); slowThreshold > 0 {
+			drivers.LOG_SQL_SLOW_THRESHOLD = slowThreshold
 		}
 
 		logger.Setup(a.Log)

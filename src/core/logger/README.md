@@ -4,25 +4,40 @@
 
 ---
 
-## Architecture Flow
+## Architecture Flowcharts
+
+### Logger Building &amp; Namespace Tree
 
 ```mermaid
 flowchart TD
-    A["Caller: logger.Infof(ctx, ...) / log.With(...).Errorf(ctx, ...) / slog.InfoContext(ctx, ...)"] --> B{"Logger in ctx?"}
-    B -- "Yes (IntoContext)" --> C["Scoped Logger (namespace + attrs)"]
-    B -- "No" --> D["Global Default() Logger"]
-    C --> E["Resolve effective level (namespace override -> shared LevelVar)"]
+    S1["django.Configure(APPVAR_LOG_*) / logger.New(handler, opts...) / &amp;logger.Logger{...}"] --> R["Root *Logger node (level, outputs/handler, children map)"]
+    R --> G["logger.Setup(root) -> atomic globalLogger + slog.SetDefault(root.Slog())"]
+
+    R --> NS1["NameSpace('shop') / SetNamespaceLevel('shop', DBG) / AddNamespaceHandler('shop', h)"]
+    NS1 --> C1["Cached child *Logger node ('django / shop', parent -> root)"]
+    C1 --> NS2["NameSpace('payments') / SetNamespaceLevel('shop / payments', ERR)"]
+    NS2 --> C2["Cached child *Logger node ('django / shop / payments', parent -> shop)"]
+
+    C1 -. "Repeated NameSpace('shop') call" .-> C1
+    C2 -. "With(attrs...) / WithGroup(g) / WithContext(ctx) / IntoContext(ctx, l)" .-> SC["Ephemeral *scopedLogger (embeds context.Context, base -> *Logger, pre-redacted attrs)"]
+```
+
+### Runtime Log Dispatch
+
+```mermaid
+flowchart TD
+    A["Caller: logger.Infof(ctx, ...) / log.With(...).Warn(ctx, ...) / slog.InfoContext(ctx, ...)"] --> B{"ctx.(*scopedLogger)?"}
+    B -- "Yes (0 allocs)" --> C["*scopedLogger (base -> *Logger tree node + ctx + attrs)"]
+    B -- "No" --> D["ctx.Value lookup or Global Default() *Logger"]
+    C --> E["Walk node -> parent -> root: first atomic level >= 0"]
     D --> E
-    E -- "level < minLevel" --> F["Drop (no allocation)"]
-    E -- "enabled" --> G["Build slog.Record (time, level, msg, PC)"]
-    G --> H["MiddlewareHandler"]
-    H --> I["Run registered ContextExtractors(ctx)"]
-    I --> J["Redact attrs recursively via safety.IsSecretField(ctx, key)"]
-    J --> K{"Custom slog.Handler set?"}
-    K -- "No (default)" --> L["ConsoleHandler (colored prefix, key=val attrs, per-level io.Writer)"]
-    K -- "Yes (New / SetupSlog)" --> M["Custom slog.Handler (JSON, Text, MultiHandler, OTel, file sink)"]
-    G --> N{"Matching namespaceHandlers?"}
-    N -- "Yes (AddNamespaceHandler)" --> O["Fan-out r.Clone() through WrapHandler -> matching slog.Handlers"]
+    E -- "level < effectiveLevel" --> F["Drop immediately (before fmt.Sprint / fmt.Sprintf)"]
+    E -- "enabled" --> G["Build slog.Record (time, level, msg, pc=0)"]
+    G --> H{"Root custom slog.Handler?"}
+    H -- "No (default)" --> I["writeConsole (pooled bytes.Buffer, live root outputs, ContextExtractors, redactAttr)"]
+    H -- "Yes" --> J["prepareSlogRecord (inline stack attrs, ContextExtractors, redactAttr) -> root handler"]
+    G --> K["Walk node -> parent -> root: atomic extraHandlers"]
+    K -- "non-empty" --> L["Fan-out preparedRec.Clone() to each enabled ancestor slog.Handler"]
 ```
 
 ## Table of Contents
@@ -129,16 +144,17 @@ logger.RegisterContextExtractor(func(ctx context.Context) []slog.Attr {
 
 ## 4. Dynamic Levels & Per-Namespace Overrides
 
-Derived namespaces (`logger.NameSpace("SQL")`, `logger.NameSpace("trans")`, etc.) share live internal state (`*loggerState` + `slog.LevelVar`) with their parent logger. Updating levels or outputs at runtime immediately takes effect on all previously created namespaces:
+`*Logger` nodes form a statically built namespace tree (`root → "shop" → "payments"`). Repeated `NameSpace(...)` calls reuse the existing node with zero allocations, and level lookups simply walk `node → parent → root` reading an atomic `int32`:
 
 ```go
-// Global level change (updates root + all existing namespaces):
+// Global level change (updates root + all inheriting descendants):
 logger.SetLevel(logger.INF)
 
-// Per-namespace overrides (matches leaf namespace name or full prefix):
-logger.SetNamespaceLevel("SQL", logger.WRN)         // silence noisy SQL debug logs
-logger.SetNamespaceLevel("trans", logger.ERR)       // only log translation errors
-logger.SetNamespaceLevel("http:paynl", logger.DBG)  // verbose Pay.nl outbound HTTP logs
+// Per-namespace overrides (updates the exact tree node; descendants inherit it):
+logger.SetNamespaceLevel("SQL", logger.WRN)              // silence noisy SQL debug logs
+logger.SetNamespaceLevel("trans", logger.ERR)            // only log translation errors
+logger.SetNamespaceLevel("shop", logger.DBG)             // enable debug for shop & all sub-namespaces
+logger.SetNamespaceLevel("shop / payments", logger.INF)  // override just payments back to INFO
 ```
 
 ### Log Levels
@@ -194,6 +210,8 @@ app := django.App(
         django.APPVAR_LOG_NAMESPACE_HANDLERS: map[string]slog.Handler{
             "shop": slog.NewJSONHandler(shopLogFile, &slog.HandlerOptions{Level: slog.LevelDebug}),
         },
+        // Optional: log SQL queries taking >= 200ms at WARN level:
+        django.APPVAR_LOG_SQL_SLOW_THRESHOLD: 200 * time.Millisecond,
     }),
 )
 ```

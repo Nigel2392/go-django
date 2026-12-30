@@ -49,7 +49,8 @@ func SetupSlog(handler slog.Handler, opts ...Option) Log {
 }
 
 // IntoContext stores l on ctx so downstream code calling Ctx(ctx) or FromContext(ctx)
-// inherits its namespace, level, and structured fields.
+// inherits its namespace, level, and structured fields. When l is a *Logger or *scopedLogger,
+// the returned *scopedLogger implements context.Context directly to avoid a second allocation.
 func IntoContext(ctx context.Context, l Log) context.Context {
 	if ctx == nil {
 		ctx = context.Background()
@@ -57,11 +58,26 @@ func IntoContext(ctx context.Context, l Log) context.Context {
 	if l == nil {
 		return ctx
 	}
-	return context.WithValue(ctx, loggerContextKey{}, l)
+	switch v := l.(type) {
+	case *Logger:
+		return &scopedLogger{Context: ctx, base: v}
+	case *scopedLogger:
+		return &scopedLogger{
+			Context: ctx,
+			base:    v.base,
+			attrs:   v.attrs,
+			groups:  v.groups,
+		}
+	default:
+		return context.WithValue(ctx, loggerContextKey{}, l)
+	}
 }
 
 func rawFromContext(ctx context.Context) Log {
 	if ctx != nil {
+		if s, ok := ctx.(*scopedLogger); ok {
+			return s
+		}
 		if l, ok := ctx.Value(loggerContextKey{}).(Log); ok && l != nil {
 			return l
 		}
@@ -71,13 +87,13 @@ func rawFromContext(ctx context.Context) Log {
 
 // FromContext returns the logger stored in ctx (bound to ctx), or Default().WithContext(ctx).
 func FromContext(ctx context.Context) Log {
-	l := rawFromContext(ctx)
 	if ctx == nil {
-		return l
+		return Default()
 	}
-	if lg, ok := l.(*Logger); ok && lg.Context == ctx {
-		return lg
+	if s, ok := ctx.(*scopedLogger); ok {
+		return s
 	}
+	l := rawFromContext(ctx)
 	return l.WithContext(ctx)
 }
 

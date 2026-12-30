@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"reflect"
+	"time"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/src/core/checks"
@@ -128,6 +129,7 @@ var _ = checks.Register(checks.TagSettings, func(ctx context.Context, app *Appli
 		_settingsCheckImpl[slog.Handler]{setting: APPVAR_LOG_HANDLER},
 		_settingsCheckImpl[map[string]logger.LogLevel]{setting: APPVAR_LOG_NAMESPACE_LEVELS},
 		_settingsCheckImpl[map[string]slog.Handler]{setting: APPVAR_LOG_NAMESPACE_HANDLERS},
+		_settingsCheckImpl[time.Duration]{setting: APPVAR_LOG_SQL_SLOW_THRESHOLD},
 	}
 
 	for _, check := range settingsChecks {

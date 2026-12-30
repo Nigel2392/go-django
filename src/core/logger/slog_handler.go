@@ -316,20 +316,33 @@ func (h *ConsoleHandler) Handle(ctx context.Context, r slog.Record) error {
 }
 
 func (h *ConsoleHandler) formatPrefix(b *bytes.Buffer, ctx context.Context, level LogLevel, ts time.Time) {
-	if h.wrapPrefix == nil {
+	formatConsolePrefix(b, ctx, level, h.prefix, h.outputTime, h.timeFormat, h.wrapPrefix, ts)
+}
+
+func formatConsolePrefix(
+	b *bytes.Buffer,
+	ctx context.Context,
+	level LogLevel,
+	prefix string,
+	outputTime bool,
+	timeFormat string,
+	wrapPrefix func(context.Context, LogLevel, string) string,
+	ts time.Time,
+) {
+	if wrapPrefix == nil {
 		b.WriteByte('[')
 		b.WriteString(level.String())
-		if h.prefix != "" {
+		if prefix != "" {
 			b.WriteString(" / ")
-			b.WriteString(h.prefix)
+			b.WriteString(prefix)
 		}
-		if h.outputTime {
+		if outputTime {
 			if ts.IsZero() {
 				ts = time.Now()
 			}
 			b.WriteString(" / ")
 			var tsBuf [64]byte
-			b.Write(ts.AppendFormat(tsBuf[:0], h.timeFormat))
+			b.Write(ts.AppendFormat(tsBuf[:0], timeFormat))
 		}
 		b.WriteString("]: ")
 		return
@@ -338,19 +351,19 @@ func (h *ConsoleHandler) formatPrefix(b *bytes.Buffer, ctx context.Context, leve
 	var stackBuf [128]byte
 	pb := append(stackBuf[:0], '[')
 	pb = append(pb, level.String()...)
-	if h.prefix != "" {
+	if prefix != "" {
 		pb = append(pb, " / "...)
-		pb = append(pb, h.prefix...)
+		pb = append(pb, prefix...)
 	}
-	if h.outputTime {
+	if outputTime {
 		if ts.IsZero() {
 			ts = time.Now()
 		}
 		pb = append(pb, " / "...)
-		pb = ts.AppendFormat(pb, h.timeFormat)
+		pb = ts.AppendFormat(pb, timeFormat)
 	}
 	pb = append(pb, "]: "...)
-	b.WriteString(h.wrapPrefix(ctx, level, string(pb)))
+	b.WriteString(wrapPrefix(ctx, level, string(pb)))
 }
 
 func (h *ConsoleHandler) clone() *ConsoleHandler {

@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"reflect"
-	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/internal/omap"
@@ -39,9 +38,9 @@ var translationsMigrationFS embed.FS
 //go:embed assets/static all:assets/flags-4x3
 var translationsStaticFiles embed.FS
 
-var _logger = sync.OnceValue(func() logger.Log {
+func _logger() logger.Log {
 	return logger.NameSpace("trans")
-})
+}
 
 type Finder interface {
 	Find(fSys fs.FS, isExcluded func(filename string) bool) ([]Translation, error)

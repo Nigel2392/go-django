@@ -89,6 +89,9 @@ const (
 
 	// Per-namespace additional slog.Handler outputs fanned out alongside the root handler
 	APPVAR_LOG_NAMESPACE_HANDLERS = "LOG_NAMESPACE_HANDLERS" // map[string]slog.Handler
+
+	// Duration threshold above which SQL queries log at WARN level (0 disables slow-query warnings)
+	APPVAR_LOG_SQL_SLOW_THRESHOLD = "LOG_SQL_SLOW_THRESHOLD" // time.Duration
 )
 
 const DEFAULT_MAX_FORM_MEMORY int = 1024 * 1024 * 64
