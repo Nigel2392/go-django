@@ -140,7 +140,7 @@ func adminOrderListUITests() []djester.Test {
 				listURL := admin.AdminSite.Reverse("shop:orders")
 				getList := func(query url.Values) (*goquery.Document, string) {
 					t.Helper()
-					resp, err := d.Get(listURL, query, nil)
+					resp, err := d.Get(listURL, nil, query)
 					require.NoError(t, err)
 					defer resp.Body.Close()
 					require.Equal(t, http.StatusOK, resp.StatusCode)
