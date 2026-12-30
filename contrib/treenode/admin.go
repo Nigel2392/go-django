@@ -85,7 +85,7 @@ func registerTreeAssets(adminSite *admin.Admin) {
 			},
 			adminSite.Templates(),
 		))
-		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin.Admin) media.Media {
+		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(a *admin.Admin, _ *http.Request) media.Media {
 			if a != adminSite {
 				return nil
 			}

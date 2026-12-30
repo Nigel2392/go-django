@@ -304,7 +304,7 @@ func (a *AppDefinition) OnReady(admin *Admin) error {
 	a.admin = admin
 	if a.Options.MediaFn != nil {
 		mediaFn := a.Options.MediaFn
-		HOOK_TPL_MEDIA.RegisterHook(0, func(s *Admin) media.Media {
+		HOOK_TPL_MEDIA.RegisterHook(0, func(s *Admin, _ *http.Request) media.Media {
 			if s != admin {
 				return nil
 			}

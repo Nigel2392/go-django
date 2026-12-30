@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	django "github.com/Nigel2392/go-django/src"
+	"github.com/Nigel2392/go-django/src/apps"
 	"github.com/Nigel2392/go-django/src/core/checks"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/trans"
@@ -256,6 +257,222 @@ func TestTranslationsAppCatalogRoute(t *testing.T) {
 				t.Errorf("JavaScript header = %+v, want %+v", header, tc.wantHeader)
 			}
 		})
+	}
+
+	// App-scoped translations via ?app= query parameter & regional fallback merging.
+	cfg.translations = map[string]map[string][]string{
+		"nl":    {"Hello": {"Hallo"}, "GlobalOnly": {"Globaal"}},
+		"nl-BE": {"Regional": {"Vlaams"}},
+	}
+	cfg.appTranslations = map[string]map[string]map[string][]string{
+		"shop": {
+			"nl":    {"Hello": {"Welkom"}, "Cart": {"Winkelwagen"}},
+			"nl-BE": {"Cart": {"Winkelkar"}},
+		},
+		"admin": {
+			"nl": {"SecretAdmin": {"Beheerder"}},
+		},
+	}
+
+	t.Run("signed apps queryparam merges regional and app overrides and resolves app from ctx", func(t *testing.T) {
+		setTestDjango(t, django.Config(map[string]any{
+			"APPVAR_SECRET_KEY":                       "test-secret-key-for-translations",
+			trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []trans.Tag{trans.English, trans.BelgianDutch, trans.Dutch},
+		}))
+
+		// Resolving app automatically from ctx via djangoapps.ContextWithApp.
+		shopCtx := djangoapps.ContextWithApp(t.Context(), apps.NewAppConfig("shop"))
+		signedURL := CatalogURL(shopCtx)
+		if !strings.HasPrefix(signedURL, "/i18n/translations.js?apps=") {
+			t.Fatalf("unexpected CatalogURL(shopCtx) = %q", signedURL)
+		}
+		if CatalogURL(t.Context(), "shop") != signedURL {
+			t.Fatalf("expected deterministic HMAC URL, got %q vs %q", CatalogURL(t.Context(), "shop"), signedURL)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, signedURL, nil)
+		req.Header.Set("Accept-Language", "nl-BE")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (%s)", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		var catalogJSON string
+		readCatalogJSON(t, body, "let _translations = JSON.parse(", ") ?? {};", &catalogJSON)
+		var got map[string][]string
+		if err := json.Unmarshal([]byte(catalogJSON), &got); err != nil {
+			t.Fatalf("decode catalog: %v", err)
+		}
+		if len(got["Hello"]) == 0 || got["Hello"][0] != "Welkom" {
+			t.Errorf("Hello = %v, want [Welkom] (app override)", got["Hello"])
+		}
+		if len(got["Cart"]) == 0 || got["Cart"][0] != "Winkelkar" {
+			t.Errorf("Cart = %v, want [Winkelkar] (regional app override)", got["Cart"])
+		}
+		if len(got["GlobalOnly"]) == 0 || got["GlobalOnly"][0] != "Globaal" || len(got["Regional"]) == 0 || got["Regional"][0] != "Vlaams" {
+			t.Errorf("missing global/regional fallback keys: %+v", got)
+		}
+		if _, leaked := got["SecretAdmin"]; leaked {
+			t.Errorf("unrequested app translation leaked into catalog: %+v", got)
+		}
+
+		var appsJSON string
+		readCatalogJSON(t, body, "let _appTranslations = JSON.parse(", ") ?? {};", &appsJSON)
+		var gotApps map[string]map[string][]string
+		if err := json.Unmarshal([]byte(appsJSON), &gotApps); err != nil {
+			t.Fatalf("decode app catalog: %v", err)
+		}
+		if len(gotApps["shop"]["Cart"]) == 0 || gotApps["shop"]["Cart"][0] != "Winkelkar" {
+			t.Errorf("apps.shop.Cart = %+v, want [Winkelkar]", gotApps["shop"]["Cart"])
+		}
+		if _, leaked := gotApps["admin"]; leaked {
+			t.Errorf("unrequested app present in _appTranslations: %+v", gotApps)
+		}
+
+		// Unsigned or tampered ?apps= must be rejected with 400.
+		for _, badURL := range []string{
+			"/i18n/translations.js?apps=admin",
+			"/i18n/translations.js?apps=admin:forgedsignature",
+			strings.Replace(signedURL, "shop", "admin", 1),
+		} {
+			badReq := httptest.NewRequest(http.MethodGet, badURL, nil)
+			badReq.Header.Set("Accept-Language", "nl-BE")
+			badRec := httptest.NewRecorder()
+			router.ServeHTTP(badRec, badReq)
+			if badRec.Code != http.StatusBadRequest {
+				t.Errorf("%s status = %d, want 400", badURL, badRec.Code)
+			}
+		}
+	})
+
+	t.Run("shop app translations override admin translations when both are requested", func(t *testing.T) {
+		setTestDjango(t, django.Config(map[string]any{
+			"APPVAR_SECRET_KEY":                       "test-secret-key-for-translations",
+			trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []trans.Tag{trans.English, trans.Dutch},
+		}))
+
+		cfg.translations = map[string]map[string][]string{
+			"nl": {"Shared": {"Globaal"}, "GlobalOnly": {"Alleen globaal"}},
+		}
+		cfg.appTranslations = map[string]map[string]map[string][]string{
+			"admin": {
+				"nl": {"Shared": {"Admin waarde"}, "AdminOnly": {"Alleen admin"}},
+			},
+			"shop": {
+				"nl": {"Shared": {"Shop waarde"}, "ShopOnly": {"Alleen shop"}},
+			},
+		}
+
+		// ?apps=admin,shop -> shop overrides admin on "Shared", while preserving AdminOnly and GlobalOnly.
+		req := httptest.NewRequest(http.MethodGet, CatalogURL(t.Context(), "admin", "shop"), nil)
+		req.Header.Set("Accept-Language", "nl")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		var catalogJSON string
+		readCatalogJSON(t, rec.Body.String(), "let _translations = JSON.parse(", ") ?? {};", &catalogJSON)
+		var got map[string][]string
+		if err := json.Unmarshal([]byte(catalogJSON), &got); err != nil {
+			t.Fatalf("decode catalog: %v", err)
+		}
+		if len(got["Shared"]) == 0 || got["Shared"][0] != "Shop waarde" {
+			t.Errorf("Shared = %v, want [Shop waarde] (shop must override admin)", got["Shared"])
+		}
+		if len(got["AdminOnly"]) == 0 || got["AdminOnly"][0] != "Alleen admin" {
+			t.Errorf("AdminOnly = %v, want [Alleen admin]", got["AdminOnly"])
+		}
+		if len(got["ShopOnly"]) == 0 || got["ShopOnly"][0] != "Alleen shop" {
+			t.Errorf("ShopOnly = %v, want [Alleen shop]", got["ShopOnly"])
+		}
+		if len(got["GlobalOnly"]) == 0 || got["GlobalOnly"][0] != "Alleen globaal" {
+			t.Errorf("GlobalOnly = %v, want [Alleen globaal]", got["GlobalOnly"])
+		}
+
+		// ?apps=admin alone -> gets Admin waarde and does NOT include ShopOnly.
+		adminReq := httptest.NewRequest(http.MethodGet, CatalogURL(t.Context(), "admin"), nil)
+		adminReq.Header.Set("Accept-Language", "nl")
+		adminRec := httptest.NewRecorder()
+		router.ServeHTTP(adminRec, adminReq)
+		var adminCatalogJSON string
+		readCatalogJSON(t, adminRec.Body.String(), "let _translations = JSON.parse(", ") ?? {};", &adminCatalogJSON)
+		var gotAdmin map[string][]string
+		if err := json.Unmarshal([]byte(adminCatalogJSON), &gotAdmin); err != nil {
+			t.Fatalf("decode admin catalog: %v", err)
+		}
+		if len(gotAdmin["Shared"]) == 0 || gotAdmin["Shared"][0] != "Admin waarde" {
+			t.Errorf("admin Shared = %v, want [Admin waarde]", gotAdmin["Shared"])
+		}
+		if _, leaked := gotAdmin["ShopOnly"]; leaked {
+			t.Errorf("shop key leaked into admin-only catalog: %+v", gotAdmin)
+		}
+	})
+}
+
+type testAppWithTranslations struct {
+	*apps.AppConfig
+	fsys fs.FS
+}
+
+func (a *testAppWithTranslations) TranslationsFS(django.Settings) []fs.FS {
+	return []fs.FS{a.fsys}
+}
+
+func TestAppTranslationFilesystemDefinerLoadsIntoAppTranslations(t *testing.T) {
+	settings := django.Config(map[string]any{
+		"APPVAR_SECRET_KEY":                       "test-secret-key-init",
+		trans.APPVAR_TRANSLATIONS_ACCEPT_LANGUAGE: []trans.Tag{trans.English, trans.Dutch},
+	})
+	setTestDjango(t, settings)
+	setTestTranslationsApp(t, nil)
+
+	t.Cleanup(func() { djangoapps.ResetRegistry() })
+	djangoapps.ResetRegistry()
+
+	adminApp := &testAppWithTranslations{
+		AppConfig: apps.NewAppConfig("admin"),
+		fsys: fstest.MapFS{
+			translationsFile: {Data: []byte("generator: test\nlocales:\n  nl:\n    nplural: 2\n    rule: 'n != 1'\n---\ntext: Shared\nlocales:\n  nl: Admin vertaling\n---\ntext: AdminOnly\nlocales:\n  nl: Alleen admin\n")},
+		},
+	}
+	shopApp := &testAppWithTranslations{
+		AppConfig: apps.NewAppConfig("shop"),
+		fsys: fstest.MapFS{
+			translationsFile: {Data: []byte("generator: test\nlocales:\n  nl:\n    nplural: 2\n    rule: 'n != 1'\n---\ntext: Shared\nlocales:\n  nl: Shop vertaling\n---\ntext: ShopOnly\nlocales:\n  nl: Alleen shop\n")},
+		},
+	}
+	djangoapps.RegisterApp("admin", adminApp)
+	djangoapps.RegisterApp("shop", shopApp)
+
+	cfg := NewAppConfig().(*TranslationsAppConfig)
+	if err := cfg.Initialize(settings); err != nil {
+		t.Fatalf("Initialize failed: %v", err)
+	}
+	prevBackend := trans.DefaultBackend
+	t.Cleanup(func() { trans.DefaultBackend = prevBackend })
+	if err := cfg.OnReady(); err != nil {
+		t.Fatalf("OnReady failed: %v", err)
+	}
+
+	if _, inGlobal := cfg.translations["nl"]["ShopOnly"]; inGlobal {
+		t.Fatalf("shop app translation leaked into global cfg.translations")
+	}
+	if got := cfg.appTranslations["admin"]["nl"]["Shared"]; len(got) != 1 || got[0] != "Admin vertaling" {
+		t.Fatalf("cfg.appTranslations[admin][nl][Shared] = %v, want [Admin vertaling]", got)
+	}
+	if got := cfg.appTranslations["shop"]["nl"]["Shared"]; len(got) != 1 || got[0] != "Shop vertaling" {
+		t.Fatalf("cfg.appTranslations[shop][nl][Shared] = %v, want [Shop vertaling]", got)
+	}
+
+	// Go-side trans.T resolves per-app translations via ContextWithApp.
+	nlCtx := trans.ContextWithLocale(t.Context(), trans.Dutch)
+	if got := trans.T(djangoapps.ContextWithApp(nlCtx, adminApp), "Shared"); got != "Admin vertaling" {
+		t.Errorf("trans.T(admin, Shared) = %q, want Admin vertaling", got)
+	}
+	if got := trans.T(djangoapps.ContextWithApp(nlCtx, shopApp), "Shared"); got != "Shop vertaling" {
+		t.Errorf("trans.T(shop, Shared) = %q, want Shop vertaling", got)
 	}
 }
 

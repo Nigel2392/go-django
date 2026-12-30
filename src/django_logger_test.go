@@ -14,6 +14,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/dbtype"
 	django "github.com/Nigel2392/go-django/src"
 	"github.com/Nigel2392/go-django/src/core/checks"
+	djangoCtx "github.com/Nigel2392/go-django/src/core/ctx"
 	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/google/uuid"
 )
@@ -183,12 +184,15 @@ func TestRequestIPAlwaysAttachedToContext(t *testing.T) {
 		t.Fatalf("Initialize failed: %v", err)
 	}
 
+	var gotInfo djangoCtx.RequestInfo
+	var gotOK bool
 	app.Mux.Post("/checkout", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotInfo, gotOK = djangoCtx.RequestInfoFromContext(r.Context())
 		logger.NameSpace("shop").Infof(r.Context(), "processing checkout")
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	// 1. Even with APPVAR_ROUTE_LOGGING_ENABLED=false, handler logs include request.ip/method/path.
+	// 1. Even with APPVAR_ROUTE_LOGGING_ENABLED=false, handler gets typed RequestInfo and logs include request.id/ip/method/path.
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/checkout", nil)
 	req.RemoteAddr = "203.0.113.5:54321"
@@ -206,6 +210,9 @@ func TestRequestIPAlwaysAttachedToContext(t *testing.T) {
 	reqID, _ := reqGroup["id"].(string)
 	if _, err := uuid.Parse(reqID); err != nil {
 		t.Fatalf("expected valid UUID request.id, got %q: %v", reqID, err)
+	}
+	if !gotOK || gotInfo.ID != reqID || gotInfo.IP != "203.0.113.5" || gotInfo.Method != "POST" || gotInfo.Path != "/checkout" {
+		t.Fatalf("RequestInfoFromContext mismatch: ok=%v info=%+v wantID=%q", gotOK, gotInfo, reqID)
 	}
 	if entry["namespace"] != "myshop / shop" || reqGroup["ip"] != "203.0.113.5" || reqGroup["method"] != "POST" || reqGroup["path"] != "/checkout" {
 		t.Fatalf("unexpected request group attrs: %+v", entry)

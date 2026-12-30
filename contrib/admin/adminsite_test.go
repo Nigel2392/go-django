@@ -792,7 +792,7 @@ func TestAllAdminHookTypes(t *testing.T) {
 				footerMenuCalled = true
 				items.Append(&menu.Item{ItemName: "footer_hook_item", Label: "FooterHookItem", Link: func() string { return "/footer-hook" }})
 			})
-			HOOK_TPL_MEDIA.RegisterHook(0, func(*Admin) media.Media {
+			HOOK_TPL_MEDIA.RegisterHook(0, func(*Admin, *http.Request) media.Media {
 				mediaHookCalled = true
 				m := media.NewMedia()
 				m.AddCSS(media.CSS("/static/hook_extra.css"))

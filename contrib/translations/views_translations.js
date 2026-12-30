@@ -116,6 +116,7 @@ handle text translations
 
 // Parse as JSON so every message key, including "__proto__", is an own property.
 let _translations = JSON.parse({{ .Data.translations | json | json }}) ?? {};
+let _appTranslations = JSON.parse({{ .Data.app_translations | json | json }}) ?? {};
 
 // FNV-1a 32-bit over UTF-8 bytes
 function fnv32aBytes(bytes, seed = 0x811c9dc5) {
@@ -145,10 +146,14 @@ function pluralidx(num) {
     return (typeof(v) == 'boolean') ? (v ? 1 : 0) : v;
 }
 
-function translatedForm(key, index) {
-    if (Object.prototype.hasOwnProperty.call(_translations, key)) {
-        return _translations[key]?.[index];
+function translatedFormFrom(catalog, key, index) {
+    if (catalog && Object.prototype.hasOwnProperty.call(catalog, key)) {
+        return catalog[key]?.[index];
     }
+}
+
+function translatedForm(key, index) {
+    return translatedFormFrom(_translations, key, index);
 }
 
 function _gettext(key) {
@@ -169,6 +174,25 @@ function ngettext(singular, plural, n, ...args) {
 	return window.sprintf(_ngettext(singular, plural, n), ...args);
 }
 
+function forApp(appName) {
+	const catalog = Object.prototype.hasOwnProperty.call(_appTranslations, appName)
+		? _appTranslations[appName]
+		: null;
+	return {
+		translations: catalog || {},
+		gettext(key, ...args) {
+			const val = translatedFormFrom(catalog, key, 0) || _gettext(key);
+			return window.sprintf(val, ...args);
+		},
+		ngettext(singular, plural, n, ...args) {
+			const key = fnv32aHashForPlural(singular, plural);
+			const index = pluralidx(n);
+			const val = translatedFormFrom(catalog, key, index) || translatedForm(key, index) || (index === 0 ? singular : plural);
+			return window.sprintf(val, ...args);
+		},
+	};
+}
+
 /* 
 
 setup global window object
@@ -178,8 +202,10 @@ setup global window object
 window.i18n = {
     gettext: gettext,
     ngettext: ngettext,
+    forApp: forApp,
     pluralidx: pluralidx,
     translations: _translations,
+    apps: _appTranslations,
     header: {{ .Data.header | json }},
 
 	debug: {

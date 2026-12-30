@@ -112,7 +112,7 @@ func (a *PagesAdminApp) OnRegister(adminSite *admin.Admin) error {
 
 	if a.Options.MediaFn != nil {
 		mediaFn := a.Options.MediaFn
-		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(s *admin.Admin) media.Media {
+		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(s *admin.Admin, _ *http.Request) media.Media {
 			if s != adminSite {
 				return nil
 			}

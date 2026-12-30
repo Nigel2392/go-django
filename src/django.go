@@ -286,8 +286,10 @@ func (a *Application) Register(apps ...any) {
 }
 
 func (a *Application) ServerError(err error, w http.ResponseWriter, r *http.Request) {
-	if r != nil && len(logger.ContextAttrs(r.Context())) == 0 {
-		r, _ = attachRequestLogAttrs(r, GetIP(r))
+	if r != nil {
+		if _, ok := ctx.RequestInfoFromContext(r.Context()); !ok {
+			r, _ = attachRequestInfo(r, GetIP(r))
+		}
 	}
 	var serverError = except.GetServerError(err)
 	if serverError == nil {

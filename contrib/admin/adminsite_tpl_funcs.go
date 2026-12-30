@@ -88,10 +88,10 @@ func (a *Admin) templateFuncs() template.FuncMap {
 			m.Component().Render(r.Context(), buf)
 			return template.HTML(buf.String())
 		},
-		"script_hook_output": func() media.Media {
+		"script_hook_output": func(r *http.Request) media.Media {
 			var m media.Media = media.NewMedia()
 			for hook := range HOOK_TPL_MEDIA.Iter {
-				var hookM = hook(a)
+				var hookM = hook(a, r)
 				if hookM != nil {
 					m = m.Merge(hookM)
 				}

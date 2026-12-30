@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"html/template"
 	"io/fs"
 	"net/http"
 	"os"
@@ -113,10 +114,23 @@ func NewAppConfig() django.AppConfig {
 			),
 		)
 
-		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(adminSite *admin.Admin) media.Media {
+		admin.HOOK_TPL_MEDIA.RegisterHook(0, func(adminSite *admin.Admin, r *http.Request) media.Media {
+			var reqCtx = context.Background()
+			var apps []string
+			if name := adminSite.Name(); name != "" {
+				apps = append(apps, name)
+			}
+			if r != nil {
+				reqCtx = r.Context()
+				if app, ok := djangoapps.AppFromContext(reqCtx); ok && app != nil {
+					if name := app.Name(); name != "" && name != adminSite.Name() {
+						apps = append(apps, name)
+					}
+				}
+			}
 			var m = media.NewMedia()
 			m.AddJS(media.JS(
-				django.Reverse("translations.js"),
+				CatalogURL(reqCtx, apps...),
 			))
 			m.AddJS(media.JS(
 				django.Static("translations/js/menu_locale_filter.js"),
@@ -125,6 +139,19 @@ func NewAppConfig() django.AppConfig {
 				django.Static("translations/css/translations.css"),
 			))
 			return m
+		})
+
+		tpl.Funcs(template.FuncMap{
+			"translations_url": func(apps ...string) string {
+				return CatalogURL(context.Background(), apps...)
+			},
+		})
+		tpl.RequestFuncs(func(req *http.Request) template.FuncMap {
+			return template.FuncMap{
+				"translations_url": func(apps ...string) string {
+					return CatalogURL(req.Context(), apps...)
+				},
+			}
 		})
 
 		tpl.RequestProcessors(func(data ctx.ContextWithRequest) {
@@ -198,21 +225,9 @@ func NewAppConfig() django.AppConfig {
 			}
 		}
 
-		for _, app := range djangoapps.Apps {
-			translatorFs, ok := app.(AppTranslationFilesystemDefiner)
-			if !ok {
-				continue
-			}
-
-			var fsys = translatorFs.TranslationsFS(settings)
-			if len(fsys) > 0 {
-				cfg.filesystems = append(cfg.filesystems, fsys...)
-			}
-		}
+		cfg.appTranslations = make(map[string]map[trans.Locale]map[trans.Untranslated][]trans.Translation)
 
 		var hdr = &FileTranslationsHeader{}
-		var translationsList []Translation
-
 		var dirs = make([]fs.FS, 0, len(cfg.filesystems)+2)
 		dirs = append(dirs, translationsFileFS)
 		wd, err := os.Getwd()
@@ -224,38 +239,28 @@ func NewAppConfig() django.AppConfig {
 			}
 		}
 
-		for _, fsys := range append(dirs, cfg.filesystems...) {
-			var f, err = fs.Stat(fsys, translationsFile)
-			if err != nil || f.IsDir() {
+		translationsList, err := loadTranslationsFromFS(append(dirs, cfg.filesystems...), hdr)
+		if err != nil {
+			return err
+		}
+
+		for _, app := range djangoapps.Apps {
+			translatorFs, ok := app.(AppTranslationFilesystemDefiner)
+			if !ok {
 				continue
 			}
 
-			file, err := fsys.Open(translationsFile)
-			if err != nil {
-				return errors.Wrapf(
-					err, "failed to open %s in filesystem", translationsFile,
-				)
+			var fsys = translatorFs.TranslationsFS(settings)
+			if len(fsys) == 0 {
+				continue
 			}
 
-			previousLocales := hdr.Locales
-			translationsList, err = readTranslationsYAML(
-				file, hdr, translationsList,
-			)
+			appMatches, err := loadTranslationsFromFS(fsys, hdr)
 			if err != nil {
-				file.Close()
-				return errors.Wrapf(
-					err, "failed to read translations from %s in filesystem",
-					translationsFile,
-				)
+				return err
 			}
-
-			file.Close()
-
-			if previousLocales != nil && hdr.Locales != previousLocales {
-				for locale := hdr.Locales.Front(); locale != nil; locale = locale.Next() {
-					previousLocales.Set(locale.Key, locale.Value)
-				}
-				hdr.Locales = previousLocales
+			if len(appMatches) > 0 {
+				cfg.appTranslations[app.Name()] = mapFromTranslations(appMatches)
 			}
 		}
 
@@ -279,10 +284,47 @@ func NewAppConfig() django.AppConfig {
 	return cfg
 }
 
+func loadTranslationsFromFS(filesystems []fs.FS, hdr *FileTranslationsHeader) ([]Translation, error) {
+	var translationsList []Translation
+	for _, fsys := range filesystems {
+		var f, err = fs.Stat(fsys, translationsFile)
+		if err != nil || f.IsDir() {
+			continue
+		}
+
+		file, err := fsys.Open(translationsFile)
+		if err != nil {
+			return nil, errors.Wrapf(
+				err, "failed to open %s in filesystem", translationsFile,
+			)
+		}
+
+		previousLocales := hdr.Locales
+		translationsList, err = readTranslationsYAML(
+			file, hdr, translationsList,
+		)
+		file.Close()
+		if err != nil {
+			return nil, errors.Wrapf(
+				err, "failed to read translations from %s in filesystem",
+				translationsFile,
+			)
+		}
+
+		if previousLocales != nil && hdr.Locales != previousLocales {
+			for locale := hdr.Locales.Front(); locale != nil; locale = locale.Next() {
+				previousLocales.Set(locale.Key, locale.Value)
+			}
+			hdr.Locales = previousLocales
+		}
+	}
+	return translationsList, nil
+}
+
 func (c *TranslationsAppConfig) Check(ctx context.Context, settings django.Settings) []checks.Message {
 	var messages = c.AppConfig.Check(ctx, settings)
 
-	if len(c.translations) == 0 {
+	if len(c.translations) == 0 && len(c.appTranslations) == 0 {
 		messages = append(messages, checks.Warning(
 			"translations.no_translations",
 			"Translations are not set up. Please run the make-translations command to find and add translations.",

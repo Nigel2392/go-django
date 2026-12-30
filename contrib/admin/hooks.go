@@ -37,7 +37,7 @@ type (
 	HookTemplateAppComponents = func(*Admin, *http.Request, App) AdminPageComponent
 	HookTemplateMainMenu      = func(*Admin, *http.Request, components.Items[menu.MenuItem])
 	HookTemplateFooterMenu    = func(*Admin, *http.Request, components.Items[menu.MenuItem])
-	HookTemplateMedia         = func(*Admin) media.Media
+	HookTemplateMedia         = func(*Admin, *http.Request) media.Media
 	HookModelAdd              = func(*Admin, *http.Request, Model, attrs.Definer)
 	HookModelEdit             = func(*Admin, *http.Request, Model, attrs.Definer)
 	HookModelDelete           = func(*Admin, *http.Request, Model, []attrs.Definer)

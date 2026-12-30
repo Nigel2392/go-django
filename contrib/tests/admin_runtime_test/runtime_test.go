@@ -750,6 +750,92 @@ func TestReportsAuditLogsAndTranslations(t *testing.T) {
 	if rr.Body.Len() == 0 {
 		t.Errorf("GET %s returned empty body", i18nURL)
 	}
+
+	findTranslationsScript := func(doc *goquery.Document) string {
+		var found string
+		doc.Find("script[src]").Each(func(_ int, s *goquery.Selection) {
+			if src, ok := s.Attr("src"); ok && strings.Contains(src, "/i18n/translations.js") {
+				found = src
+			}
+		})
+		return found
+	}
+
+	parseCatalogMaps := func(t *testing.T, body string) (map[string][]string, map[string]map[string][]string) {
+		t.Helper()
+		extract := func(prefix string, dst any) {
+			t.Helper()
+			_, rest, ok := strings.Cut(strings.ReplaceAll(body, "\r\n", "\n"), prefix)
+			val, _, ended := strings.Cut(rest, ") ?? {};")
+			if !ok || !ended {
+				t.Fatalf("missing JS catalog after %q", prefix)
+			}
+			var rawJSON string
+			if err := json.Unmarshal([]byte(val), &rawJSON); err != nil {
+				t.Fatalf("unmarshal JS string literal after %q: %v", prefix, err)
+			}
+			if err := json.Unmarshal([]byte(rawJSON), dst); err != nil {
+				t.Fatalf("unmarshal JSON catalog after %q: %v", prefix, err)
+			}
+		}
+		var merged map[string][]string
+		var byApp map[string]map[string][]string
+		extract("let _translations = JSON.parse(", &merged)
+		extract("let _appTranslations = JSON.parse(", &byApp)
+		return merged, byApp
+	}
+
+	fetchCatalogNL := func(t *testing.T, path string) (map[string][]string, map[string]map[string][]string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Accept-Language", "nl")
+		rec := httptest.NewRecorder()
+		django.Global.Mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s (nl): expected 200 OK, got %d (%s)", path, rec.Code, rec.Body.String())
+		}
+		return parseCatalogMaps(t, rec.Body.String())
+	}
+
+	// Admin home page includes signed ?apps=admin catalog (must NOT include shop-only app translations).
+	_, homeDoc := getHTML(t, admin.AdminSite.Reverse("home"))
+	homeSrc := findTranslationsScript(homeDoc)
+	wantHomeSrc := translations.CatalogURL(t.Context(), admin.AdminSite.Name())
+	if homeSrc != wantHomeSrc {
+		t.Errorf("admin home translations script = %q, want %q", homeSrc, wantHomeSrc)
+	}
+	homeMerged, homeByApp := fetchCatalogNL(t, homeSrc)
+	if _, hasShop := homeByApp["shop"]; hasShop {
+		t.Errorf("admin home catalog unexpectedly included shop app translations: keys=%d", len(homeByApp["shop"]))
+	}
+	if _, hasShopKey := homeMerged["Choose Supplier"]; hasShopKey {
+		t.Errorf("admin home catalog leaked shop-only translation 'Choose Supplier': %v", homeMerged["Choose Supplier"])
+	}
+
+	// Shop admin add/edit route resolves "shop" from AppFromContext -> signed ?apps=admin,shop,
+	// returning shop's Dutch translations in both _appTranslations["shop"] and merged _translations.
+	productAddURL, ok, err := admin.AdminSite.ModelURL(&products.Product{}, admin.URL_ADD)
+	if err != nil || !ok {
+		t.Fatalf("ModelURL(Product, URL_ADD) failed: ok=%v err=%v", ok, err)
+	}
+	_, shopAddDoc := getHTML(t, productAddURL)
+	shopSrc := findTranslationsScript(shopAddDoc)
+	wantShopSrc := translations.CatalogURL(t.Context(), admin.AdminSite.Name(), "shop")
+	if shopSrc != wantShopSrc {
+		t.Errorf("shop admin add translations script = %q, want %q", shopSrc, wantShopSrc)
+	}
+	shopMerged, shopByApp := fetchCatalogNL(t, shopSrc)
+	if got := shopByApp["shop"]["Choose Supplier"]; len(got) == 0 || got[0] != "Leverancier kiezen" {
+		t.Errorf("shop _appTranslations[shop]['Choose Supplier'] = %v, want [Leverancier kiezen]", got)
+	}
+	if got := shopMerged["Choose Supplier"]; len(got) == 0 || got[0] != "Leverancier kiezen" {
+		t.Errorf("shop merged _translations['Choose Supplier'] = %v, want [Leverancier kiezen]", got)
+	}
+
+	// Unsigned / forged ?apps=admin,shop is rejected with 400.
+	if rrBad := doRequest(t, http.MethodGet, i18nURL+"?apps=admin,shop", nil, false); rrBad.Code != http.StatusBadRequest {
+		t.Fatalf("GET unsigned ?apps=admin,shop: expected 400, got %d", rrBad.Code)
+	}
 }
 
 func TestShopAdminViews(t *testing.T) {

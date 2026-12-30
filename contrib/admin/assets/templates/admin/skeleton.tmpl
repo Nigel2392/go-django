@@ -17,7 +17,7 @@
         <link rel="stylesheet" type="text/css" href="{{ static "admin/css/grid.css" }}">
 
         {{/* Hooks media */}}
-        {{ $Media := script_hook_output }}
+        {{ $Media := script_hook_output .Request }}
         {{ range $css := $Media.CSS }}
             {{ $css }}
         {{ end }}
