@@ -8,7 +8,56 @@ import (
 	"sync/atomic"
 )
 
-type loggerContextKey struct{}
+type (
+	loggerContextKey struct{}
+	attrsContextKey  struct{}
+)
+
+type attrContext struct {
+	context.Context
+	attrs []slog.Attr
+}
+
+func (a *attrContext) Value(key any) any {
+	if key == (attrsContextKey{}) {
+		return a.attrs
+	}
+	return a.Context.Value(key)
+}
+
+// ContextWithAttrs attaches pre-redacted structured slog attributes to ctx.
+// Every log call passing the returned ctx (including logger.Info, logger.NameSpace(...),
+// logger.Ctx(ctx), and slog.InfoContext) automatically includes these attributes without
+// changing the logger's namespace.
+func ContextWithAttrs(ctx context.Context, args ...any) context.Context {
+	if len(args) == 0 {
+		return ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	added := argsToAttrs(args)
+	redactAttrsInPlace(ctx, added)
+	if prev := ContextAttrs(ctx); len(prev) > 0 {
+		merged := make([]slog.Attr, len(prev)+len(added))
+		copy(merged, prev)
+		copy(merged[len(prev):], added)
+		return &attrContext{Context: ctx, attrs: merged}
+	}
+	return &attrContext{Context: ctx, attrs: added}
+}
+
+// ContextAttrs returns any structured attributes attached to ctx via ContextWithAttrs.
+func ContextAttrs(ctx context.Context) []slog.Attr {
+	if ctx == nil {
+		return nil
+	}
+	if a, ok := ctx.(*attrContext); ok {
+		return a.attrs
+	}
+	attrs, _ := ctx.Value(attrsContextKey{}).([]slog.Attr)
+	return attrs
+}
 
 var globalLogger atomic.Pointer[Log]
 

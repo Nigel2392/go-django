@@ -843,6 +843,9 @@ func (l *Logger) writeConsole(ctx context.Context, root *Logger, r slog.Record, 
 	formatConsolePrefix(b, ctx, lvl, l.Prefix, root.OutputTime, "2006-01-02 15:04:05", root.WrapPrefix, r.Time)
 	b.WriteString(r.Message)
 
+	for _, a := range ContextAttrs(ctx) {
+		appendAttr(b, "", a)
+	}
 	for _, a := range attrs {
 		appendAttr(b, "", a)
 	}
@@ -883,8 +886,9 @@ func (l *Logger) writeConsole(ctx context.Context, root *Logger, r slog.Record, 
 
 func (l *Logger) prepareSlogRecord(ctx context.Context, r slog.Record, attrs []slog.Attr, groups []string) slog.Record {
 	ext := loadContextExtractors()
+	ctxAttrs := ContextAttrs(ctx)
 	needsClean := r.NumAttrs() > 0 || (ctx != nil && len(ext) > 0)
-	needsInlineMeta := len(groups) == 0 && (l.Prefix != "" || len(attrs) > 0)
+	needsInlineMeta := len(groups) == 0 && (l.Prefix != "" || len(attrs) > 0 || len(ctxAttrs) > 0)
 	if !needsClean && !needsInlineMeta {
 		return r
 	}
@@ -893,6 +897,9 @@ func (l *Logger) prepareSlogRecord(ctx context.Context, r slog.Record, attrs []s
 	if len(groups) == 0 {
 		if l.Prefix != "" {
 			rec.AddAttrs(slog.String("namespace", l.Prefix))
+		}
+		if len(ctxAttrs) > 0 {
+			rec.AddAttrs(ctxAttrs...)
 		}
 		if len(attrs) > 0 {
 			rec.AddAttrs(attrs...)
@@ -925,6 +932,9 @@ func (l *Logger) dispatchHandler(ctx context.Context, h slog.Handler, rec slog.R
 	}
 	if l.Prefix != "" {
 		h = h.WithAttrs([]slog.Attr{slog.String("namespace", l.Prefix)})
+	}
+	if ctxAttrs := ContextAttrs(ctx); len(ctxAttrs) > 0 {
+		h = h.WithAttrs(ctxAttrs)
 	}
 	if len(attrs) > 0 {
 		h = h.WithAttrs(attrs)

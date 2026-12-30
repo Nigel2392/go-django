@@ -344,3 +344,52 @@ func TestNamespaceHandlerFanOut(t *testing.T) {
 		t.Fatalf("expected namespace DEBUG handler to receive debug log, got %q", dbgShopBuf.String())
 	}
 }
+
+func TestContextWithAttrs(t *testing.T) {
+	var jsonBuf, consoleBuf bytes.Buffer
+	jsonLog := logger.New(
+		slog.NewJSONHandler(&jsonBuf, &slog.HandlerOptions{Level: slog.LevelDebug}),
+		logger.WithLevel(logger.DBG),
+		logger.WithPrefix("app"),
+	)
+	consoleLog := &logger.Logger{
+		Level:       logger.INF,
+		Prefix:      "app",
+		OutputDebug: &consoleBuf,
+		OutputInfo:  &consoleBuf,
+		OutputWarn:  &consoleBuf,
+		OutputError: &consoleBuf,
+	}
+
+	parentCtx := logger.ContextWithAttrs(t.Context(), "request_id", "req-7")
+	childCtx := logger.ContextWithAttrs(parentCtx, "table", "orders", "api_token", "secret-val")
+
+	// Parent must not be mutated by child ContextWithAttrs.
+	if len(logger.ContextAttrs(parentCtx)) != 1 {
+		t.Fatalf("parent ctx attrs mutated: %+v", logger.ContextAttrs(parentCtx))
+	}
+
+	// Namespaced JSON log receives context attrs without changing namespace.
+	jsonLog.NameSpace("SQL").Infof(childCtx, "SELECT 1")
+	var entry map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(jsonBuf.Bytes()), &entry); err != nil {
+		t.Fatalf("invalid JSON: %v (%s)", err, jsonBuf.String())
+	}
+	if entry["namespace"] != "app / SQL" || entry["request_id"] != "req-7" || entry["table"] != "orders" || entry["api_token"] != "REDACTED" {
+		t.Fatalf("unexpected JSON entry with context attrs: %+v", entry)
+	}
+	if strings.Contains(jsonBuf.String(), "secret-val") {
+		t.Fatalf("secret leaked in JSON output: %s", jsonBuf.String())
+	}
+
+	// Namespaced console log receives redacted context attrs too.
+	consoleLog.NameSpace("SQL").Infof(childCtx, "SELECT 1")
+	got := consoleBuf.String()
+	if !strings.Contains(got, "[INFO / app / SQL]: SELECT 1") ||
+		!strings.Contains(got, "request_id=req-7") ||
+		!strings.Contains(got, "table=orders") ||
+		!strings.Contains(got, "api_token=REDACTED") ||
+		strings.Contains(got, "secret-val") {
+		t.Fatalf("unexpected console output with context attrs: %q", got)
+	}
+}

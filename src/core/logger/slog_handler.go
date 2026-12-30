@@ -81,10 +81,14 @@ func (m *MiddlewareHandler) Enabled(ctx context.Context, level slog.Level) bool 
 
 func (m *MiddlewareHandler) Handle(ctx context.Context, r slog.Record) error {
 	ext := loadContextExtractors()
-	if r.NumAttrs() == 0 && (ctx == nil || len(ext) == 0) {
+	ctxAttrs := ContextAttrs(ctx)
+	if r.NumAttrs() == 0 && len(ctxAttrs) == 0 && (ctx == nil || len(ext) == 0) {
 		return m.next.Handle(ctx, r)
 	}
 	clean := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
+	if len(ctxAttrs) > 0 {
+		clean.AddAttrs(ctxAttrs...)
+	}
 	if r.NumAttrs() > 0 {
 		r.Attrs(func(a slog.Attr) bool {
 			clean.AddAttrs(redactAttr(ctx, a))

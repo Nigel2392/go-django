@@ -123,6 +123,16 @@ func RequestLoggerMiddleware(next http.Handler) http.Handler {
 logger.Infof(r.Context(), "handling checkout")
 ```
 
+### Ambient Context Attributes (`ContextWithAttrs` / `ContextAttrs`)
+
+Attach pre-redacted attributes to `ctx` without changing the logger's namespace — every downstream log call receiving `ctx` (`logger.Info`, `logger.NameSpace("SQL")`, `logger.Ctx(ctx)`, `slog.InfoContext`) automatically includes them:
+
+```go
+ctx = logger.ContextWithAttrs(ctx, "request_id", reqID, "table", "orders")
+logger.NameSpace("SQL").Debugf(ctx, "SELECT * FROM orders")
+// Includes request_id=... table=orders while keeping namespace "django / SQL"
+```
+
 ### Global Context Extractors (`RegisterContextExtractor`)
 
 Register extractors once at startup to automatically attach attributes from `ctx` to **every** log record (console, JSON, and `*slog.Logger` calls alike):
@@ -337,6 +347,7 @@ Defined in `wrappers.go`:
 - `SetupSlog(handler slog.Handler, opts ...Option) Log` — builds a `Logger` from `handler` and installs it globally
 - `IntoContext(ctx, l) context.Context` — stores `l` on `ctx`
 - `FromContext(ctx) Log` / `Ctx(ctx) Log` — retrieves logger from `ctx` (bound to `ctx`), or `Default().WithContext(ctx)`
+- `ContextWithAttrs(ctx, args...) context.Context` / `ContextAttrs(ctx) []slog.Attr` — attaches/reads pre-redacted ambient attrs on `ctx` without altering namespaces
 - `Slog(ctx ...context.Context) *slog.Logger` — returns `*slog.Logger` from `ctx` or `Default()`
 - `NameSpace(label string) Log`
 - `With(args ...any) Log` / `WithGroup(name string) Log`

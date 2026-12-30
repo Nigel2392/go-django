@@ -229,6 +229,15 @@ r = r.WithContext(logger.IntoContext(r.Context(), reqLog))
 logger.Infof(r.Context(), "processing checkout")
 ```
 
+### Ambient Context Attributes (`ContextWithAttrs` / `ContextAttrs`)
+
+Attach pre-redacted attributes to `ctx` without changing the logger's namespace — every downstream log call passing `ctx` (including `logger.NameSpace("SQL")`, `logger.Info`, `logger.Ctx(ctx)`, and `slog.InfoContext`) automatically includes them:
+
+```go
+ctx = logger.ContextWithAttrs(ctx, "request_id", reqID, "table", "orders")
+logger.NameSpace("SQL").Debugf(ctx, "SELECT * FROM orders")
+```
+
 ### Global Context Extractors (`RegisterContextExtractor`)
 
 Attach attributes from `ctx` automatically to every log record across console, JSON, and `*slog.Logger` calls:
@@ -269,7 +278,7 @@ Database queries executed through `queries/src/drivers` (`database/sql` and `pgx
   - Query errors → `ERR` (ignoring benign `sql.ErrTxDone` / `pgx.ErrTxClosed` on `ROLLBACK`)
   - Queries exceeding `drivers.LOG_SQL_SLOW_THRESHOLD` (or `django.APPVAR_LOG_SQL_SLOW_THRESHOLD`) → `WRN`
   - Normal queries → `DBG`
-- **Structured attributes**: `driver`, `op` (`QUERY`, `QUERYROW`, `EXEC`, `TRANSACTION_START`, `TRANSACTION_COMMIT`, `TRANSACTION_ROLLBACK`, `PING`, `QUERY|MULTIPLE`), `duration`, `tx` (when in a transaction), `args`, and `err`.
+- **Structured attributes**: `driver`, `op` (`QUERY`, `QUERYROW`, `EXEC`, `TRANSACTION_START`, `TRANSACTION_COMMIT`, `TRANSACTION_ROLLBACK`, `PING`, `QUERY|MULTIPLE`), `duration`, `tx` (when in a transaction), `args`, and `err` — plus ORM compiler attributes attached via `logger.ContextWithAttrs` (`action`, `db`, `table`, and when present: `joins`, `limit`, `offset`, `for_update`, `distinct`).
 - Control per-context with `drivers.SetLogSQLContext(ctx, false)` / `drivers.LogSQLScope(ctx, false, fn)`, globally via `drivers.LOG_SQL_QUERIES`, or by namespace via `APPVAR_LOG_NAMESPACE_LEVELS["SQL"]` and `APPVAR_LOG_NAMESPACE_HANDLERS["SQL"]`.
 
 ---

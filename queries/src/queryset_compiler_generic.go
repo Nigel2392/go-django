@@ -16,6 +16,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/Nigel2392/go-django/queries/src/expr"
 	"github.com/Nigel2392/go-django/src/core/attrs"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/utils/builder"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/go-sql-driver/mysql"
@@ -198,6 +199,40 @@ func (g *genericQueryBuilder) Rebind(ctx context.Context, s string) string {
 		return g.queryInfo.DBX(s)
 	}
 	return s
+}
+
+func (g *genericQueryBuilder) withQueryLogAttrs(ctx context.Context, action string, internals *QuerySetInternals) context.Context {
+	attrs := make([]any, 0, 8)
+	if action != "" {
+		attrs = append(attrs, "action", action)
+	}
+	if g.queryInfo != nil && g.queryInfo.DatabaseName != "" {
+		attrs = append(attrs, "db", g.queryInfo.DatabaseName)
+	}
+	if internals != nil {
+		if internals.Model.Table != "" {
+			attrs = append(attrs, "table", internals.Model.Table)
+		}
+		if len(internals.Joins) > 0 {
+			attrs = append(attrs, "joins", len(internals.Joins))
+		}
+		if internals.Limit > 0 {
+			attrs = append(attrs, "limit", internals.Limit)
+		}
+		if internals.Offset > 0 {
+			attrs = append(attrs, "offset", internals.Offset)
+		}
+		if internals.ForUpdate {
+			attrs = append(attrs, "for_update", true)
+		}
+		if internals.Distinct {
+			attrs = append(attrs, "distinct", true)
+		}
+	}
+	if len(attrs) == 0 {
+		return ctx
+	}
+	return logger.ContextWithAttrs(ctx, attrs...)
 }
 
 func (g *genericQueryBuilder) DatabaseName() string {
@@ -652,7 +687,7 @@ func (g *genericQueryBuilder) BuildSelectQuery(
 					return nil, err
 				}
 
-				return g.DB().QueryContext(ctx, sql, args...)
+				return g.DB().QueryContext(g.withQueryLogAttrs(ctx, "select", internals), sql, args...)
 			},
 		},
 		IterExecute: func(rows drivers.SQLRows) iter.Seq2[[]interface{}, error] {
@@ -761,7 +796,7 @@ func (g *genericQueryBuilder) BuildCountQuery(
 				return nil, err
 			}
 
-			var row = g.DB().QueryRowContext(ctx, sql, args...)
+			var row = g.DB().QueryRowContext(g.withQueryLogAttrs(ctx, "count", internals), sql, args...)
 			return row, nil
 		},
 		Execute: func(row drivers.SQLRow) (int64, error) {
@@ -903,6 +938,7 @@ func (g *genericQueryBuilder) BuildCreateQuery(
 				return nil, err
 			}
 
+			logCtx := g.withQueryLogAttrs(ctx, "create", internals)
 			var err error
 			switch support {
 			case drivers.SupportsReturningLastInsertId:
@@ -911,7 +947,7 @@ func (g *genericQueryBuilder) BuildCreateQuery(
 					return nil, nil
 				}
 
-				var rows, err = g.DB().QueryContext(ctx, sql, args...)
+				var rows, err = g.DB().QueryContext(logCtx, sql, args...)
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to execute query")
 				}
@@ -937,7 +973,7 @@ func (g *genericQueryBuilder) BuildCreateQuery(
 			case drivers.SupportsReturningColumns:
 
 				var results = make([][]interface{}, 0, len(objects))
-				var rows, err = g.DB().QueryContext(ctx, sql, args...)
+				var rows, err = g.DB().QueryContext(logCtx, sql, args...)
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to execute query")
 				}
@@ -968,7 +1004,7 @@ func (g *genericQueryBuilder) BuildCreateQuery(
 				return results, rows.Err()
 
 			case drivers.SupportsReturningNone:
-				_, err = g.DB().ExecContext(ctx, sql, args...)
+				_, err = g.DB().ExecContext(logCtx, sql, args...)
 				if err != nil {
 					return nil, errors.Wrap(err, "failed to execute query")
 				}
@@ -1053,7 +1089,7 @@ func (g *genericQueryBuilder) BuildUpdateQuery(
 			Params:  query.Vars,
 		},
 		Execute: func(sql string, args ...any) (int64, error) {
-			result, err := g.DB().ExecContext(ctx, sql, args...)
+			result, err := g.DB().ExecContext(g.withQueryLogAttrs(ctx, "update", internals), sql, args...)
 			if err != nil {
 				return 0, err
 			}
@@ -1090,7 +1126,7 @@ func (g *genericQueryBuilder) BuildDeleteQuery(
 			if err := query.GetError(); err != nil {
 				return 0, err
 			}
-			result, err := g.DB().ExecContext(ctx, sql, args...)
+			result, err := g.DB().ExecContext(g.withQueryLogAttrs(ctx, "delete", internals), sql, args...)
 			if err != nil {
 				return 0, err
 			}
@@ -1385,7 +1421,7 @@ func (g *mariaDBQueryBuilder) BuildUpdateQuery(
 			Object:  resolver.Meta().Model(),
 		},
 		Execute: func(query string, args ...any) (int64, error) {
-			var res, err = getDriverResult(g.DB().ExecContext(ctx, query, args...))
+			var res, err = getDriverResult(g.DB().ExecContext(g.withQueryLogAttrs(ctx, "update", internals), query, args...))
 			if err != nil {
 				return 0, fmt.Errorf(
 					"failed to execute query {argLen: %d}: %w",
@@ -1540,12 +1576,13 @@ func (g *mysqlQueryBuilder) BuildCreateQuery(
 			Object:  resolver.Meta().Model(),
 		},
 		Execute: func(query string, args ...any) ([][]interface{}, error) {
+			logCtx := g.withQueryLogAttrs(ctx, "create", internals)
 			if internals.Model.Primary != nil {
-				return g.querySupportsLastInsertId(ctx, internals, objects, query, args)
+				return g.querySupportsLastInsertId(logCtx, internals, objects, query, args)
 			}
 
 			// No need to return last insert ID if there is no primary key.
-			var _, err = g.DB().ExecContext(ctx, query, args...)
+			var _, err = g.DB().ExecContext(logCtx, query, args...)
 			if err != nil {
 				return nil, fmt.Errorf(
 					"failed to execute query: %w", err,
