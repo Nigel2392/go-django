@@ -904,6 +904,7 @@ func TestAdminProductViews(t *testing.T) {
 	}
 
 	d.Tests = append(d.Tests, adminCouponUITests()...)
+	d.Tests = append(d.Tests, adminOrderListUITests()...)
 
 	defer func() {
 		_, _ = queries.GetQuerySet(&coupons.CouponProductThrough{}).Delete()

@@ -3,15 +3,22 @@ package adminviews
 import (
 	"context"
 	"fmt"
+	"html/template"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
+	"github.com/Nigel2392/go-django/contrib/admin/components"
+	"github.com/Nigel2392/go-django/contrib/admin/components/columns"
+	"github.com/Nigel2392/go-django/contrib/admin/icons"
 	"github.com/Nigel2392/go-django/contrib/admin/panels"
 	"github.com/Nigel2392/go-django/contrib/filters"
 	"github.com/Nigel2392/go-django/contrib/messages"
 	"github.com/Nigel2392/go-django/contrib/shop/core/util/forms"
+	"github.com/Nigel2392/go-django/contrib/shop/core/util/paystate"
 	"github.com/Nigel2392/go-django/contrib/shop/models/orders"
 	"github.com/Nigel2392/go-django/contrib/shop/models/payments"
 	"github.com/Nigel2392/go-django/contrib/shop/views/adminviews/generic"
@@ -24,12 +31,91 @@ import (
 	"github.com/Nigel2392/go-django/src/forms/fields"
 	"github.com/Nigel2392/go-django/src/forms/formsets"
 	"github.com/Nigel2392/go-django/src/forms/modelforms"
+	"github.com/Nigel2392/go-django/src/forms/widgets"
+	"github.com/Nigel2392/go-django/src/forms/widgets/options"
 	djmodels "github.com/Nigel2392/go-django/src/models"
 	"github.com/Nigel2392/go-django/src/permissions"
+	"github.com/Nigel2392/go-django/src/utils/httputils"
 	"github.com/Nigel2392/go-django/src/views"
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/a-h/templ"
+	"github.com/shopspring/decimal"
 )
+
+func latestOrderPayment(order *orders.Order) (*payments.Payment, int) {
+	if order == nil || order.Payments == nil {
+		return nil, 0
+	}
+	attempts := order.Payments.AsList()
+	if len(attempts) == 0 {
+		return nil, 0
+	}
+	latest := attempts[0]
+	for _, attempt := range attempts[1:] {
+		if time.Time(attempt.CreatedAt).After(time.Time(latest.CreatedAt)) ||
+			(time.Time(attempt.CreatedAt).Equal(time.Time(latest.CreatedAt)) && attempt.ID.String() > latest.ID.String()) {
+			latest = attempt
+		}
+	}
+	return latest, len(attempts)
+}
+
+func orderStateBadgeClass(state orders.InternalOrderState) string {
+	switch state {
+	case orders.OrderStateAccepted:
+		return "is-success"
+	case orders.OrderStatePending:
+		return "is-warning"
+	case orders.OrderStateRejected:
+		return "is-danger"
+	case orders.OrderStateWorkflow:
+		return "is-info"
+	default:
+		return "is-muted"
+	}
+}
+
+func paymentStateBadgeClass(state paystate.PayState) string {
+	switch state {
+	case paystate.STATUS_PAID, paystate.STATUS_NO_PAYMENT_REQUIRED:
+		return "is-success"
+	case paystate.STATUS_INIT,
+		paystate.STATUS_PENDING,
+		paystate.STATUS_VERIFY,
+		paystate.STATUS_AUTHORIZE,
+		paystate.STATUS_PARTIAL_PAYMENT,
+		paystate.STATUS_PARTLY_CAPTURED,
+		paystate.STATUS_PAID_CHECKAMOUNT,
+		paystate.STATUS_REFUNDING,
+		paystate.STATUS_REFUND,
+		paystate.STATUS_PARTIAL_REFUND:
+		return "is-warning"
+	case paystate.STATUS_CANCEL,
+		paystate.STATUS_EXPIRED,
+		paystate.STATUS_DENIED,
+		paystate.STATUS_FAILURE,
+		paystate.STATUS_CHARGEBACK:
+		return "is-danger"
+	default:
+		return "is-muted"
+	}
+}
+
+func formatOrderTotal(amount decimal.Decimal, currencyCode string) string {
+	formatted := amount.StringFixed(2)
+	switch currencyCode {
+	case "EUR":
+		return "€ " + formatted
+	case "USD":
+		return "$ " + formatted
+	case "GBP":
+		return "£ " + formatted
+	case "":
+		return formatted
+	default:
+		return currencyCode + " " + formatted
+	}
+}
 
 func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig[*orders.Order] {
 	return generic.ListViewConfig[*orders.Order]{
@@ -47,13 +133,119 @@ func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig
 			return admin.AdminSite.Reverse("shop:orders:edit", v.ID)
 		},
 		GetQuerySet: func(r *http.Request) *queries.QuerySet[*orders.Order] {
-			return queries.GetQuerySet(&orders.Order{}).Preload(queries.NoJoins("Payments"))
+			return queries.GetQuerySet(&orders.Order{}).
+				SelectRelated("Customer").
+				Preload(
+					queries.NoJoins("Payments"),
+					queries.NoJoins("OrderItems"),
+				).
+				OrderBy("-ID")
 		},
 		Filters: []filters.FilterSpec[*orders.Order]{
 			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
+				SpecName: "state",
+				FormField: fields.CharField(
+					fields.Label(trans.S("State")),
+					fields.Widget(options.NewSelectInput(
+						map[string]string{"onchange": "this.form.submit()"},
+						func(ctx context.Context) []widgets.Option {
+							return []widgets.Option{
+								widgets.NewOption(string(orders.OrderStatePending), orders.OrderStatePending.Label(ctx), string(orders.OrderStatePending)),
+								widgets.NewOption(string(orders.OrderStateAccepted), orders.OrderStateAccepted.Label(ctx), string(orders.OrderStateAccepted)),
+								widgets.NewOption(string(orders.OrderStateRejected), orders.OrderStateRejected.Label(ctx), string(orders.OrderStateRejected)),
+							}
+						},
+						func(ow *options.OptionsWidget) {
+							ow.IncludeBlank = true
+							ow.BlankLabel = "All states"
+						},
+					)),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
+					return object.Filter("State", value), nil
+				},
+			},
+			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
+				SpecName: "payment_state",
+				FormField: fields.CharField(
+					fields.Label(trans.S("Payment")),
+					fields.Widget(options.NewSelectInput(
+						map[string]string{"onchange": "this.form.submit()"},
+						func(ctx context.Context) []widgets.Option {
+							states := []paystate.PayState{
+								paystate.STATUS_PAID,
+								paystate.STATUS_NO_PAYMENT_REQUIRED,
+								paystate.STATUS_PENDING,
+								paystate.STATUS_INIT,
+								paystate.STATUS_VERIFY,
+								paystate.STATUS_AUTHORIZE,
+								paystate.STATUS_CANCEL,
+								paystate.STATUS_EXPIRED,
+								paystate.STATUS_DENIED,
+								paystate.STATUS_FAILURE,
+								paystate.STATUS_REFUND,
+								paystate.STATUS_PARTIAL_REFUND,
+								paystate.STATUS_CHARGEBACK,
+							}
+							opts := make([]widgets.Option, 0, len(states))
+							for _, st := range states {
+								opts = append(opts, widgets.NewOption(st, paystate.PAYSTATE.StringOf(ctx, st), st))
+							}
+							return opts
+						},
+						func(ow *options.OptionsWidget) {
+							ow.IncludeBlank = true
+							ow.BlankLabel = "All payments"
+						},
+					)),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
+					paymentOrders := queries.GetQuerySet(&payments.Payment{}).
+						WithContext(req.Context()).
+						Filter("State", value).
+						Select("Order")
+					return object.Filter(expr.Q("ID__in", queries.Subquery(paymentOrders))), nil
+				},
+			},
+			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
+				SpecName: "completed",
+				FormField: fields.CharField(
+					fields.Label(trans.S("Completed")),
+					fields.Widget(options.NewSelectInput(
+						map[string]string{"onchange": "this.form.submit()"},
+						func(ctx context.Context) []widgets.Option {
+							return []widgets.Option{
+								widgets.NewOption("true", trans.T(ctx, "Completed"), "true"),
+								widgets.NewOption("false", trans.T(ctx, "Incomplete"), "false"),
+							}
+						},
+						func(ow *options.OptionsWidget) {
+							ow.IncludeBlank = true
+							ow.BlankLabel = "All completion"
+						},
+					)),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
+					switch value {
+					case "true":
+						return object.Filter("Completed", true), nil
+					case "false":
+						return object.Filter("Completed", false), nil
+					default:
+						return object, nil
+					}
+				},
+			},
+			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
 				SpecName: "search",
 				FormField: fields.CharField(
-					fields.Placeholder("Search..."),
+					fields.Placeholder("Search order, customer, payment..."),
 				),
 				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
 					if fields.IsZero(value) {
@@ -62,26 +254,53 @@ func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig
 
 					paymentOrders := queries.GetQuerySet(&payments.Payment{}).
 						WithContext(req.Context()).
-						Filter(expr.Or(expr.Q("ID__icontains", value), expr.Q("Provider__icontains", value))).
+						Filter(expr.Or(
+							expr.Q("ID__icontains", value),
+							expr.Q("Provider__icontains", value),
+							expr.Q("Method__icontains", value),
+							expr.Q("TransactionID__icontains", value),
+						)).
 						Select("Order")
-					return object.Filter(expr.Or(
+					return object.Distinct().Filter(expr.Or(
 						expr.Q("ID__icontains", value),
+						expr.Q("Customer.Email__icontains", value),
+						expr.Q("Customer.FirstName__icontains", value),
+						expr.Q("Customer.LastName__icontains", value),
 						expr.Q("ID__in", queries.Subquery(paymentOrders)),
 					)), nil
 				},
 			},
 		},
 		GetHeaderActions: func(r *http.Request) []templ.Component {
-
 			var amount, _ = strconv.Atoi(r.URL.Query().Get("amount"))
 			if amount < 1 {
 				amount = 25
 			}
 
-			var actions = make([]templ.Component, 0)
+			var actions = make([]templ.Component, 0, 2)
 			actions = append(actions, generic.AmountHeaderAction(
 				r, amount, admin.AdminSite.Name()+":shop:orders", nil,
 			))
+
+			if !permissions.HasObjectPermission(r, &orders.Order{}, "orders:add") {
+				return actions
+			}
+
+			actions = append(actions, components.LinkConfig{
+				Text: trans.S("Add"),
+				Icon: icons.Icon("icon-plus", map[string]string{}),
+				Type: components.ClassTypeSecondary,
+				URL: func(ctx context.Context) string {
+					u, _, _ := admin.AdminSite.ModelURL(&orders.Order{}, admin.URL_ADD)
+					newURL := url.URL{Path: u, RawPath: u, RawQuery: fmt.Sprintf(
+						"_next=%s", url.QueryEscape(r.URL.String()),
+					)}
+					if params, ok := httputils.RequestParametersFromContext(r.Context()); ok {
+						newURL.RawQuery = params.Encode()
+					}
+					return newURL.String()
+				},
+			})
 
 			return actions
 		},
@@ -91,14 +310,118 @@ func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig
 					trans.S("Order ID"),
 					"ID",
 				),
-				list.FuncColumn(trans.S("Payment IDs"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
-					attempts := order.Payments.AsList()
-					ids := make([]string, 0, len(attempts))
-					for _, attempt := range attempts {
-						ids = append(ids, attempt.ID.String())
+				list.FuncColumn(trans.S("Created"), func(r *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					ts := order.ID.Timestamp()
+					if ts.IsZero() {
+						return "—"
 					}
-					return strings.Join(ids, ", ")
+					return template.HTML(fmt.Sprintf(
+						`<span class="shop-badge is-muted" data-controller="tooltip" data-tooltip-content-value="%s" data-tooltip-placement-value="bottom-start" data-tooltip-offset-value="[0, 10]">%s</span>`,
+						template.HTMLEscapeString(trans.Time(r.Context(), ts, trans.LONG_TIME_FORMAT)),
+						template.HTMLEscapeString(columns.FormatTimeSince(r.Context(), ts, time.Now())),
+					))
 				}),
+				list.FuncColumn(trans.S("Customer"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					if order.Customer == nil {
+						return "—"
+					}
+					fullName := strings.TrimSpace(order.Customer.FirstName + " " + order.Customer.LastName)
+					email := ""
+					if order.Customer.Email != nil {
+						email = order.Customer.Email.Address
+					}
+					switch {
+					case fullName != "" && email != "":
+						return template.HTML(fmt.Sprintf(
+							`<span class="shop-order-customer"><strong>%s</strong> <span class="shop-muted">%s</span></span>`,
+							template.HTMLEscapeString(fullName),
+							template.HTMLEscapeString(email),
+						))
+					case email != "":
+						return email
+					case fullName != "":
+						return fullName
+					default:
+						return "—"
+					}
+				}),
+				list.ProcessableFieldColumn(
+					trans.S("State"),
+					"State",
+					func(r *http.Request, _ attrs.Definitions, _ *orders.Order, state orders.InternalOrderState) any {
+						return template.HTML(fmt.Sprintf(
+							`<span class="shop-badge %s">%s</span>`,
+							orderStateBadgeClass(state),
+							template.HTMLEscapeString(state.Label(r.Context())),
+						))
+					},
+				),
+				list.FuncColumn(trans.S("Payment"), func(r *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					latest, count := latestOrderPayment(order)
+					if latest == nil {
+						return template.HTML(fmt.Sprintf(
+							`<span class="shop-badge is-muted">%s</span>`,
+							template.HTMLEscapeString(trans.T(r.Context(), "No payment")),
+						))
+					}
+
+					var b strings.Builder
+					fmt.Fprintf(&b, `<span class="shop-order-payment"><span class="shop-badge %s">%s</span>`,
+						paymentStateBadgeClass(latest.State),
+						template.HTMLEscapeString(paystate.PAYSTATE.StringOf(r.Context(), latest.State)),
+					)
+					if !latest.IsFreeCheckout() && latest.Provider != "" {
+						providerLabel := latest.Provider
+						if latest.Method != "" {
+							providerLabel += " (" + latest.Method + ")"
+						}
+						fmt.Fprintf(&b, ` <span class="shop-muted">%s</span>`, template.HTMLEscapeString(providerLabel))
+					}
+					if count > 1 {
+						fmt.Fprintf(&b, ` <span class="shop-badge is-muted">+%d</span>`, count-1)
+					}
+					b.WriteString(`</span>`)
+					return template.HTML(b.String())
+				}),
+				list.FuncColumn(trans.S("Total"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					if latest, _ := latestOrderPayment(order); latest != nil {
+						return formatOrderTotal(latest.Amount, latest.Currency)
+					}
+					if order.OrderItems == nil {
+						return "—"
+					}
+					items := order.OrderItems.AsList()
+					if len(items) == 0 {
+						return "—"
+					}
+					var total decimal.Decimal
+					for _, item := range items {
+						if item.Pricing.Data != nil {
+							total = total.Add(item.Pricing.Data.Totals.Payable())
+						} else {
+							total = total.Add(item.ItemPrice.Mul(decimal.NewFromInt(int64(item.Amount))))
+						}
+					}
+					return formatOrderTotal(total, "")
+				}),
+				list.FuncColumn(trans.S("Items"), func(_ *http.Request, _ attrs.Definitions, order *orders.Order) any {
+					if order.OrderItems == nil {
+						return 0
+					}
+					qty := 0
+					for _, item := range order.OrderItems.AsList() {
+						qty += item.Amount
+					}
+					return qty
+				}),
+				list.BooleanFieldColumn[*orders.Order](
+					trans.S("Processed"),
+					"Processed",
+				),
+				list.BooleanFieldColumn[*orders.Order](
+					trans.S("Completed"),
+					"Completed",
+				),
 			}
 
 			return cols, nil

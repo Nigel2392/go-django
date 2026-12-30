@@ -146,12 +146,23 @@ func translationCatalog(w http.ResponseWriter, req *http.Request) {
 		locale      = trans.LocaleFromContext(req.Context())
 		checks      = localeChecks(locale)
 		foundChecks = make([]string, 0, len(checks))
+
+		activeHeader          = translatorApp.translationHeader
+		activeTranslations    = translatorApp.translations
+		activeAppTranslations = translatorApp.appTranslations
 	)
+	if backend, ok := trans.DefaultBackend.(*Translator); ok && backend != nil {
+		if backend.hdr != nil {
+			activeHeader = backend.hdr
+		}
+		activeTranslations = backend.translations
+		activeAppTranslations = backend.appTranslations
+	}
 
 	// Loop over all locale checks to find the first matching translation header.
 	// If no translation header is found, we use the default plural rule (n != 1).
 	for _, check := range checks {
-		if _, ok := translatorApp.translationHeader.hdr.Locales.Get(check); !ok {
+		if _, ok := activeHeader.hdr.Locales.Get(check); !ok {
 			continue
 		}
 		foundChecks = append(foundChecks, check)
@@ -161,7 +172,7 @@ func translationCatalog(w http.ResponseWriter, req *http.Request) {
 		foundChecks = []string{trans.DefaultLocale().String()}
 	}
 
-	header, ok := translatorApp.translationHeader.hdr.Locales.Get(foundChecks[0])
+	header, ok := activeHeader.hdr.Locales.Get(foundChecks[0])
 	if !ok {
 		header = TranslationHeaderLocale{
 			NumPluralForms:  2,
@@ -177,14 +188,14 @@ func translationCatalog(w http.ResponseWriter, req *http.Request) {
 	// Merge global translations across all locale checks (e.g. "nl" then "nl-NL"),
 	// then overlay any verified ?apps=<signed> catalogs in order.
 	translations := make(map[trans.Untranslated][]trans.Translation)
-	mergeLocaleCatalog(translations, translatorApp.translations, checks)
+	mergeLocaleCatalog(translations, activeTranslations, checks)
 
 	appCatalogs := make(map[string]map[trans.Untranslated][]trans.Translation)
 	for _, appName := range requestedApps {
-		if translatorApp.appTranslations == nil {
+		if activeAppTranslations == nil {
 			continue
 		}
-		appSrc, ok := translatorApp.appTranslations[appName]
+		appSrc, ok := activeAppTranslations[appName]
 		if !ok {
 			continue
 		}

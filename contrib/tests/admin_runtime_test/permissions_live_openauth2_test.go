@@ -243,6 +243,7 @@ type permLiveOA2Snapshot struct {
 	tplRenderer tpl.Renderer
 	oa2App      *openauth2.OpenAuth2AppConfig
 	userChooser *chooser.ChooserDefinition[users.User]
+	transBack   trans.TranslationBackend
 }
 
 func permLiveOA2CaptureSnapshot() permLiveOA2Snapshot {
@@ -255,6 +256,7 @@ func permLiveOA2CaptureSnapshot() permLiveOA2Snapshot {
 		tplRenderer: tpl.Global,
 		oa2App:      openauth2.App,
 		userChooser: users.UserChooser,
+		transBack:   trans.DefaultBackend,
 	}
 	if django.Global != nil {
 		for _, appCfg := range django.Global.Apps.Iter {
@@ -287,6 +289,7 @@ func permLiveOA2RestoreSnapshot(snap permLiveOA2Snapshot) {
 	tpl.Global = snap.tplRenderer
 	openauth2.App = snap.oa2App
 	users.UserChooser = snap.userChooser
+	trans.DefaultBackend = snap.transBack
 }
 
 type permLiveOA2Env struct {
