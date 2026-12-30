@@ -8,7 +8,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/casbin/govaluate"
 	"github.com/elliotchance/orderedmap/v2"
@@ -87,7 +86,7 @@ func (t *translationHeader) pluralIndex(locale trans.Locale, count int) (int, er
 		}
 	}
 
-	logger.Debugf(
+	_logger().Debugf(
 		"Plural rule for locale '%s' not found, using default rule (n != 1)", locale,
 	)
 

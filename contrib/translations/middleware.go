@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 )
 
@@ -49,7 +48,7 @@ func TranslatorMiddleware() func(next http.Handler) http.Handler {
 				trans.ContextWithLocale(req.Context(), tag),
 			)
 
-			logger.Debugf(
+			_logger().Debugf(
 				"Using locale '%s' for header %s",
 				tag.String(),
 				header,

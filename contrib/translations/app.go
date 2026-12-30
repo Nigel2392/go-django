@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"reflect"
+	"sync"
 
 	"github.com/Nigel2392/go-django/contrib/admin"
 	"github.com/Nigel2392/go-django/internal/omap"
@@ -21,6 +22,7 @@ import (
 	"github.com/Nigel2392/go-django/src/core/filesystem"
 	"github.com/Nigel2392/go-django/src/core/filesystem/static"
 	"github.com/Nigel2392/go-django/src/core/filesystem/tpl"
+	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/forms/media"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
@@ -36,6 +38,10 @@ var translationsMigrationFS embed.FS
 
 //go:embed assets/static all:assets/flags-4x3
 var translationsStaticFiles embed.FS
+
+var _logger = sync.OnceValue(func() logger.Log {
+	return logger.NameSpace("trans")
+})
 
 type Finder interface {
 	Find(fSys fs.FS, isExcluded func(filename string) bool) ([]Translation, error)

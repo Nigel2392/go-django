@@ -7,7 +7,6 @@ import (
 	"maps"
 	"net/http"
 
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"strings"
 )
@@ -17,7 +16,7 @@ func TagFromRequest(param string, r *http.Request) (trans.Tag, error) {
 	tag, err := trans.ParseTag(languageId)
 	if err != nil {
 		if languageId != "" {
-			logger.Warnf("error parsing languageId %q: %v", languageId, err)
+			_logger().Warnf("error parsing languageId %q: %v", languageId, err)
 		}
 		tag = trans.LocaleFromContext(r.Context())
 	}

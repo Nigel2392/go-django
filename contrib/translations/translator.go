@@ -8,7 +8,6 @@ import (
 
 	"github.com/Nigel2392/go-django/internal/sets"
 	django "github.com/Nigel2392/go-django/src"
-	"github.com/Nigel2392/go-django/src/core/logger"
 	"github.com/Nigel2392/go-django/src/core/trans"
 	"github.com/Nigel2392/go-django/src/utils/djangoapps"
 	"github.com/biter777/countries"
@@ -97,14 +96,14 @@ func (t *Translator) Translate(ctx context.Context, v string) string {
 				return t
 			}
 			if err != nil {
-				logger.Errorf(
+				_logger().Errorf(
 					"Failed to get translation for app %s, locale '%s' and key '%s': %v",
 					app.Name(), locale.String(), v, err,
 				)
 				return v
 			}
 
-			logger.Debugf(
+			_logger().Debugf(
 				"Translation for app %s, locale '%s' and key '%s' not found, checking global translations",
 				app.Name(), locale.String(), v,
 			)
@@ -119,7 +118,7 @@ func (t *Translator) Translate(ctx context.Context, v string) string {
 		return translation
 	}
 	if err != nil {
-		logger.Errorf(
+		_logger().Errorf(
 			"Failed to get translation for locale '%s' and key '%s': %v",
 			locale.String(), v, err,
 		)
@@ -127,12 +126,12 @@ func (t *Translator) Translate(ctx context.Context, v string) string {
 	}
 
 	if translation == "" {
-		logger.Debugf(
+		_logger().Debugf(
 			"Translation for locale '%s' and key '%s' is empty, returning original value: %q",
 			locale.String(), v, v,
 		)
 	} else {
-		logger.Debugf(
+		_logger().Debugf(
 			"Translation for locale '%s' and key '%s' not found, returning original value: %q",
 			locale.String(), v, v,
 		)
@@ -178,7 +177,7 @@ func (t *Translator) Pluralize(ctx context.Context, singular, plural string, n i
 			}
 		}
 		if err != nil {
-			logger.Errorf(
+			_logger().Errorf(
 				"Failed to get plural index for locale '%s' and count %d: %v",
 				check, n, err,
 			)
@@ -187,7 +186,7 @@ func (t *Translator) Pluralize(ctx context.Context, singular, plural string, n i
 
 		translation, found, err := getTranslationFromMap(t.translations, []string{check}, key, index)
 		if err != nil {
-			logger.Errorf(
+			_logger().Errorf(
 				"Failed to get translation for locale '%s', plural index %d and hash '%s': %v",
 				check, index, key, err,
 			)
@@ -262,7 +261,7 @@ func Translate(v string, locales ...trans.Tag) (string, bool) {
 
 	var t, ok = trans.DefaultBackend.(*Translator)
 	if !ok {
-		logger.Errorf(
+		_logger().Errorf(
 			"Default translation backend is not a Translator, cannot check translation existence for %q",
 			v,
 		)
