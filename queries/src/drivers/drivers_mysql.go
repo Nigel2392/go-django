@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
+	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/go-sql-driver/mysql"
 )
 
@@ -157,10 +159,67 @@ func explainMySQL(ctx context.Context, q DB, query string, args []any) (string, 
 	return sb.String(), nil
 }
 
+var (
+	mysqlLookupOperatorsRHS = map[string]string{
+		"iexact":      "= %s",
+		"contains":    "LIKE %s",
+		"icontains":   "LIKE %s",
+		"startswith":  "LIKE %s",
+		"endswith":    "LIKE %s",
+		"istartswith": "LIKE %s",
+		"iendswith":   "LIKE %s",
+	}
+	mysqlPatternOperatorsRHS = map[string]string{
+		"contains":    "LIKE CONCAT('%%', %s, '%%')",
+		"icontains":   "LIKE LOWER(CONCAT('%%', %s, '%%'))",
+		"startswith":  "LIKE CONCAT(%s, '%%')",
+		"istartswith": "LIKE LOWER(CONCAT(%s, '%%'))",
+		"endswith":    "LIKE CONCAT('%%', %s)",
+		"iendswith":   "LIKE LOWER(CONCAT('%%', %s))",
+	}
+)
+
+func mysqlPrepareValue(_ attrs.Field, value any) any {
+	if !attrs.IsZero(value) {
+		return value
+	}
+	switch v := value.(type) {
+	case time.Time:
+		if v.IsZero() {
+			return nil
+		}
+		return v
+	case Timestamp:
+		if v.IsZero() {
+			return nil
+		}
+		return v
+	case LocalTime:
+		if v.IsZero() {
+			return nil
+		}
+		return v
+	case DateTime:
+		if v.IsZero() {
+			return nil
+		}
+		return v
+	}
+	return value
+}
+
 func init() {
 	Register(MYSQL_DRIVER_NAME, Driver{
 		SupportsReturning: SupportsReturningLastInsertId,
 		Driver:            &DriverMySQL{},
+		Dialect: &SQLDialect{
+			QuoteFront:     "`",
+			QuoteBack:      "`",
+			QuoteStringFn:  QuoteStringMySQL,
+			LookupOps:      mysqlLookupOperatorsRHS,
+			PatternOps:     mysqlPatternOperatorsRHS,
+			PrepareValueFn: mysqlPrepareValue,
+		},
 		Open: func(ctx context.Context, drv *Driver, dsn string, opts ...OpenOption) (Database, error) {
 			return OpenSQL(MYSQL_DRIVER_NAME, drv, dsn, opts...)
 		},

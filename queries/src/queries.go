@@ -553,107 +553,9 @@ type QueryCompiler interface {
 
 	Driver() driver.Driver
 
-	QuoteString(s string) string
-
-	QuoteIdentifier(s string) string
-
-	// PrepForLikeQuery is a function that prepares the value for a LIKE query.
-	//
-	// It takes any value and returns a string that is properly formatted and
-	// escaped for use in a LIKE query.
-	PrepForLikeQuery(any) string
-
-	// FormatLookupCol is a function that formats the left-hand side and right-hand side of
-	// a lookup operation in the query.
-	//
-	// It takes the operator and the left-hand side value and returns a formatted string.
-	// This is used to format the left-hand side of an operator in the query for iexact, icontains, etc.
-	//
-	// The default compiler has a format function for the following operators:
-	//
-	// - iexact
-	// - icontains
-	// - istartswith
-	// - iendswith
-	FormatLookupCol(string, string) string
-
-	// LogicalOpRHS is a map of logical operators to functions that format the right-hand side of the operator.
-	//
-	// It takes the logical operator and the right-hand side value and returns a formatted string.
-	//
-	// The defualt compiler has logical operators for:
-	//
-	// - EQ
-	// - NE
-	// - GT
-	// - LT
-	// - GTE
-	// - LTE
-	// - ADD
-	// - SUB
-	// - MUL
-	// - DIV
-	// - MOD
-	// - BITAND
-	// - BITOR
-	// - BITXOR
-	// - BITLSH
-	// - BITRSH
-	// - BITNOT
-	LogicalOpRHS() map[expr.LogicalOp]func(rhs string, value []any) (string, []any)
-
-	// Operators is a map of lookup operations to format strings.
-	//
-	// It is used to format the operators in the query.
-	//
-	// Use ExpressionInfo.FormatOp(...) to format the operator.
-	//
-	// The default compiler has operators for:
-	//
-	// - iexact
-	// - contains
-	// - icontains
-	// - regex
-	// - iregex
-	// - startswith
-	// - endswith
-	// - istartswith
-	// - iendswith
-	LookupOperatorsRHS() map[string]string
-
-	// PatternOps is a map of pattern operators to format strings.
-	//
-	// It is used to format operators when the operator is used as
-	// an expression in a pattern match, such as 'contains' or 'icontains'.
-	//
-	// Use ExpressionInfo.PatternOp(...) to format the pattern operator.
-	//
-	// The default compiler supports pattern operators for:
-	//
-	// - contains
-	// - icontains
-	// - startswith
-	// - endswith
-	// - istartswith
-	// - iendswith
-	LookupPatternOperatorsRHS() map[string]string
-
-	// Quote returns the quotes used by the database.
-	//
-	// This is used to quote table and field names.
-	// For example, MySQL uses backticks (`) and PostgreSQL uses double quotes (").
-	Quote() (front string, back string)
-
-	// PrepareValue prepares a value for the database.
-	//
-	// It should return the prepared value, which may include
-	// any necessary type conversions or formatting.
-	PrepareValue(field attrs.Field, value any) any
-
-	// Placeholder returns the placeholder used by the database for query parameters.
-	// This is used to format query parameters in the SQL query.
-	// For example, MySQL uses `?` and PostgreSQL uses `$1`, `$2` (but can support `?` as well).
-	Placeholder() string
+	// Dialect returns the driver dialect used to format identifiers, literals,
+	// placeholders, lookups, and values for this compiler.
+	Dialect() drivers.Dialect
 
 	// FormatColumn formats the given field column to be used in a query.
 	// It should return the column name with the quotes applied.
@@ -667,10 +569,6 @@ type QueryCompiler interface {
 	// - SupportsReturningLastInsertId: last insert id supported
 	// - SupportsReturningColumns: returning columns supported
 	SupportsReturning() drivers.SupportsReturningType
-
-	// SupportsUnionOrderByTableAlias returns true if the database supports
-	// ordering the main union query by a table alias.
-	SupportsUnionOrderByTableAlias() bool
 
 	// StartTransaction starts a new transaction.
 	StartTransaction(ctx context.Context) (drivers.Transaction, error)

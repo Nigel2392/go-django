@@ -17,6 +17,31 @@ func init() {
 	Register(SQLITE3_DRIVER_NAME, Driver{
 		SupportsReturning: SupportsReturningColumns,
 		Driver:            &DriverSQLite{},
+		Dialect: &SQLDialect{
+			QuoteFront:             "`",
+			QuoteBack:              "`",
+			WhereAlias:             true,
+			UnionOrderByTableAlias: true,
+			LookupOps: map[string]string{
+				"iexact":      "= %s",
+				"contains":    "LIKE %s ESCAPE '\\'",
+				"icontains":   "LIKE %s ESCAPE '\\'",
+				"regex":       "REGEXP %s",
+				"iregex":      "REGEXP '(?i)' || %s",
+				"startswith":  "LIKE %s ESCAPE '\\'",
+				"endswith":    "LIKE %s ESCAPE '\\'",
+				"istartswith": "LIKE %s ESCAPE '\\'",
+				"iendswith":   "LIKE %s ESCAPE '\\'",
+			},
+			PatternOps: map[string]string{
+				"contains":    "LIKE '%%' || %s || '%%' ESCAPE '\\'",
+				"icontains":   "LIKE '%%' || LOWER(%s) || '%%' ESCAPE '\\'",
+				"startswith":  "LIKE %s || '%%' ESCAPE '\\'",
+				"istartswith": "LIKE LOWER(%s) || '%%' ESCAPE '\\'",
+				"endswith":    "LIKE '%%' || %s ESCAPE '\\'",
+				"iendswith":   "LIKE '%%' || LOWER(%s) ESCAPE '\\'",
+			},
+		},
 		Open: func(ctx context.Context, drv *Driver, dsn string, opts ...OpenOption) (Database, error) {
 			return OpenSQL(SQLITE3_DRIVER_NAME, drv, dsn, opts...)
 		},

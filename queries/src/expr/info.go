@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Nigel2392/go-django/queries/src/alias"
+	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/src/core/attrs"
 	"github.com/Nigel2392/go-django/src/utils/builder"
 )
@@ -97,6 +98,9 @@ type ExpressionInfo struct {
 	// Driver is the driver used to execute the query.
 	Driver driver.Driver
 
+	// Dialect defines driver-specific syntax, quoting, placeholder, and lookup formatting rules.
+	Dialect drivers.Dialect
+
 	// Resolver is the field resolver used to resolve fields in the queryset.
 	Resolver FieldResolver
 
@@ -146,6 +150,139 @@ type ExpressionInfo struct {
 	chain []string
 }
 
+// LogicalOpsFromDialect converts a dialect's logical operator map to
+// expr.LogicalOp keys.
+func LogicalOpsFromDialect(dialect drivers.Dialect) map[LogicalOp]func(rhs string, value []any) (string, []any) {
+	if dialect == nil {
+		return nil
+	}
+	var raw = dialect.LogicalOpRHS()
+	var out = make(map[LogicalOp]func(rhs string, value []any) (string, []any), len(raw))
+	for op, fn := range raw {
+		out[LogicalOp(op)] = fn
+	}
+	return out
+}
+
+// FormatColumn formats a [TableColumn] using the quoting, placeholder, and list
+// delimiters defined on the given [drivers.Dialect].
+func FormatColumn(dialect drivers.Dialect, aliasGen *alias.Generator, col *TableColumn) (string, []any) {
+	if err := col.Validate(); err != nil {
+		panic(fmt.Errorf("cannot format column: %w", err))
+	}
+
+	var (
+		sb          strings.Builder
+		args        = make([]any, 0, 1)
+		placeholder = dialect.Placeholder()
+	)
+
+	if col.TableOrAlias != "" {
+		var name = col.TableOrAlias
+		if aliasGen != nil && aliasGen.Prefix != "" {
+			name = aliasGen.Prefix + "_" + name
+		}
+		sb.WriteString(dialect.QuoteIdentifier(name))
+		sb.WriteByte('.')
+	}
+
+	var aliasWritten bool
+	switch {
+	case col.FieldColumn != nil:
+		var colName = col.FieldColumn.ColumnName()
+		if colName == "" {
+			panic(fmt.Errorf("cannot format column with empty column name: %+v (%s)", col, col.FieldColumn.Name()))
+		}
+		sb.WriteString(dialect.QuoteIdentifier(colName))
+
+	case col.RawSQL != "":
+		sb.WriteString(col.RawSQL)
+		args = append(args, col.Values...)
+
+	case len(col.Values) > 0:
+		var flattened bool
+		var values = make([]any, 0, len(col.Values))
+		for _, v := range col.Values {
+			if val, ok := v.([]interface{}); ok {
+				values = append(values, val...)
+				flattened = true
+			} else {
+				values = append(values, v)
+			}
+		}
+
+		var listOpen, listClose = dialect.ListDelimiters()
+		if len(values) > 1 || flattened {
+			sb.WriteString(listOpen)
+		}
+
+		for i, v := range values {
+			if i > 0 {
+				sb.WriteString(", ")
+			}
+			sb.WriteString(placeholder)
+			args = append(args, v)
+		}
+
+		if len(values) > 1 || flattened {
+			sb.WriteString(listClose)
+		}
+
+	case col.FieldAlias != "":
+		aliasWritten = true
+		sb.WriteString(dialect.QuoteIdentifier(col.FieldAlias))
+
+	default:
+		panic(fmt.Errorf("cannot format column, no field, value or raw SQL provided: %+v", col))
+	}
+
+	if col.FieldAlias != "" && !aliasWritten {
+		sb.WriteString(" AS ")
+		sb.WriteString(dialect.QuoteIdentifier(col.FieldAlias))
+	}
+
+	if col.ForUpdate {
+		sb.WriteString(" = ")
+		sb.WriteString(placeholder)
+	}
+
+	return sb.String(), args
+}
+
+// NewExpressionInfoForDriver constructs an [*ExpressionInfo] directly from a
+// registered [drivers.Driver] (accepted as *drivers.Driver, driver.Driver, or
+// registered driver name string) without requiring a full QueryCompiler.
+func NewExpressionInfoForDriver(drv any, r FieldResolver, updating bool) *ExpressionInfo {
+	var d, ok = drivers.Retrieve(drv)
+	if !ok || d == nil {
+		panic(fmt.Errorf("unknown driver %T (%v): driver must be registered via drivers.Register", drv, drv))
+	}
+	if d.Dialect == nil {
+		panic(fmt.Errorf("driver %q has no Dialect configured", d.Name))
+	}
+
+	var dialect = d.Dialect
+	return &ExpressionInfo{
+		Driver:          d.Driver,
+		Dialect:         dialect,
+		Resolver:        r,
+		Placeholder:     dialect.Placeholder(),
+		FormatField:     func(ag *alias.Generator, col *TableColumn) (string, []any) { return FormatColumn(dialect, ag, col) },
+		Quote:           dialect.QuoteString,
+		QuoteIdentifier: dialect.QuoteIdentifier,
+		Lookups: ExpressionLookupInfo{
+			PrepForLikeQuery: dialect.PrepForLikeQuery,
+			FormatLookupCol:  dialect.FormatLookupCol,
+			LogicalOpRHS:     LogicalOpsFromDialect(dialect),
+			OperatorsRHS:     dialect.LookupOperatorsRHS(),
+			PatternOpsRHS:    dialect.LookupPatternOperatorsRHS(),
+		},
+		ForUpdate:          updating,
+		SupportsWhereAlias: dialect.SupportsWhereAlias(),
+		SupportsAsExpr:     true,
+	}
+}
+
 func (inf *ExpressionInfo) ForExpressionChain(chain []string) *ExpressionInfo {
 	if len(chain) == 0 {
 		return inf
@@ -153,6 +290,7 @@ func (inf *ExpressionInfo) ForExpressionChain(chain []string) *ExpressionInfo {
 
 	return &ExpressionInfo{
 		Driver:             inf.Driver,
+		Dialect:            inf.Dialect,
 		Resolver:           inf.Resolver,
 		Placeholder:        inf.Placeholder,
 		FormatField:        inf.FormatField,

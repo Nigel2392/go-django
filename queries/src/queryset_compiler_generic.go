@@ -8,7 +8,6 @@ import (
 	"iter"
 	"reflect"
 	"strings"
-	"time"
 	"unsafe"
 
 	"github.com/Nigel2392/go-django/queries/src/alias"
@@ -28,12 +27,12 @@ var (
 	_ QueryCompiler = (*genericQueryBuilder)(nil)
 	_ QueryCompiler = (*postgresQueryBuilder)(nil)
 	_ QueryCompiler = (*mariaDBQueryBuilder)(nil)
-	_ QueryCompiler = (*mariaDBQueryBuilder)(nil)
+	_ QueryCompiler = (*mysqlQueryBuilder)(nil)
 
 	_ RebindCompiler = (*genericQueryBuilder)(nil)
 	_ RebindCompiler = (*postgresQueryBuilder)(nil)
 	_ RebindCompiler = (*mariaDBQueryBuilder)(nil)
-	_ RebindCompiler = (*mariaDBQueryBuilder)(nil)
+	_ RebindCompiler = (*mysqlQueryBuilder)(nil)
 )
 
 func init() {
@@ -46,6 +45,7 @@ func init() {
 type CompilerInformation struct {
 	DatabaseName string // The name of the database connection
 	DB           drivers.Database
+	Driver       *drivers.Driver
 	DBX          func(string) string
 	SqlxDriver   string
 }
@@ -69,20 +69,31 @@ func GetCompilerInformation(dbKey string) (*CompilerInformation, error) {
 		))
 	}
 
-	var sqlxDriver = SqlxDriverName(db)
-	if sqlxDriver == "" {
+	var drvInfo, drvOk = drivers.Retrieve(db.Driver())
+	if !drvOk || drvInfo == nil {
 		return nil, errors.UnknownDriver.WithCause(fmt.Errorf(
 			"unknown driver for database connection %q", dbKey,
 		))
 	}
 
+	var sqlxDriver = drvInfo.Name
+	var dbx func(string) string
+	if drvInfo.Dialect != nil {
+		dbx = func(s string) string {
+			return drvInfo.Dialect.Rebind(context.Background(), s)
+		}
+	} else {
+		dbx = func(s string) string {
+			return sqlx.Rebind(sqlx.BindType(sqlxDriver), s)
+		}
+	}
+
 	var queryInfo = &CompilerInformation{
 		DatabaseName: dbKey,
 		DB:           db,
-		DBX: func(s string) string {
-			return sqlx.Rebind(sqlx.BindType(sqlxDriver), s)
-		},
-		SqlxDriver: sqlxDriver,
+		Driver:       drvInfo,
+		DBX:          dbx,
+		SqlxDriver:   sqlxDriver,
 	}
 
 	return queryInfo, nil
@@ -96,19 +107,33 @@ type ExpressionInfoInit struct {
 }
 
 func NewExpressionInfo(i ExpressionInfoInit) *expr.ExpressionInfo {
+	var dialect = i.Compiler.Dialect()
+	var placeholder = dialect.Placeholder()
+	if placeholder == "" {
+		placeholder = generic_PLACEHOLDER
+	}
+	var logicalOps map[expr.LogicalOp]func(rhs string, value []any) (string, []any)
+	if g, ok := i.Compiler.(interface {
+		cachedLogicalOps() map[expr.LogicalOp]func(rhs string, value []any) (string, []any)
+	}); ok {
+		logicalOps = g.cachedLogicalOps()
+	} else {
+		logicalOps = expr.LogicalOpsFromDialect(dialect)
+	}
 	var exprInfo = &expr.ExpressionInfo{
 		Driver:          i.Compiler.Driver(),
-		Quote:           i.Compiler.QuoteString,
-		QuoteIdentifier: i.Compiler.QuoteIdentifier,
+		Dialect:         dialect,
+		Quote:           dialect.QuoteString,
+		QuoteIdentifier: dialect.QuoteIdentifier,
 		FormatField:     i.Compiler.FormatColumn,
 		Resolver:        i.Resolver,
-		Placeholder:     generic_PLACEHOLDER,
+		Placeholder:     placeholder,
 		Lookups: expr.ExpressionLookupInfo{
-			PrepForLikeQuery: i.Compiler.PrepForLikeQuery,
-			FormatLookupCol:  i.Compiler.FormatLookupCol,
-			LogicalOpRHS:     i.Compiler.LogicalOpRHS(),
-			OperatorsRHS:     i.Compiler.LookupOperatorsRHS(),
-			PatternOpsRHS:    i.Compiler.LookupPatternOperatorsRHS(),
+			PrepForLikeQuery: dialect.PrepForLikeQuery,
+			FormatLookupCol:  dialect.FormatLookupCol,
+			LogicalOpRHS:     logicalOps,
+			OperatorsRHS:     dialect.LookupOperatorsRHS(),
+			PatternOpsRHS:    dialect.LookupPatternOperatorsRHS(),
 		},
 		ForUpdate:          i.Updating,
 		SupportsWhereAlias: i.SupportsWhereAliasses,
@@ -118,32 +143,21 @@ func NewExpressionInfo(i ExpressionInfoInit) *expr.ExpressionInfo {
 }
 
 func newExpressionInfo(g *genericQueryBuilder, qs expr.FieldResolver, updating bool) *expr.ExpressionInfo {
-	var dbName = SqlxDriverName(g.queryInfo.DB)
-	var supportsWhereAlias bool
-	switch dbName {
-	case "mysql", "mariadb":
-		supportsWhereAlias = false // MySQL does not support WHERE alias
-	case "sqlite3":
-		supportsWhereAlias = true
-	case "postgres", "pgx":
-		supportsWhereAlias = false // Postgres does not support WHERE alias
-	default:
-		panic(fmt.Errorf("unknown database driver: %s", dbName))
-	}
-
 	return NewExpressionInfo(ExpressionInfoInit{
 		Compiler:              g.This(),
 		Resolver:              qs,
 		Updating:              updating,
-		SupportsWhereAliasses: supportsWhereAlias,
+		SupportsWhereAliasses: g.Dialect().SupportsWhereAlias(),
 	})
 }
 
-const generic_PLACEHOLDER = "?"
+const generic_PLACEHOLDER = drivers.DefaultPlaceholder
 
 type genericQueryBuilder struct {
 	transaction drivers.Transaction
 	queryInfo   *CompilerInformation
+	driverInfo  *drivers.Driver
+	logicalOps  map[expr.LogicalOp]func(rhs string, value []any) (string, []any)
 	support     drivers.SupportsReturningType
 	quote       string
 	driver      driver.Driver
@@ -160,22 +174,16 @@ func NewGenericFromQueryCompiler(db string, from QueryCompiler) QueryCompiler {
 		panic(err)
 	}
 
-	var quote = "`"
-	switch SqlxDriverName(q.DB) {
-	case "mysql", "mariadb":
-		quote = "`"
-	case "postgres", "pgx":
-		quote = "\""
-	case "sqlite3":
-		quote = "`"
-	}
+	var quote, _ = q.Driver.Dialect.Quote()
 
 	return &genericQueryBuilder{
-		quote:     quote,
-		support:   drivers.SupportsReturning(q.DB),
-		driver:    q.DB.Driver(),
-		queryInfo: q,
-		self:      from,
+		quote:      quote,
+		support:    drivers.SupportsReturning(q.DB),
+		driver:     q.DB.Driver(),
+		driverInfo: q.Driver,
+		logicalOps: expr.LogicalOpsFromDialect(q.Driver.Dialect),
+		queryInfo:  q,
+		self:       from,
 	}
 }
 
@@ -190,12 +198,19 @@ func (g *genericQueryBuilder) Driver() driver.Driver {
 	return g.driver
 }
 
-func (g *genericQueryBuilder) SupportsUnionOrderByTableAlias() bool {
-	return true
+func (g *genericQueryBuilder) Dialect() drivers.Dialect {
+	return g.driverInfo.Dialect
+}
+
+func (g *genericQueryBuilder) cachedLogicalOps() map[expr.LogicalOp]func(rhs string, value []any) (string, []any) {
+	return g.logicalOps
 }
 
 func (g *genericQueryBuilder) Rebind(ctx context.Context, s string) string {
 	if !expr.IsSubqueryContext(ctx) {
+		if d := g.Dialect(); d != nil {
+			return d.Rebind(ctx, s)
+		}
 		return g.queryInfo.DBX(s)
 	}
 	return s
@@ -246,303 +261,12 @@ func (g *genericQueryBuilder) DB() drivers.DB {
 	return g.queryInfo.DB
 }
 
-func (g *genericQueryBuilder) Quote() (string, string) {
-	return g.quote, g.quote
-}
-
-func (g *genericQueryBuilder) Placeholder() string {
-	return generic_PLACEHOLDER
-}
-
-var likeEscaper = strings.NewReplacer(
-	`\`, `\\`,
-	`%`, `\%`,
-	`_`, `\_`,
-)
-
-func (g *genericQueryBuilder) QuoteString(s string) string {
-	var escaped string
-	switch SqlxDriverName(g.queryInfo.DB) {
-	case "mysql", "mariadb":
-		escaped = strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), "'", "''")
-	case "sqlite3", "postgres", "pgx":
-		escaped = strings.ReplaceAll(s, "'", "''")
-	default:
-		return ""
-	}
-	var sb strings.Builder
-	sb.Grow(len(escaped) + 2)
-	sb.WriteByte('\'')
-	sb.WriteString(escaped)
-	sb.WriteByte('\'')
-	return sb.String()
-}
-
-func (g *genericQueryBuilder) QuoteIdentifier(s string) string {
-	var front, back = g.Quote()
-	var escaped = strings.ReplaceAll(s, back, back+back)
-	var sb strings.Builder
-	sb.Grow(len(escaped) + len(front) + len(back))
-	sb.WriteString(front)
-	sb.WriteString(escaped)
-	sb.WriteString(back)
-	return sb.String()
-}
-
-func (g *genericQueryBuilder) PrepForLikeQuery(v any) string {
-	// For LIKE queries, escape backslash first, then percent and underscore wildcards.
-	switch SqlxDriverName(g.queryInfo.DB) {
-	case "mysql", "mariadb", "postgres", "pgx", "sqlite3":
-		return likeEscaper.Replace(fmt.Sprint(v))
-	default:
-		panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
-	}
-}
-
-func (g *genericQueryBuilder) PrepareValue(field attrs.Field, value any) any {
-	return value
-}
-
-func (g *genericQueryBuilder) FormatLookupCol(lookupName string, inner string) string {
-	switch lookupName {
-	case "iexact", "icontains", "istartswith", "iendswith":
-		switch SqlxDriverName(g.queryInfo.DB) {
-		case "mysql", "mariadb":
-			return fmt.Sprintf("LOWER(%s)", inner)
-		case "postgres", "pgx":
-			return fmt.Sprintf("LOWER(%s)", inner)
-		case "sqlite3":
-			return fmt.Sprintf("LOWER(%s)", inner)
-		default:
-			panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
-		}
-	default:
-		return inner
-	}
-}
-
-func equalityFormat(op expr.LogicalOp) func(string, []any) (string, []any) {
-	return func(rhs string, value []any) (string, []any) {
-		if len(value) == 0 {
-			return fmt.Sprintf("%s %s", op, rhs), []any{}
-		}
-		return fmt.Sprintf("%s %s", op, rhs), []any{value[0]}
-	}
-}
-
-func mathOpFormat(op expr.LogicalOp) func(string, []any) (string, []any) {
-	return func(rhs string, value []any) (string, []any) {
-		return fmt.Sprintf("%s %s = %s", op, rhs, rhs), []any{value[0], value[0]}
-	}
-}
-
-var defaultCompilerLogicalOperators = map[expr.LogicalOp]func(rhs string, value []any) (string, []any){
-	expr.EQ:  equalityFormat(expr.EQ),  // = %s
-	expr.NE:  equalityFormat(expr.NE),  // != %s
-	expr.GT:  equalityFormat(expr.GT),  // > %s
-	expr.LT:  equalityFormat(expr.LT),  // < %s
-	expr.GTE: equalityFormat(expr.GTE), // >= %s
-	expr.LTE: equalityFormat(expr.LTE), // <= %s
-	//expr.ADD:    mathOpFormat(expr.ADD),    // + %s = %s
-	//expr.SUB:    mathOpFormat(expr.SUB),    // - %s = %s
-	//expr.MUL:    mathOpFormat(expr.MUL),    // * %s = %s
-	//expr.DIV:    mathOpFormat(expr.DIV),    // / %s = %s
-	//expr.MOD:    mathOpFormat(expr.MOD),    // % %s = %s
-	expr.BITAND: mathOpFormat(expr.BITAND), // & %s = %s
-	expr.BITOR:  mathOpFormat(expr.BITOR),  // | %s = %s
-	expr.BITXOR: mathOpFormat(expr.BITXOR), // ^ %s = %s
-	expr.BITLSH: mathOpFormat(expr.BITLSH), // << %s = %s
-	expr.BITRSH: mathOpFormat(expr.BITRSH), // >> %s = %s
-	expr.BITNOT: mathOpFormat(expr.BITNOT), // ~ %s = %s
-}
-
-func (g *genericQueryBuilder) LogicalOpRHS() map[expr.LogicalOp]func(rhs string, value []any) (string, []any) {
-	return defaultCompilerLogicalOperators
-}
-
-var (
-	_lookups_ops_mysql = map[string]string{
-		"iexact":      "= %s",
-		"contains":    "LIKE %s",
-		"icontains":   "LIKE %s",
-		"startswith":  "LIKE %s",
-		"endswith":    "LIKE %s",
-		"istartswith": "LIKE %s",
-		"iendswith":   "LIKE %s",
-	}
-	_lookups_ops_postgres = map[string]string{
-		"iexact":      "= %s",
-		"contains":    "LIKE %s",
-		"icontains":   "LIKE %s",
-		"regex":       "~ %s",
-		"startswith":  "LIKE %s",
-		"endswith":    "LIKE %s",
-		"istartswith": "LIKE %s",
-		"iendswith":   "LIKE %s",
-	}
-	_lookups_ops_sqlite3 = map[string]string{
-		"iexact":      "= %s",
-		"contains":    "LIKE %s ESCAPE '\\'",
-		"icontains":   "LIKE %s ESCAPE '\\'",
-		"regex":       "REGEXP %s",
-		"iregex":      "REGEXP '(?i)' || %s",
-		"startswith":  "LIKE %s ESCAPE '\\'",
-		"endswith":    "LIKE %s ESCAPE '\\'",
-		"istartswith": "LIKE %s ESCAPE '\\'",
-		"iendswith":   "LIKE %s ESCAPE '\\'",
-	}
-	_lookups_patterns_mysql = map[string]string{
-		"contains":    "LIKE CONCAT('%%', %s, '%%')",
-		"icontains":   "LIKE LOWER(CONCAT('%%', %s, '%%'))",
-		"startswith":  "LIKE CONCAT(%s, '%%')",
-		"istartswith": "LIKE LOWER(CONCAT(%s, '%%'))",
-		"endswith":    "LIKE CONCAT('%%', %s)",
-		"iendswith":   "LIKE LOWER(CONCAT('%%', %s))",
-	}
-	_lookups_patterns_postgres = map[string]string{
-		"contains":    "LIKE '%%' || %s || '%%'",
-		"icontains":   "LIKE '%%' || LOWER(%s) || '%%'",
-		"startswith":  "LIKE %s || '%%'",
-		"istartswith": "LIKE LOWER(%s) || '%%'",
-		"endswith":    "LIKE '%%' || %s",
-		"iendswith":   "LIKE '%%' || LOWER(%s)",
-	}
-	_lookups_patterns_sqlite3 = map[string]string{
-		"contains":    "LIKE '%%' || %s || '%%' ESCAPE '\\'",
-		"icontains":   "LIKE '%%' || LOWER(%s) || '%%' ESCAPE '\\'",
-		"startswith":  "LIKE %s || '%%' ESCAPE '\\'",
-		"istartswith": "LIKE LOWER(%s) || '%%' ESCAPE '\\'",
-		"endswith":    "LIKE '%%' || %s ESCAPE '\\'",
-		"iendswith":   "LIKE '%%' || LOWER(%s) ESCAPE '\\'",
-	}
-)
-
-func (g *genericQueryBuilder) LookupOperatorsRHS() map[string]string {
-	switch SqlxDriverName(g.queryInfo.DB) {
-	case "mysql", "mariadb":
-		return _lookups_ops_mysql
-	case "postgres", "pgx":
-		return _lookups_ops_postgres
-	case "sqlite3":
-		return _lookups_ops_sqlite3
-	}
-	panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
-}
-
-func (g *genericQueryBuilder) LookupPatternOperatorsRHS() map[string]string {
-	switch SqlxDriverName(g.queryInfo.DB) {
-	case "mysql", "mariadb":
-		return _lookups_patterns_mysql
-	case "postgres", "pgx":
-		return _lookups_patterns_postgres
-	case "sqlite3":
-		return _lookups_patterns_sqlite3
-	}
-	panic(fmt.Errorf("unknown database driver: %s", SqlxDriverName(g.queryInfo.DB)))
-}
-
 func (g *genericQueryBuilder) ExpressionInfo(resolver expr.FieldResolver) *expr.ExpressionInfo {
 	return newExpressionInfo(g, resolver, false)
 }
 
 func (g *genericQueryBuilder) FormatColumn(aliasGen *alias.Generator, col *expr.TableColumn) (string, []any) {
-	var (
-		sb   = new(strings.Builder)
-		args = make([]any, 0, 1)
-	)
-
-	var err = col.Validate()
-	if err != nil {
-		panic(fmt.Errorf("cannot format column: %w", err))
-	}
-
-	if col.TableOrAlias != "" {
-		sb.WriteString(g.quote)
-
-		if aliasGen.Prefix != "" {
-			sb.WriteString(aliasGen.Prefix)
-			sb.WriteString("_")
-		}
-
-		sb.WriteString(col.TableOrAlias)
-		sb.WriteString(g.quote)
-		sb.WriteString(".")
-	}
-
-	var aliasWritten bool
-	switch {
-	case col.FieldColumn != nil:
-		var colName = col.FieldColumn.ColumnName()
-		if colName == "" {
-			panic(fmt.Errorf("cannot format column with empty column name: %+v (%s)", col, col.FieldColumn.Name()))
-		}
-		sb.WriteString(g.quote)
-		sb.WriteString(colName)
-		sb.WriteString(g.quote)
-
-	case col.RawSQL != "":
-		sb.WriteString(col.RawSQL)
-		args = append(args, col.Values...)
-		//if col.Value != nil {
-		//	args = append(args, col.Value)
-		//}
-
-	case len(col.Values) > 0:
-		var flattened bool = false
-		var values = make([]any, 0, len(col.Values))
-		for _, v := range col.Values {
-			if val, ok := v.([]interface{}); ok {
-				values = append(values, val...)
-				flattened = true
-			} else {
-				values = append(values, v)
-			}
-		}
-
-		if len(values) > 1 || flattened {
-			sb.WriteString("(")
-		}
-
-		for i, v := range values {
-			if i > 0 {
-				sb.WriteString(", ")
-			}
-			sb.WriteString(generic_PLACEHOLDER)
-			args = append(args, v)
-		}
-
-		if len(values) > 1 || flattened {
-			sb.WriteString(")")
-		}
-
-		//sb.WriteString(generic_PLACEHOLDER)
-		//args = append(args, col.Value)
-
-	case col.FieldAlias != "":
-		aliasWritten = true
-		sb.WriteString(g.quote)
-		sb.WriteString(col.FieldAlias)
-		sb.WriteString(g.quote)
-
-	default:
-		panic(fmt.Errorf("cannot format column, no field, value or raw SQL provided: %+v", col))
-	}
-
-	if col.FieldAlias != "" && !aliasWritten {
-		sb.WriteString(" AS ")
-		sb.WriteString(g.quote)
-		sb.WriteString(col.FieldAlias)
-		sb.WriteString(g.quote)
-	}
-
-	// Values are not used in the column definition.
-	// We don't append them here.
-	if col.ForUpdate {
-		sb.WriteString(" = ")
-		sb.WriteString(generic_PLACEHOLDER)
-	}
-
-	return sb.String(), args
+	return expr.FormatColumn(g.Dialect(), aliasGen, col)
 }
 
 func (g *genericQueryBuilder) Transaction() drivers.Transaction {
@@ -664,7 +388,7 @@ func (g *genericQueryBuilder) BuildSelectQuery(
 
 			// some databases do not support table aliasses on unions
 			// we let the compiler itself decide wether it'll be used.
-			len(internals.Unions) > 0 && !g.This().SupportsUnionOrderByTableAlias(),
+			len(internals.Unions) > 0 && !g.This().Dialect().SupportsUnionOrderByTableAlias(),
 		)
 	}
 
@@ -872,7 +596,7 @@ func (g *genericQueryBuilder) BuildCreateQuery(
 		}
 		query.WriteString(")")
 		for i, v := range obj.Values {
-			query.AddVar(g.This().PrepareValue(obj.Fields[i], v))
+			query.AddVar(g.This().Dialect().PrepareValue(obj.Fields[i], v))
 		}
 		written = true
 	}
@@ -1068,7 +792,7 @@ func (g *genericQueryBuilder) BuildUpdateQuery(
 			if isSQL {
 				query.AddVar(sub.Vars...)
 			} else {
-				query.AddVar(g.This().PrepareValue(f, info.Values[valuesIdx]))
+				query.AddVar(g.This().Dialect().PrepareValue(f, info.Values[valuesIdx]))
 				valuesIdx++
 			}
 		}
@@ -1291,10 +1015,6 @@ func NewPostgresQueryBuilder(db string) QueryCompiler {
 	return pgxCompiler
 }
 
-func (g *postgresQueryBuilder) SupportsUnionOrderByTableAlias() bool {
-	return false
-}
-
 // Postgres requires a special update statement
 // to handle the case where multiple rows are updated at once.
 func (g *postgresQueryBuilder) BuildUpdateQuery(
@@ -1395,10 +1115,6 @@ func NewMariaDBQueryBuilder(db string) QueryCompiler {
 	return qs
 }
 
-func (g *mariaDBQueryBuilder) SupportsUnionOrderByTableAlias() bool {
-	return false
-}
-
 func (g *mariaDBQueryBuilder) BuildUpdateQuery(
 	ctx context.Context,
 	resolver expr.FieldResolver,
@@ -1470,40 +1186,6 @@ func NewMySQLQueryBuilder(db string) QueryCompiler {
 	return qs
 }
 
-func (g *mysqlQueryBuilder) SupportsUnionOrderByTableAlias() bool {
-	return false
-}
-
-func (g *mysqlQueryBuilder) PrepareValue(field attrs.Field, value any) any {
-	if !attrs.IsZero(value) {
-		return value
-	}
-
-	switch v := value.(type) {
-	case time.Time:
-		if v.IsZero() {
-			return nil
-		}
-		return v
-	case drivers.Timestamp:
-		if v.IsZero() {
-			return nil
-		}
-		return v
-	case drivers.LocalTime:
-		if v.IsZero() {
-			return nil
-		}
-		return v
-	case drivers.DateTime:
-		if v.IsZero() {
-			return nil
-		}
-		return v
-	}
-	return value
-}
-
 // mysql does not properly support returning last insert id
 // when multiple rows are inserted, so we need to use a different approach.
 // This is a workaround to ensure that we can still return the last inserted ID
@@ -1562,7 +1244,7 @@ func (g *mysqlQueryBuilder) BuildCreateQuery(
 		}
 		query.WriteString(")")
 		for i, v := range object.Values {
-			values = append(values, g.This().PrepareValue(object.Fields[i], v))
+			values = append(values, g.This().Dialect().PrepareValue(object.Fields[i], v))
 		}
 
 		stmt = append(stmt, query.String())

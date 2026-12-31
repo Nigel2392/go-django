@@ -19,3 +19,17 @@ type ExpressionCompiler interface {
 	// This is used (for example) to parse raw queries inside of [QuerySet.Rows], [QuerySet.Row] and [QuerySet.Exec].
 	ExpressionInfo(resolver expr.FieldResolver) *expr.ExpressionInfo
 }
+
+type driverExpressionCompiler struct {
+	driver any
+}
+
+func (c driverExpressionCompiler) ExpressionInfo(r expr.FieldResolver) *expr.ExpressionInfo {
+	return expr.NewExpressionInfoForDriver(c.driver, r, false)
+}
+
+// ForDriver returns an [ExpressionCompiler] backed directly by a registered
+// driver (accepted as *drivers.Driver, driver.Driver, or registered name).
+func ForDriver(drv any) ExpressionCompiler {
+	return driverExpressionCompiler{driver: drv}
+}

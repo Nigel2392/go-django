@@ -66,6 +66,12 @@ func New(ctx context.Context, model attrs.Definer, compiler ExpressionCompiler) 
 	return resolver
 }
 
+// NewForDriver creates a [Resolver] backed directly by a registered driver's
+// dialect without requiring a full QueryCompiler or active database connection.
+func NewForDriver(ctx context.Context, model attrs.Definer, drv any) *Resolver {
+	return New(ctx, model, ForDriver(drv))
+}
+
 func (rs *Resolver) Meta() expr.ModelMeta {
 	return rs.Model
 }

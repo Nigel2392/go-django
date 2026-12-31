@@ -440,7 +440,7 @@ func TestQuerySet_CompilerEscaping(t *testing.T) {
 			{`a\%b`, `a\\\%b`},
 		}
 		for _, tc := range tests {
-			got := comp.PrepForLikeQuery(tc.in)
+			got := comp.Dialect().PrepForLikeQuery(tc.in)
 			if got != tc.want {
 				t.Errorf("PrepForLikeQuery(%q) = %q, want %q", tc.in, got, tc.want)
 			}
@@ -448,16 +448,16 @@ func TestQuerySet_CompilerEscaping(t *testing.T) {
 	})
 
 	t.Run("QuoteString_EscapesSingleQuotes", func(t *testing.T) {
-		got := comp.QuoteString("it's")
+		got := comp.Dialect().QuoteString("it's")
 		if got == "'it's'" {
 			t.Errorf("QuoteString(\"it's\") = %s: unescaped inner single quote allows SQL breakout", got)
 		}
 	})
 
 	t.Run("QuoteIdentifier_EscapesIdentifierQuotes", func(t *testing.T) {
-		front, back := comp.Quote()
+		front, back := comp.Dialect().Quote()
 		evil := "col" + back + "; DROP TABLE x; --"
-		got := comp.QuoteIdentifier(evil)
+		got := comp.Dialect().QuoteIdentifier(evil)
 		// Strip outer quotes and verify no bare unescaped closing quote remains.
 		if !strings.HasPrefix(got, front) || !strings.HasSuffix(got, back) {
 			t.Fatalf("QuoteIdentifier(%q) = %q missing outer %q/%q", evil, got, front, back)

@@ -20,6 +20,13 @@ func init() {
 	Register(MARIADB_DRIVER_NAME, Driver{
 		SupportsReturning: SupportsReturningColumns,
 		Driver:            &DriverMariaDB{},
+		Dialect: &SQLDialect{
+			QuoteFront:    "`",
+			QuoteBack:     "`",
+			QuoteStringFn: QuoteStringMySQL,
+			LookupOps:     mysqlLookupOperatorsRHS,
+			PatternOps:    mysqlPatternOperatorsRHS,
+		},
 		Open: func(ctx context.Context, drv *Driver, dsn string, opts ...OpenOption) (Database, error) {
 			return OpenSQL(MARIADB_DRIVER_NAME, drv, dsn, opts...)
 		},

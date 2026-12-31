@@ -21,6 +21,7 @@ type Driver struct {
 	Open               func(ctx context.Context, drv *Driver, dsn string, opts ...OpenOption) (Database, error)
 	BuildDatabaseError func(err error) errors.DatabaseError
 	ExplainQuery       func(ctx context.Context, q DB, query string, args []any) (string, error)
+	Dialect            Dialect
 }
 
 type driverRegistry struct {
@@ -96,13 +97,17 @@ func Register(name string, driver Driver) {
 		panic("name and driver.Name must match")
 	case driver.Driver == nil:
 		panic("driver.Driver cannot be nil")
-	case driver.Open == nil:
-		panic("driver.Open cannot be nil")
 	case name != "" || driver.Name != "":
 		if name == "" {
 			name = driver.Name
 		}
 		driver.Name = name
+	}
+
+	if driver.Dialect == nil {
+		if d, ok := driver.Driver.(Dialect); ok {
+			driver.Dialect = d
+		}
 	}
 
 	drivers.byName[name] = &driver
@@ -147,6 +152,12 @@ func Open(ctx context.Context, driverName, dsn string, opts ...OpenOption) (Data
 	if !exists {
 		return nil, errors.UnknownDriver.WithCause(fmt.Errorf(
 			"driver not found: %s", driverName,
+		))
+	}
+
+	if driver.Open == nil {
+		return nil, errors.NotImplemented.WithCause(fmt.Errorf(
+			"driver %q does not support Open", driverName,
 		))
 	}
 

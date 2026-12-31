@@ -7,6 +7,7 @@ import (
 	"github.com/Nigel2392/go-django/queries/src/drivers/errors"
 	"github.com/jackc/pgx/v5/pgconn"
 	pg_stdlib "github.com/jackc/pgx/v5/stdlib"
+	"github.com/jmoiron/sqlx"
 )
 
 type DriverPostgres = pg_stdlib.Driver
@@ -176,6 +177,31 @@ func init() {
 	Register(POSTGRES_DRIVER_NAME, Driver{
 		SupportsReturning: SupportsReturningColumns,
 		Driver:            &DriverPostgres{},
+		Dialect: &SQLDialect{
+			QuoteFront: `"`,
+			QuoteBack:  `"`,
+			RebindFn: func(_ context.Context, query string) string {
+				return sqlx.Rebind(sqlx.DOLLAR, query)
+			},
+			LookupOps: map[string]string{
+				"iexact":      "= %s",
+				"contains":    "LIKE %s",
+				"icontains":   "LIKE %s",
+				"regex":       "~ %s",
+				"startswith":  "LIKE %s",
+				"endswith":    "LIKE %s",
+				"istartswith": "LIKE %s",
+				"iendswith":   "LIKE %s",
+			},
+			PatternOps: map[string]string{
+				"contains":    "LIKE '%%' || %s || '%%'",
+				"icontains":   "LIKE '%%' || LOWER(%s) || '%%'",
+				"startswith":  "LIKE %s || '%%'",
+				"istartswith": "LIKE LOWER(%s) || '%%'",
+				"endswith":    "LIKE '%%' || %s",
+				"iendswith":   "LIKE '%%' || LOWER(%s)",
+			},
+		},
 		Open: func(ctx context.Context, drv *Driver, dsn string, opts ...OpenOption) (Database, error) {
 			return OpenPGX(ctx, drv, dsn, opts...)
 		},
