@@ -40,7 +40,6 @@ import (
 	"github.com/Nigel2392/go-django/src/views/list"
 	"github.com/Nigel2392/mux/v2"
 	"github.com/Nigel2392/mux/v2/middleware/authentication"
-	"github.com/Nigel2392/mux/v2/middleware/sessions"
 	"github.com/alexedwards/scs/v2"
 )
 
@@ -138,10 +137,8 @@ func NewAppConfig() django.AppConfig {
 	app.Init = func(settings django.Settings) error {
 		registerAuthLogExtractorOnce.Do(func() {
 			logger.RegisterContextExtractor(func(ctx context.Context) []slog.Attr {
-				if s := sessions.SessionFromContext(ctx); s != nil {
-					if uid, ok := s.Get(SESSION_COOKIE_NAME).(uint64); ok && uid > 0 {
-						return []slog.Attr{slog.Uint64("user_id", uid)}
-					}
+				if uid := logUserIDFromContext(ctx); uid > 0 {
+					return []slog.Attr{slog.Uint64("user_id", uid)}
 				}
 				return nil
 			})

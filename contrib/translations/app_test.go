@@ -273,6 +273,9 @@ func TestTranslationsAppCatalogRoute(t *testing.T) {
 			"nl": {"SecretAdmin": {"Beheerder"}},
 		},
 	}
+	if err := cfg.Ready(); err != nil {
+		t.Fatalf("cfg.Ready failed: %v", err)
+	}
 
 	t.Run("signed apps queryparam merges regional and app overrides and resolves app from ctx", func(t *testing.T) {
 		setTestDjango(t, django.Config(map[string]any{
@@ -362,6 +365,9 @@ func TestTranslationsAppCatalogRoute(t *testing.T) {
 			"shop": {
 				"nl": {"Shared": {"Shop waarde"}, "ShopOnly": {"Alleen shop"}},
 			},
+		}
+		if err := cfg.Ready(); err != nil {
+			t.Fatalf("cfg.Ready failed: %v", err)
 		}
 
 		// ?apps=admin,shop -> shop overrides admin on "Shared", while preserving AdminOnly and GlobalOnly.

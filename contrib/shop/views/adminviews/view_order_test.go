@@ -208,27 +208,46 @@ func adminOrderListUITests() []djester.Test {
 				require.Less(t, strings.Index(ascHTML, orderPaid.ID.String()), strings.Index(ascHTML, orderRejected.ID.String()))
 
 				// 3. State filter.
-				stateDoc, _ := getList(url.Values{"state": {string(orders.OrderStateRejected)}})
+				stateDoc, _ := getList(url.Values{"filters-state": {string(orders.OrderStateRejected)}})
 				stateBody := stateDoc.Find("tbody").Text()
 				require.Contains(t, stateBody, orderRejected.ID.String())
 				require.NotContains(t, stateBody, orderPaid.ID.String())
 				require.NotContains(t, stateBody, orderPending.ID.String())
 
 				// 4. Payment state filter.
-				payDoc, _ := getList(url.Values{"payment_state": {string(paystate.STATUS_PAID)}})
+				payDoc, _ := getList(url.Values{"filters-payment_state": {string(paystate.STATUS_PAID)}})
 				payBody := payDoc.Find("tbody").Text()
 				require.Contains(t, payBody, orderPaid.ID.String())
 				require.NotContains(t, payBody, orderPending.ID.String())
 				require.NotContains(t, payBody, orderRejected.ID.String())
 
+				// 4b. PSP provider and submethod filter.
+				provDoc, _ := getList(url.Values{"filters-payment_method": {"p|mollie"}})
+				provBody := provDoc.Find("tbody").Text()
+				require.Contains(t, provBody, orderPaid.ID.String())
+				require.NotContains(t, provBody, orderPending.ID.String())
+				require.NotContains(t, provBody, orderRejected.ID.String())
+
+				subDoc, _ := getList(url.Values{"filters-payment_method": {"m|stripe|bancontact"}})
+				subBody := subDoc.Find("tbody").Text()
+				require.Contains(t, subBody, orderRejected.ID.String())
+				require.NotContains(t, subBody, orderPaid.ID.String())
+				require.NotContains(t, subBody, orderPending.ID.String())
+
+				// Also matches earlier attempt's PSP/submethod on an order with retries.
+				retrySubDoc, _ := getList(url.Values{"filters-payment_method": {"m|paynl|ideal"}})
+				retrySubBody := retrySubDoc.Find("tbody").Text()
+				require.Contains(t, retrySubBody, orderPaid.ID.String())
+				require.NotContains(t, retrySubBody, orderRejected.ID.String())
+
 				// 5. Completed filter.
-				compDoc, _ := getList(url.Values{"completed": {"true"}})
+				compDoc, _ := getList(url.Values{"filters-completed": {"true"}})
 				compBody := compDoc.Find("tbody").Text()
 				require.Contains(t, compBody, orderPaid.ID.String())
 				require.NotContains(t, compBody, orderPending.ID.String())
 				require.NotContains(t, compBody, orderRejected.ID.String())
 
-				incompDoc, _ := getList(url.Values{"completed": {"false"}})
+				incompDoc, _ := getList(url.Values{"filters-completed": {"false"}})
 				incompBody := incompDoc.Find("tbody").Text()
 				require.Contains(t, incompBody, orderPending.ID.String())
 				require.Contains(t, incompBody, orderRejected.ID.String())
@@ -267,7 +286,7 @@ func adminOrderListUITests() []djester.Test {
 					},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
-						sDoc, _ := getList(url.Values{"search": {tc.query}})
+						sDoc, _ := getList(url.Values{"filters-search": {tc.query}})
 						body := sDoc.Find("tbody").Text()
 						require.Contains(t, body, tc.expect)
 						for _, ex := range tc.exclude {

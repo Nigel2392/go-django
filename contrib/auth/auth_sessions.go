@@ -27,6 +27,7 @@ func Login(r *http.Request, u *User) (*User, error) {
 	u.IsLoggedIn = true
 
 	session.Set(SESSION_COOKIE_NAME, u.ID)
+	setLogUserID(r.Context(), u.ID)
 
 	core.SIGNAL_USER_LOGGED_IN.Send(r.Context(), core.UserWithRequest{
 		User: u,
@@ -65,6 +66,7 @@ func Logout(r *http.Request) error {
 	if err := session.Destroy(); err != nil {
 		return err
 	}
+	setLogUserID(r.Context(), 0)
 
 	return core.SIGNAL_USER_LOGGED_OUT.Send(r.Context(), core.UserWithRequest{
 		User: nil,

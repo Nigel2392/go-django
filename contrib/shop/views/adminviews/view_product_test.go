@@ -278,6 +278,7 @@ func TestAdminProductViews(t *testing.T) {
 				&payments.ProviderAccount{},
 				&payments.Payment{},
 				&coupons.Redemption{},
+				&revisions.Revision{},
 			)
 			tables.IfNotExists = true
 			tables.Create()

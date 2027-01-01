@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -211,6 +212,137 @@ func ViewOrderList(v *admin.AdminListView[*orders.Order]) generic.ListViewConfig
 						Filter("State", value).
 						Select("Order")
 					return object.Filter(expr.Q("ID__in", queries.Subquery(paymentOrders))), nil
+				},
+			},
+			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{
+				SpecName: "payment_method",
+				FormField: fields.CharField(
+					fields.Label(trans.S("Method")),
+					fields.Widget(options.NewSelectInput(
+						map[string]string{"onchange": "this.form.submit()"},
+						func(ctx context.Context) []widgets.Option {
+							asString := func(v any) string {
+								switch s := v.(type) {
+								case string:
+									return s
+								case []byte:
+									return string(s)
+								case nil:
+									return ""
+								default:
+									return fmt.Sprint(s)
+								}
+							}
+
+							providerOrder := make([]string, 0)
+							providerLabels := make(map[string]string)
+							providerMethods := make(map[string]map[string]struct{})
+							addProvider := func(name, label string) {
+								if _, exists := providerMethods[name]; !exists {
+									providerOrder = append(providerOrder, name)
+									providerMethods[name] = make(map[string]struct{})
+								}
+								if label != "" {
+									providerLabels[name] = label
+								}
+							}
+
+							for _, backend := range payments.IterProviderBackends(true) {
+								addProvider(backend.InternalName(), backend.Label(ctx))
+							}
+
+							rows, err := queries.GetQuerySet(&payments.Payment{}).
+								WithContext(ctx).
+								Distinct().
+								OrderBy("Provider", "Method").
+								ValuesList("Provider", "Method")
+							if err == nil {
+								var extraProviders []string
+								for _, row := range rows {
+									if len(row) < 2 {
+										continue
+									}
+									prov := strings.TrimSpace(asString(row[0]))
+									meth := strings.TrimSpace(asString(row[1]))
+									if prov == "" {
+										continue
+									}
+									if _, exists := providerMethods[prov]; !exists {
+										providerMethods[prov] = make(map[string]struct{})
+										extraProviders = append(extraProviders, prov)
+									}
+									if meth != "" {
+										providerMethods[prov][meth] = struct{}{}
+									}
+								}
+								slices.Sort(extraProviders)
+								providerOrder = append(providerOrder, extraProviders...)
+							}
+
+							opts := make([]widgets.Option, 0, len(providerOrder)*2)
+							for _, prov := range providerOrder {
+								label := providerLabels[prov]
+								if label == "" {
+									if prov == "shop:free-checkout" {
+										label = trans.T(ctx, "Free checkout")
+									} else {
+										label = prov
+									}
+								}
+
+								methods := make([]string, 0, len(providerMethods[prov]))
+								for m := range providerMethods[prov] {
+									methods = append(methods, m)
+								}
+								slices.Sort(methods)
+
+								provVal := "p|" + prov
+								provLabel := label
+								if len(methods) > 0 {
+									provLabel = fmt.Sprintf("%s (%s)", label, trans.T(ctx, "all"))
+								}
+								opts = append(opts, widgets.NewOption(provVal, provLabel, provVal))
+
+								for _, m := range methods {
+									methVal := "m|" + prov + "|" + m
+									opts = append(opts, widgets.NewOption(methVal, label+" — "+m, methVal))
+								}
+							}
+							return opts
+						},
+						func(ow *options.OptionsWidget) {
+							ow.IncludeBlank = true
+							ow.BlankLabel = "All methods"
+						},
+					)),
+				),
+				Apply: func(req *http.Request, value interface{}, object *queries.QuerySet[*orders.Order]) (*queries.QuerySet[*orders.Order], error) {
+					if fields.IsZero(value) {
+						return object, nil
+					}
+					raw, ok := value.(string)
+					if !ok || raw == "" {
+						return object, nil
+					}
+					kind, rest, ok := strings.Cut(raw, "|")
+					if !ok || rest == "" {
+						return object, nil
+					}
+					paymentOrders := queries.GetQuerySet(&payments.Payment{}).
+						WithContext(req.Context())
+					switch kind {
+					case "p":
+						paymentOrders = paymentOrders.Filter("Provider", rest)
+					case "m":
+						prov, meth, hasMeth := strings.Cut(rest, "|")
+						if !hasMeth || prov == "" || meth == "" {
+							return object, nil
+						}
+						paymentOrders = paymentOrders.Filter("Provider", prov).Filter("Method", meth)
+					default:
+						return object, nil
+					}
+					return object.Filter(expr.Q("ID__in", queries.Subquery(paymentOrders.Select("Order")))), nil
 				},
 			},
 			&filters.BaseFilterSpec[*queries.QuerySet[*orders.Order]]{

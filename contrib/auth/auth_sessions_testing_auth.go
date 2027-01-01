@@ -21,6 +21,7 @@ import (
 )
 
 func Login(r *http.Request, u *User) (*User, error) {
+	setLogUserID(r.Context(), u.ID)
 	core.SIGNAL_USER_LOGGED_IN.Send(r.Context(), core.UserWithRequest{
 		User: u,
 		Req:  r,
@@ -30,6 +31,7 @@ func Login(r *http.Request, u *User) (*User, error) {
 }
 
 func Logout(r *http.Request) error {
+	setLogUserID(r.Context(), 0)
 	return core.SIGNAL_USER_LOGGED_OUT.Send(r.Context(), core.UserWithRequest{
 		User: nil,
 		Req:  r,

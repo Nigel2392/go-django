@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"net/http"
+	"sync/atomic"
 
 	"github.com/Nigel2392/go-django/contrib/auth/users"
 	queries "github.com/Nigel2392/go-django/queries/src"
@@ -81,9 +83,35 @@ func userFromRequestPure(r *http.Request) authentication.User {
 	return loadUserFromRequest(r)
 }
 
+type authLogUserIDKey struct{}
+
+func setLogUserID(ctx context.Context, uid uint64) {
+	if cell, ok := ctx.Value(authLogUserIDKey{}).(*atomic.Uint64); ok && cell != nil {
+		cell.Store(uid)
+	}
+}
+
+func logUserIDFromContext(ctx context.Context) uint64 {
+	if cell, ok := ctx.Value(authLogUserIDKey{}).(*atomic.Uint64); ok && cell != nil {
+		return cell.Load()
+	}
+	return 0
+}
+
 // Add a user to a request, if one exists in the session.
 func AddUserMiddleware() middleware.Middleware {
-	return static.NonStaticMiddleware(authentication.AddUserMiddleware(
-		userFromRequestPure,
-	))
+	userMW := authentication.AddUserMiddleware(userFromRequestPure)
+	return static.NonStaticMiddleware(func(next http.Handler) http.Handler {
+		wrapped := userMW(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cell := &atomic.Uint64{}
+			if s := sessions.Retrieve(r); s != nil {
+				if uid, ok := s.Get(SESSION_COOKIE_NAME).(uint64); ok && uid > 0 {
+					cell.Store(uid)
+				}
+			}
+			r = r.WithContext(context.WithValue(r.Context(), authLogUserIDKey{}, cell))
+			wrapped.ServeHTTP(w, r)
+		})
+	})
 }
