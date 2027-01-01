@@ -678,6 +678,15 @@ type AbstractQuerySet[MODEL any, QS AbstractQuerySet[MODEL, QS]] interface {
 	Having(key interface{}, vals ...interface{}) QS
 	WithContext(ctx context.Context) QS
 	WithExt(ext any) QS
+	With(mods ...QueryModifier) QS
+}
+
+// QueryModifier modifies a cloned QuerySet's internals (typically attaching or
+// updating custom extension state via [QuerySetInternals.SetExt]) so external
+// packages such as graph or search compilers can compose directly on the
+// default [*QuerySet] without wrapping it in a separate type.
+type QueryModifier interface {
+	ModifyQuerySet(internals *QuerySetInternals)
 }
 
 // BaseReadQuerySet is a base interface for read-only querysets.

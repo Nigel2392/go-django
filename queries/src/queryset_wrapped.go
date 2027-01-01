@@ -94,6 +94,12 @@ func (w *WrappedQuerySet[T, CONV, ORIG]) WithExt(ext any) CONV {
 	return w.embedder
 }
 
+func (w *WrappedQuerySet[T, CONV, ORIG]) With(mods ...QueryModifier) CONV {
+	w = w.clone()
+	w.AbstractQuerySet = w.AbstractQuerySet.With(mods...)
+	return w.embedder
+}
+
 func (w *WrappedQuerySet[T, CONV, ORIG]) Ext(t reflect.Type) (any, bool) {
 	if w == nil || w.AbstractQuerySet == nil {
 		return nil, false

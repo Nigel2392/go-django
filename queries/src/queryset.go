@@ -790,6 +790,18 @@ func (qs *QuerySet[T]) WithExt(ext any) *QuerySet[T] {
 	return nqs
 }
 
+// With returns a cloned QuerySet with each non-nil [QueryModifier] applied to
+// its QuerySetInternals in order.
+func (qs *QuerySet[T]) With(mods ...QueryModifier) *QuerySet[T] {
+	var nqs = qs.clone()
+	for _, m := range mods {
+		if m != nil {
+			m.ModifyQuerySet(nqs.internals)
+		}
+	}
+	return nqs
+}
+
 // Clone creates a new QuerySet with the same parameters as the original one.
 //
 // It is used to create a new QuerySet with the same parameters as the original one, so that the original one is not modified.
