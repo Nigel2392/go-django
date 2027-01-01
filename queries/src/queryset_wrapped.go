@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"iter"
+	"reflect"
 
 	"github.com/Nigel2392/go-django/queries/src/drivers"
 	"github.com/Nigel2392/go-django/queries/src/expr"
@@ -85,6 +86,19 @@ func (w *WrappedQuerySet[T, CONV, ORIG]) WithContext(ctx context.Context) CONV {
 	w = w.clone()
 	w.AbstractQuerySet = w.AbstractQuerySet.WithContext(ctx)
 	return w.embedder
+}
+
+func (w *WrappedQuerySet[T, CONV, ORIG]) WithExt(ext any) CONV {
+	w = w.clone()
+	w.AbstractQuerySet = w.AbstractQuerySet.WithExt(ext)
+	return w.embedder
+}
+
+func (w *WrappedQuerySet[T, CONV, ORIG]) Ext(t reflect.Type) (any, bool) {
+	if w == nil || w.AbstractQuerySet == nil {
+		return nil, false
+	}
+	return w.AbstractQuerySet.Ext(t)
 }
 
 func (w *WrappedQuerySet[T, CONV, ORIG]) BuildExpression() expr.Expression {

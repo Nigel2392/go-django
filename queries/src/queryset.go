@@ -172,9 +172,116 @@ type QuerySetInternals struct {
 	ForUpdate   bool
 	Distinct    bool
 
+	ext       externalsMap
 	fieldsMap map[string]*FieldInfo[attrs.FieldDefinition]
 	joinsMap  map[string]struct{}
 	proxyMap  map[string]struct{}
+}
+
+type externalsMap map[reflect.Type]any
+
+func (e *externalsMap) set(v any) {
+	if v == nil {
+		return
+	}
+	if *e == nil {
+		*e = make(externalsMap)
+	}
+	(*e)[reflect.TypeOf(v)] = v
+}
+
+func (e externalsMap) get[T any]() (zero T, ok bool) {
+	v, ok := e.getT(reflect.TypeFor[T]())
+	if !ok {
+		return zero, false
+	}
+
+	ext, ok := v.(T)
+	return ext, ok
+}
+
+func (e externalsMap) getT(t reflect.Type) (any, bool) {
+	if e == nil {
+		return nil, false
+	}
+	v, ok := e[t]
+	return v, ok
+}
+
+func (e externalsMap) clone() externalsMap {
+	if len(e) == 0 {
+		return nil
+	}
+	var e2 = make(externalsMap, len(e))
+	for k, v := range e {
+		e2[k] = cloneExt(v)
+	}
+	return e2
+}
+
+// ExtCloner can be implemented by custom QuerySet extensions stored in
+// QuerySetInternals so QuerySet.Clone() deep-copies them without reflection.
+// Any typed zero-arg, single-return `Clone() T` method is also detected automatically.
+type ExtCloner interface {
+	Clone() any
+}
+
+func cloneExt(ext any) any {
+	if ext == nil {
+		return nil
+	}
+	if cloner, ok := ext.(ExtCloner); ok {
+		return cloner.Clone()
+	}
+	rv := reflect.ValueOf(ext)
+	if !rv.IsValid() || (rv.Kind() == reflect.Pointer && rv.IsNil()) {
+		return ext
+	}
+	m := rv.MethodByName("Clone")
+	if !m.IsValid() {
+		return ext
+	}
+	mt := m.Type()
+	if mt.NumIn() == 0 && mt.NumOut() == 1 {
+		return m.Call(nil)[0].Interface()
+	}
+	return ext
+}
+
+// ExtProvider is implemented by types that expose type-keyed QuerySet
+// extensions (QuerySetInternals, QuerySet, WrappedQuerySet, and custom wrappers).
+type ExtProvider interface {
+	Ext(reflect.Type) (any, bool)
+}
+
+// Ext returns the custom extension data for type t attached to the QuerySet internals, if any.
+func (i *QuerySetInternals) Ext(t reflect.Type) (any, bool) {
+	if i == nil {
+		return nil, false
+	}
+	return i.ext.getT(t)
+}
+
+// SetExt stores custom extension data keyed by its concrete reflect.Type on the QuerySet internals.
+func (i *QuerySetInternals) SetExt(ext any) {
+	if i == nil {
+		return
+	}
+	i.ext.set(ext)
+}
+
+// Ext retrieves and type-asserts the custom extension data of type T from any
+// [ExtProvider] (such as *QuerySetInternals, *QuerySet, or *WrappedQuerySet).
+func Ext[T any](p ExtProvider) (zero T, ok bool) {
+	if p == nil {
+		return zero, false
+	}
+	v, ok := p.Ext(reflect.TypeFor[T]())
+	if !ok {
+		return zero, false
+	}
+	ext, ok := v.(T)
+	return ext, ok
 }
 
 func (i *QuerySetInternals) AddJoin(join JoinDef) {
@@ -646,6 +753,7 @@ func (qs *QuerySet[T]) clone() *QuerySet[T] {
 			Distinct:    qs.internals.Distinct,
 			Unions:      slices.Clone(qs.internals.Unions),
 
+			ext:       qs.internals.ext.clone(),
 			fieldsMap: maps.Clone(qs.internals.fieldsMap),
 			joinsMap:  maps.Clone(qs.internals.joinsMap),
 			proxyMap:  maps.Clone(qs.internals.proxyMap),
@@ -664,6 +772,22 @@ func (qs *QuerySet[T]) clone() *QuerySet[T] {
 		// changing the queryset should automatically
 		// invalidate the cache
 	}
+}
+
+// Ext returns the custom extension data attached to the QuerySet, if any.
+func (qs *QuerySet[T]) Ext(t reflect.Type) (any, bool) {
+	if qs == nil {
+		return nil, false
+	}
+	return qs.internals.Ext(t)
+}
+
+// WithExt returns a cloned QuerySet with custom extension data attached to its
+// QuerySetInternals for use by custom QueryCompilers.
+func (qs *QuerySet[T]) WithExt(ext any) *QuerySet[T] {
+	var nqs = qs.clone()
+	nqs.internals.ext.set(ext)
+	return nqs
 }
 
 // Clone creates a new QuerySet with the same parameters as the original one.

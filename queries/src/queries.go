@@ -647,6 +647,7 @@ type AbstractBaseQuerySet interface {
 	Meta() expr.ModelMeta
 	Compiler() QueryCompiler
 	LatestQuery() QueryInfo
+	Ext(reflect.Type) (any, bool)
 
 	// Lazy methods for retrieving queries
 	QueryAll(fields ...any) CompiledRowsQuery[[][]interface{}]
@@ -676,6 +677,7 @@ type AbstractQuerySet[MODEL any, QS AbstractQuerySet[MODEL, QS]] interface {
 	Prefix(prefix string) QS
 	Having(key interface{}, vals ...interface{}) QS
 	WithContext(ctx context.Context) QS
+	WithExt(ext any) QS
 }
 
 // BaseReadQuerySet is a base interface for read-only querysets.
