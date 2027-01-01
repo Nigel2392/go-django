@@ -60,7 +60,14 @@ type changedTreeNode[E Model] struct {
 }
 
 func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
-	base = base.Limit(0).OrderBy("Path").ExplicitSave()
+	// Scan and lock in primary-key order (then sort by Path in Go below).
+	// On InnoDB/Postgres this avoids a secondary-index scan + bookmark lookups while
+	// keeping deterministic lock order. It also avoids an upstream go-mysql-server
+	// (mysql_local) bug where TableData.copy() shallow-copies secondaryIndexStorage
+	// and deleteRowFromIndexes() mutates primaryRowLocation in place during a rolled-back
+	// multi-row UPDATE, leaving the secondary Path index pointing at the wrong row.
+	var pkName = base.Meta().PrimaryKey().Name()
+	base = base.Limit(0).OrderBy(pkName).ExplicitSave()
 	var reader = base
 	switch base.DB().Driver().(type) {
 	case *drivers.DriverPostgres, *drivers.DriverMySQL, *drivers.DriverMariaDB:
@@ -120,14 +127,14 @@ func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
 		parent.numchild++
 	}
 
-	var moved = make([]string, 0)
+	var moved = make([]any, 0)
 	var changed = make([]changedTreeNode[E], 0)
 	for i, fix := range planned {
 		var node = nodes[i]
 		var n = node.TreeNodeObject()
 		var structChanged = n.Path != fix.path || n.Depth != fix.depth || n.Numchild != fix.numchild
 		if n.Path != fix.path {
-			moved = append(moved, n.Path)
+			moved = append(moved, attrs.PrimaryKey(base.Context(), node))
 		}
 		n.Path, n.Depth, n.Numchild = fix.path, fix.depth, fix.numchild
 		if fix.hasParent {
@@ -175,14 +182,17 @@ func (qs *TreeQuerySet[E]) fixTree(base *queries.QuerySet[E]) error {
 
 	// Temporarily prefix changed paths so they cannot collide with their final paths.
 	// The prefix is outside every supported alphabet.
+	// Filter by primary key rather than Path so updates hit the clustered PK index and
+	// avoid the go-mysql-server secondary-index rollback corruption noted above.
 	const batchSize = 100
-	for paths := range slices.Chunk(moved, batchSize) {
-		var updated, err = base.Select("Path").Filter("Path__in", paths).
+	var pkInLookup = pkName + "__in"
+	for pks := range slices.Chunk(moved, batchSize) {
+		var updated, err = base.Select("Path").Filter(pkInLookup, pks).
 			BulkUpdate(expr.As("Path", expr.CONCAT(expr.V("~"), expr.Field("Path"))))
 		if err != nil {
 			return errors.Wrap(err, "failed to prefix paths")
 		}
-		if updated != int64(len(paths)) {
+		if updated != int64(len(pks)) {
 			return errors.NoChanges.Wrap("node paths changed during tree repair")
 		}
 	}
