@@ -79,7 +79,7 @@ func (p *PanelTestParent) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.Unbound("Category", &attrs.Config{
 			Blank:         true,
 			Null:          true,
-			RelForeignKey: attrs.Relate(&PanelTestCategory{}, "", nil),
+			RelForeignKey: attrs.Relate(&PanelTestCategory{}),
 		}),
 	)
 }
@@ -99,7 +99,7 @@ func (c *PanelTestChild) FieldDefs(ctx context.Context) attrs.Definitions {
 	return c.Model.Define(ctx, c,
 		attrs.Unbound("ID", &attrs.Config{Primary: true, ReadOnly: true, Column: "id"}),
 		attrs.Unbound("Parent", &attrs.Config{
-			RelForeignKey: attrs.Relate(&PanelTestParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&PanelTestParent{}),
 			Blank:         true,
 			Null:          true,
 			Attributes: map[string]any{
@@ -128,7 +128,7 @@ func (c *PanelTestFormDefinerChild) FieldDefs(ctx context.Context) attrs.Definit
 	return c.Model.Define(ctx, c,
 		attrs.Unbound("ID", &attrs.Config{Primary: true, ReadOnly: true, Column: "id"}),
 		attrs.Unbound("Parent", &attrs.Config{
-			RelForeignKey: attrs.Relate(&PanelTestParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&PanelTestParent{}),
 			Blank:         true,
 			Null:          true,
 			Attributes: map[string]any{
@@ -164,7 +164,7 @@ func (c *PanelTestUnregChild) FieldDefs(ctx context.Context) attrs.Definitions {
 	return c.Model.Define(ctx, c,
 		attrs.Unbound("ID", &attrs.Config{Primary: true, ReadOnly: true, Column: "id"}),
 		attrs.Unbound("Parent", &attrs.Config{
-			RelForeignKey: attrs.Relate(&PanelTestParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&PanelTestParent{}),
 			Blank:         true,
 			Null:          true,
 			Attributes: map[string]any{

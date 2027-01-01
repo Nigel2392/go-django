@@ -136,7 +136,7 @@ func (d *AdminTreeDoc) FieldDefs(ctx context.Context) attrs.Definitions {
 			Column:        "author_id",
 			Null:          true,
 			Blank:         true,
-			RelForeignKey: attrs.Relate(&AdminTreeAuthor{}, "", nil),
+			RelForeignKey: attrs.Relate(&AdminTreeAuthor{}),
 		}),
 		d.TreeNode.Fields,
 	)

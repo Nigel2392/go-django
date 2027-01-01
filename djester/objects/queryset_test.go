@@ -46,7 +46,7 @@ func (b *Book) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(b, "Title", nil),
 		attrs.NewField(b, "Author", &attrs.Config{
 			Column:        "author_id",
-			RelForeignKey: attrs.Relate(&Author{}, "", nil),
+			RelForeignKey: attrs.Relate(&Author{}),
 		}),
 	).WithTableName("djstr_qs_book")
 }

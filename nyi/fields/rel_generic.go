@@ -54,9 +54,9 @@ func GenericForeignKey[T attrs.Definer](definer T, name string, cnf *GenericFore
 			&attrs.Config{
 				Null:     cnf.Nullable,
 				ReadOnly: true,
-				RelOneToOne: attrs.Relate(
+				RelOneToOne: attrs.RelateToField(
 					cnf.Target,
-					cnf.RelPrimary, nil,
+					cnf.RelPrimary,
 				),
 			},
 		),

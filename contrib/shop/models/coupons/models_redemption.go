@@ -44,7 +44,7 @@ func (m *Redemption) FieldDefs(ctx context.Context) attrs.Definitions {
 					ReadOnly:      true,
 					Null:          false,
 					Blank:         false,
-					RelForeignKey: attrs.Relate(&Coupon{}, "", nil),
+					RelForeignKey: attrs.Relate(&Coupon{}),
 				},
 			}
 		}),
@@ -55,7 +55,7 @@ func (m *Redemption) FieldDefs(ctx context.Context) attrs.Definitions {
 					ReadOnly:      true,
 					Null:          true,
 					Blank:         true,
-					RelForeignKey: attrs.Relate(&customers.Customer{}, "", nil),
+					RelForeignKey: attrs.Relate(&customers.Customer{}),
 				},
 			}
 		}),

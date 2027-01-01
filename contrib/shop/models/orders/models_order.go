@@ -217,7 +217,7 @@ func (m *Order) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*Order, *customers.Customer]{
 				Config: attrs.Config{
 					Column:        "customer_id",
-					RelForeignKey: attrs.Relate(&customers.Customer{}, "", nil),
+					RelForeignKey: attrs.Relate(&customers.Customer{}),
 					Null:          false,
 					Blank:         false,
 					ReverseAlias:  "Orders",

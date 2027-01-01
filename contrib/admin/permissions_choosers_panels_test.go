@@ -158,7 +158,7 @@ func (c *permChooserChild) FieldDefs(ctx context.Context) attrs.Definitions {
 	return c.Model.Define(ctx, c,
 		attrs.Unbound("ID", &attrs.Config{Primary: true, ReadOnly: true, Column: "id"}),
 		attrs.Unbound("Parent", &attrs.Config{
-			RelForeignKey: attrs.Relate(&permChooserParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&permChooserParent{}),
 			Blank:         true,
 			Null:          true,
 			Attributes: map[string]any{

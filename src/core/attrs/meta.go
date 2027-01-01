@@ -655,7 +655,7 @@ func StoreOnMeta(m Definer, key string, value any) {
 	}
 }
 
-// Relate creates a new relation between two models.
+// RelateToField creates a new relation between two models.
 //
 // This can be used to define all kinds of relations between models,
 // such as one to one, one to many, many to many, many to one.
@@ -665,10 +665,35 @@ func StoreOnMeta(m Definer, key string, value any) {
 // in which case the primary field of the target model is used.
 //
 // The through model is the model that is used to link the two models together, it can be nil if not needed.
-func Relate(target Definer, targetField string, through Through) Relation {
+func RelateToField(target Definer, targetField string, through ...Through) Relation {
+	var t Through
+	if len(through) > 0 {
+		t = through[0]
+	}
 	var rel = &relationMeta{
 		target:  &relationTarget{model: target, field: nil, fieldStr: targetField},
-		through: through,
+		through: t,
+	}
+	return rel
+}
+
+// Relate creates a new relation between two models.
+//
+// This can be used to define all kinds of relations between models,
+// such as one to one, one to many, many to many, many to one.
+//
+// The target model is the model that is being related to.
+// The target field will be the primary field of the target model. If this isn't desired, please use [RelateToField]
+//
+// The through model is the model that is used to link the two models together, it can be nil if not needed.
+func Relate(target Definer, through ...Through) Relation {
+	var t Through
+	if len(through) > 0 {
+		t = through[0]
+	}
+	var rel = &relationMeta{
+		target:  &relationTarget{model: target, field: nil, fieldStr: ""},
+		through: t,
 	}
 	return rel
 }

@@ -75,7 +75,7 @@ func (b *CommentWithAuthor) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		attrs.NewField(b, "Author", &attrs.Config{
 			Column:        "author_id",
-			RelForeignKey: attrs.Relate(&Author{}, "", nil),
+			RelForeignKey: attrs.Relate(&Author{}),
 		}),
 	).WithTableName("djstr_specific_cwa")
 }
@@ -352,7 +352,7 @@ func (m *CommentReaction) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*CommentReaction, *GenericComment[CommentWithAuthor]]{
 				Config: attrs.Config{
 					Column:        "comment_id",
-					RelForeignKey: attrs.Relate(&GenericComment[CommentWithAuthor]{}, "", nil),
+					RelForeignKey: attrs.Relate(&GenericComment[CommentWithAuthor]{}),
 				},
 			}
 		}),

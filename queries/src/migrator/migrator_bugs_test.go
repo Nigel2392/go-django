@@ -799,7 +799,7 @@ func (m *bugFKActionChild) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&bugFKActionParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&bugFKActionParent{}),
 			Attributes: map[string]any{
 				migrator.AttrOnDeleteKey: bugFKOnDelete,
 				migrator.AttrOnUpdateKey: bugFKOnUpdate,
@@ -1135,7 +1135,7 @@ func (m *bugChildRefModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "ID", &attrs.Config{Primary: true}),
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
-			RelForeignKey: attrs.Relate(&bugParentRefModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&bugParentRefModel{}),
 		}),
 	).WithTableName("bug_child_ref")
 }

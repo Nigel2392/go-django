@@ -159,7 +159,7 @@ func (b *BlogImage) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		attrs.NewField(b, "BlogPage", &attrs.Config{
 			RelForeignKey: attrs.Relate(
-				&BlogPage{}, "", nil,
+				&BlogPage{},
 			),
 			Blank: true,
 			FormField: func(opts ...func(fields.Field)) fields.Field {
@@ -170,7 +170,7 @@ func (b *BlogImage) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		attrs.NewField(b, "Image", &attrs.Config{
 			RelForeignKey: attrs.Relate(
-				&images.Image{}, "", nil,
+				&images.Image{},
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
 				return images.ImageChooser.NewChooserWidget(fc.WidgetAttrs)
@@ -334,7 +334,7 @@ func (n *BlogPage) FieldDefs(ctx context.Context) attrs.Definitions {
 			Label:    trans.S("Thumbnail"),
 			HelpText: trans.S("The thumbnail for this blog post."),
 			RelForeignKey: attrs.Relate(
-				&images.Image{}, "", nil,
+				&images.Image{},
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
 				return images.ImageChooser.NewChooserWidget(fc.WidgetAttrs)
@@ -345,7 +345,7 @@ func (n *BlogPage) FieldDefs(ctx context.Context) attrs.Definitions {
 			Label:    trans.S("Document"),
 			HelpText: trans.S("The document for this blog post."),
 			RelForeignKey: attrs.Relate(
-				&documents.Document{}, "", nil,
+				&documents.Document{},
 			),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
 				return documents.DocumentChooser.NewChooserWidget(fc.WidgetAttrs)

@@ -48,7 +48,7 @@ func (m *CouponProductThrough) FieldDefs(ctx context.Context) attrs.Definitions 
 						return &formfields.ForeignKeyFormField{
 							BaseRelationField: formfields.BaseRelationField{
 								BaseField: fields.NewField(append(opts, fields.Widget(widget))...),
-								Relation:  attrs.Relate(&products.Product{}, "", nil),
+								Relation:  attrs.Relate(&products.Product{}),
 							},
 						}
 					},

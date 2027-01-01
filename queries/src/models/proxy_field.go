@@ -52,10 +52,7 @@ func newProxyField(definer attrs.Definer, name string, cnf *ProxyFieldConfig, fi
 		Field: fieldFunc(definer, name, cnf, attrs.Config{
 			ReadOnly:     true,
 			NameOverride: name,
-			RelOneToOne: attrs.Relate(
-				cnf.Proxy,
-				"", nil,
-			),
+			RelOneToOne:  attrs.Relate(cnf.Proxy),
 		}),
 		meta: attrs.GetModelMeta(definer),
 		obj:  definer,

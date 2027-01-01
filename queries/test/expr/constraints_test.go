@@ -77,12 +77,12 @@ func (m *fkChildModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Active", &attrs.Config{Column: "active"}),
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
-			RelForeignKey: attrs.Relate(&fkParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&fkParentModel{}),
 		}),
 		attrs.NewField(m, "ByCode", &attrs.Config{
 			Column:        "parent_code",
 			ReverseAlias:  "ByCodeChildren",
-			RelForeignKey: attrs.Relate(&fkParentModel{}, "Code", nil),
+			RelForeignKey: attrs.RelateToField(&fkParentModel{}, "Code"),
 		}),
 	)
 }

@@ -138,7 +138,7 @@ func (b *TestBlogImage) FieldDefs(ctx context.Context) attrs.Definitions {
 	return b.Model.Define(ctx, b,
 		attrs.Unbound("ID", &attrs.Config{Primary: true, ReadOnly: true, Column: "id"}),
 		attrs.Unbound("BlogPage", &attrs.Config{
-			RelForeignKey: attrs.Relate(&TestBlogPage{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestBlogPage{}),
 			Blank:         true,
 			FormField: func(opts ...func(fields.Field)) fields.Field {
 				return fields.CharField(fields.Hide(true))

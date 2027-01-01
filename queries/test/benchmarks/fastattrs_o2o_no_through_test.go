@@ -114,7 +114,7 @@ func (t *FastAttrsBenchmarkO2ONoThroughMain) FieldDefs(ctx context.Context) attr
 			return fattrs.FieldConfig[*FastAttrsBenchmarkO2ONoThroughMain]{
 				Config: attrs.Config{
 					Column:      "target_id",
-					RelOneToOne: attrs.Relate(&FastAttrsBenchmarkO2ONoThroughTarget{}, "", nil),
+					RelOneToOne: attrs.Relate(&FastAttrsBenchmarkO2ONoThroughTarget{}),
 					Attributes: map[string]interface{}{
 						attrs.AttrReverseAliasKey: "MainReverse",
 					},

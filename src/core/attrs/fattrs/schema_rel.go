@@ -275,11 +275,11 @@ func (s *schema[M]) addTypedRelationField[TARGET attrs.Definer](
 	switch relType {
 	case attrs.RelManyToOne:
 		if c.RelForeignKey == nil {
-			c.RelForeignKey = attrs.Relate(target.ProtoObject(), targetFieldName, nil)
+			c.RelForeignKey = attrs.RelateToField(target.ProtoObject(), targetFieldName)
 		}
 	case attrs.RelOneToOne:
 		if c.RelOneToOne == nil {
-			c.RelOneToOne = attrs.Relate(target.ProtoObject(), targetFieldName, nil)
+			c.RelOneToOne = attrs.RelateToField(target.ProtoObject(), targetFieldName)
 		}
 	}
 
@@ -358,7 +358,6 @@ func (s *schema[M]) ManyToMany[VALUE any, TARGET, THROUGH attrs.Definer](
 	if c.RelManyToMany == nil {
 		c.RelManyToMany = attrs.Relate(
 			target.ProtoObject(),
-			"",
 			&attrs.ThroughModel{
 				This:   through.ProtoObject(),
 				Source: sourceField,

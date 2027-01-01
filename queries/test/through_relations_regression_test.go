@@ -64,7 +64,6 @@ func (c *ThroughRegCoupon) FieldDefs(ctx context.Context) attrs.Definitions {
 				Config: attrs.Config{
 					RelManyToMany: attrs.Relate(
 						&ThroughRegProduct{},
-						"",
 						&attrs.ThroughModel{
 							This:   &ThroughRegCouponProduct{},
 							Source: "Coupon",
@@ -163,7 +162,6 @@ func (m *ThroughRegDiffPKSource) FieldDefs(ctx context.Context) attrs.Definition
 			ReverseName: "Sources",
 			Rel: attrs.Relate(
 				&ThroughRegDiffPKTarget{},
-				"",
 				&attrs.ThroughModel{
 					This:   &ThroughRegDiffPKLink{},
 					Source: "Source",
@@ -232,7 +230,6 @@ func (m *ThroughRegO2OSource) FieldDefs(ctx context.Context) attrs.Definitions {
 			ReverseName: "SourceReverse",
 			Rel: attrs.Relate(
 				&ThroughRegO2OTarget{},
-				"",
 				&attrs.ThroughModel{
 					This:   &ThroughRegO2OLink{},
 					Source: "Source",
@@ -315,7 +312,6 @@ func TestThroughRelatedQuerySet_JoinCondition_TargetColumn(t *testing.T) {
 		attrsField := attrs.NewField(coupon, "Products", &attrs.Config{
 			RelManyToMany: attrs.Relate(
 				&ThroughRegProduct{},
-				"",
 				&attrs.ThroughModel{
 					This:   &ThroughRegCouponProduct{},
 					Source: "Coupon",
@@ -426,7 +422,6 @@ func TestThroughRelatedQuerySet_SQL_Execution(t *testing.T) {
 		attrsField := attrs.NewField(coupon, "Products", &attrs.Config{
 			RelManyToMany: attrs.Relate(
 				&ThroughRegProduct{},
-				"",
 				&attrs.ThroughModel{
 					This:   &ThroughRegCouponProduct{},
 					Source: "Coupon",

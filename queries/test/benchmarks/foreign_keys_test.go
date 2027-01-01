@@ -14,7 +14,7 @@ var (
 	fldCnfRelAuthor = &attrs.Config{
 		Column:        "author_id",
 		Null:          true,
-		RelForeignKey: attrs.Relate(&BenchmarkAuthor{}, "", nil),
+		RelForeignKey: attrs.Relate(&BenchmarkAuthor{}),
 		Attributes: map[string]interface{}{
 			attrs.AttrReverseAliasKey: "Books",
 		},
@@ -22,7 +22,7 @@ var (
 	fldCnfRelAuthorModel = &attrs.Config{
 		Column:        "author_id",
 		Null:          true,
-		RelForeignKey: attrs.Relate(&BenchmarkAuthorModel{}, "", nil),
+		RelForeignKey: attrs.Relate(&BenchmarkAuthorModel{}),
 		Attributes: map[string]interface{}{
 			attrs.AttrReverseAliasKey: "Books",
 		},

@@ -71,7 +71,7 @@ func (m *BasicModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Joined", &attrs.Config{
 			Null:          true,
 			Column:        "joined_id",
-			RelForeignKey: attrs.Relate(&BasicJoinedModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&BasicJoinedModel{}),
 		}),
 		fields.Embed(ctx, "Joined"),
 	)
@@ -92,7 +92,7 @@ func (m *BasicConstructedModel) FieldDefs(ctx context.Context) attrs.Definitions
 		attrs.Unbound("Joined", &attrs.Config{
 			Null:          true,
 			Column:        "joined_id",
-			RelForeignKey: attrs.Relate(&BasicJoinedModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&BasicJoinedModel{}),
 		}),
 		fields.Embed(ctx, "Joined"),
 	)
@@ -114,7 +114,7 @@ func (m *ComplexModel) fields(ctx context.Context, def attrs.Definer) []any {
 		attrs.NewField(m, "Joined", &attrs.Config{
 			Null:          true,
 			Column:        "joined_id",
-			RelForeignKey: attrs.Relate(&BasicJoinedModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&BasicJoinedModel{}),
 		}),
 		fields.Embed(ctx, "Joined"),
 	}

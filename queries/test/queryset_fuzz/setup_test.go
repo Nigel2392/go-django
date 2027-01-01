@@ -89,7 +89,7 @@ func (a *FuzzAuthor) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(a, "Profile", &attrs.Config{
 			Null:        true,
 			Column:      "profile_id",
-			RelOneToOne: attrs.Relate(&FuzzProfile{}, "", nil),
+			RelOneToOne: attrs.Relate(&FuzzProfile{}),
 		}),
 		fields.NewForeignKeyReverseField[*queries.RelRevFK[*FuzzBook]](a, "Books", &fields.FieldConfig{
 			ScanTo:    &a.Books,
@@ -115,7 +115,7 @@ func (b *FuzzBook) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(b, "Author", &attrs.Config{
 			Null:          true,
 			Column:        "author_id",
-			RelForeignKey: attrs.Relate(&FuzzAuthor{}, "", nil),
+			RelForeignKey: attrs.Relate(&FuzzAuthor{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "Books",
 			},
@@ -123,7 +123,7 @@ func (b *FuzzBook) FieldDefs(ctx context.Context) attrs.Definitions {
 		fields.NewManyToManyField[*queries.RelM2M[*FuzzTag, *FuzzBookTag]](b, "Tags", &fields.FieldConfig{
 			ScanTo:      &b.Tags,
 			ReverseName: "Books",
-			Rel: attrs.Relate(&FuzzTag{}, "", &attrs.ThroughModel{
+			Rel: attrs.Relate(&FuzzTag{}, &attrs.ThroughModel{
 				This:   &FuzzBookTag{},
 				Source: "Book",
 				Target: "Tag",
@@ -162,11 +162,11 @@ func (bt *FuzzBookTag) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(bt, "ID", &attrs.Config{Primary: true, ReadOnly: true}),
 		attrs.NewField(bt, "Book", &attrs.Config{
 			Column:        "book_id",
-			RelForeignKey: attrs.Relate(&FuzzBook{}, "", nil),
+			RelForeignKey: attrs.Relate(&FuzzBook{}),
 		}),
 		attrs.NewField(bt, "Tag", &attrs.Config{
 			Column:        "tag_id",
-			RelForeignKey: attrs.Relate(&FuzzTag{}, "", nil),
+			RelForeignKey: attrs.Relate(&FuzzTag{}),
 		}),
 	)
 }
@@ -258,7 +258,7 @@ func seedFixedData() {
 	authors, err := queries.GetQuerySet(&FuzzAuthor{}).BulkCreate([]*FuzzAuthor{
 		{Name: "Alice", Profile: profiles[0]},
 		{Name: "Bob", Profile: profiles[1]},
-		{Name: "Carol", Profile: nil},       // NULL O2O
+		{Name: "Carol", Profile: nil},               // NULL O2O
 		{Name: "EmptyAuthor", Profile: profiles[2]}, // 0 books
 	})
 	if err != nil {

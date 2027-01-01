@@ -1,4 +1,4 @@
-﻿package benchmarks_test
+package benchmarks_test
 
 import (
 	"context"
@@ -132,7 +132,7 @@ func (a *FastAttrsEmbedderNoModelAuthor) FieldDefs(ctx context.Context) attrs.De
 
 var fast_fldCnfRelAuthorEmbedderNoModel = attrs.Config{
 	Column:        "author_id",
-	RelForeignKey: attrs.Relate(&FastAttrsEmbedderNoModelAuthor{}, "", nil),
+	RelForeignKey: attrs.Relate(&FastAttrsEmbedderNoModelAuthor{}),
 	Attributes: map[string]interface{}{
 		attrs.AttrReverseAliasKey: "Books",
 	},
@@ -223,7 +223,7 @@ func (a *FastAttrsEmbedderModelAuthor) FieldDefs(ctx context.Context) attrs.Defi
 
 var fast_fldCnfRelAuthorEmbedderModel = attrs.Config{
 	Column:        "author_id",
-	RelForeignKey: attrs.Relate(&FastAttrsEmbedderModelAuthor{}, "", nil),
+	RelForeignKey: attrs.Relate(&FastAttrsEmbedderModelAuthor{}),
 	Attributes: map[string]interface{}{
 		attrs.AttrReverseAliasKey: "Books",
 	},
@@ -443,8 +443,7 @@ func BenchmarkFastAttrsEmbedderModelForeignKeys__Preload__OneToX(b *testing.B) {
 // -------------------------------------------------------------------------
 
 var fast_embedderM2MRel = attrs.Relate(
-	&FastAttrsEmbedderM2MTarget{},
-	"", &attrs.ThroughModel{
+	&FastAttrsEmbedderM2MTarget{}, &attrs.ThroughModel{
 		This:   &FastAttrsEmbedderM2MThrough{},
 		Source: "SourceModel",
 		Target: "TargetModel",

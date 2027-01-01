@@ -57,7 +57,7 @@ func (m *Todo) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Done", &attrs.Config{}),
 		attrs.NewField(m, "User", &attrs.Config{
 			Column:      "user_id",
-			RelOneToOne: attrs.Relate(&User{}, "", nil),
+			RelOneToOne: attrs.Relate(&User{}),
 		}),
 	).WithTableName("todos")
 }

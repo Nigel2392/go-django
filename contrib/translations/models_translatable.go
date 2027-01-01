@@ -381,14 +381,12 @@ func (n *TranslatableMixin[E]) Fields(ctx context.Context, obj attrs.Definer) ([
 		}),
 		fattrs.Field(owner, "Locale", &n.Locale, func() fattrs.PtrFieldConfig[E, *Locale] {
 			return fattrs.PtrFieldConfig[E, *Locale]{
-				IsEmbedded: embedded,
-				Column:     "locale_id",
-				MaxLength:  255,
-				RelForeignKey: attrs.Relate(
-					&Locale{}, "", nil,
-				),
-				Null:     false,
-				ReadOnly: true,
+				IsEmbedded:    embedded,
+				Column:        "locale_id",
+				MaxLength:     255,
+				RelForeignKey: attrs.Relate(&Locale{}),
+				Null:          false,
+				ReadOnly:      true,
 			}
 		}),
 	}, nil

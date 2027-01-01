@@ -14,7 +14,7 @@ var (
 	fast_fldCnfRelAuthor = attrs.Config{
 		Column:        "author_id",
 		Default:       fattrs.NULL{},
-		RelForeignKey: attrs.Relate(&FastAttrsBenchmarkAuthor{}, "", nil),
+		RelForeignKey: attrs.Relate(&FastAttrsBenchmarkAuthor{}),
 		Attributes: map[string]interface{}{
 			attrs.AttrReverseAliasKey: "Books",
 		},

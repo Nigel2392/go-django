@@ -175,12 +175,10 @@ func (n *Site) Fields(d attrs.Definer) []attrs.Field {
 			Default:  false,
 		}),
 		attrs.NewField(n, "Root", &attrs.Config{
-			HelpText: trans.S("The root page of the site. This is the page that will be displayed when the site is accessed."),
-			Column:   "root_page_id",
-			Null:     true,
-			RelForeignKey: attrs.Relate(
-				&PageNode{}, "", nil,
-			),
+			HelpText:      trans.S("The root page of the site. This is the page that will be displayed when the site is accessed."),
+			Column:        "root_page_id",
+			Null:          true,
+			RelForeignKey: attrs.Relate(&PageNode{}),
 			FormWidget: func(fc attrs.Config) widgets.Widget {
 				return ChooseRootNodes.NewChooserWidget(
 					fc.WidgetAttrs,

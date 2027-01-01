@@ -67,7 +67,7 @@ func (m *Profile) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Email", &attrs.Config{}),
 		attrs.NewField(m, "Image", &attrs.Config{
 			Null:          true,
-			RelForeignKey: attrs.Relate(&Image{}, "", nil),
+			RelForeignKey: attrs.Relate(&Image{}),
 			Column:        "image_id",
 		}),
 	).WithTableName("queries-profiles")
@@ -90,7 +90,7 @@ func (m *User) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Name", &attrs.Config{}),
 		attrs.NewField(m, "Profile", &attrs.Config{
 			Null:        true,
-			RelOneToOne: attrs.Relate(&Profile{}, "", nil),
+			RelOneToOne: attrs.Relate(&Profile{}),
 			Column:      "profile_id",
 			Attributes: map[string]interface{}{
 				attrs.AttrReverseAliasKey: "User",
@@ -141,7 +141,7 @@ func (m *Todo) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "User", &attrs.Config{
 			Null:        true,
 			Column:      "user_id",
-			RelOneToOne: attrs.Relate(&User{}, "", nil),
+			RelOneToOne: attrs.Relate(&User{}),
 		}),
 	)
 }
@@ -160,7 +160,7 @@ func (m *ObjectWithMultipleRelations) FieldDefs(ctx context.Context) attrs.Defin
 		}),
 		attrs.NewField(m, "Obj1", &attrs.Config{
 			Null:          true,
-			RelForeignKey: attrs.Relate(&User{}, "", nil),
+			RelForeignKey: attrs.Relate(&User{}),
 			Column:        "obj1_id",
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "MultiRelationObj1",
@@ -168,7 +168,7 @@ func (m *ObjectWithMultipleRelations) FieldDefs(ctx context.Context) attrs.Defin
 		}),
 		attrs.NewField(m, "Obj2", &attrs.Config{
 			Null:          true,
-			RelForeignKey: attrs.Relate(&User{}, "", nil),
+			RelForeignKey: attrs.Relate(&User{}),
 			Column:        "obj2_id",
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "MultiRelationObj2",
@@ -194,7 +194,7 @@ func (m *Category) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Null:          true,
 			Column:        "parent_id",
-			RelForeignKey: attrs.Relate(&Category{}, "", nil),
+			RelForeignKey: attrs.Relate(&Category{}),
 		}),
 	).WithTableName("queries-categories")
 }
@@ -228,8 +228,7 @@ func (t *OneToOneWithThrough) FieldDefs(ctx context.Context) attrs.Definitions {
 			ScanTo:      &t.Through,
 			ReverseName: "TargetReverse",
 			Rel: attrs.Relate(
-				&OneToOneWithThrough_Target{},
-				"", &attrs.ThroughModel{
+				&OneToOneWithThrough_Target{}, &attrs.ThroughModel{
 					This:   &OneToOneWithThrough_Through{},
 					Source: "SourceModel",
 					Target: "TargetModel",
@@ -240,7 +239,7 @@ func (t *OneToOneWithThrough) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(t, "User", &attrs.Config{
 			Null:          true,
 			Column:        "user_id",
-			RelForeignKey: attrs.Relate(&User{}, "", nil),
+			RelForeignKey: attrs.Relate(&User{}),
 		}),
 	).WithTableName("queries-onetoonewiththrough")
 }
@@ -337,8 +336,7 @@ func (t *ModelManyToMany) FieldDefs(ctx context.Context) attrs.Definitions {
 			ScanTo:      &t.Target,
 			ReverseName: "TargetReverse",
 			Rel: attrs.Relate(
-				&ModelManyToMany_Target{},
-				"", &attrs.ThroughModel{
+				&ModelManyToMany_Target{}, &attrs.ThroughModel{
 					This:   &ModelManyToMany_Through{},
 					Source: "SourceModel",
 					Target: "TargetModel",
@@ -361,7 +359,7 @@ func (t *ModelManyToMany) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(t, "User", &attrs.Config{
 			Null:          true,
 			Column:        "user_id",
-			RelForeignKey: attrs.Relate(&User{}, "", nil),
+			RelForeignKey: attrs.Relate(&User{}),
 		}),
 	).WithTableName("queries-model_manytomany")
 }
@@ -481,7 +479,7 @@ func (u *UniqueSource) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(u, "Target", &attrs.Config{
 			Null:          true,
 			Column:        "target_id",
-			RelForeignKey: attrs.Relate(&UniqueTarget{}, "", nil),
+			RelForeignKey: attrs.Relate(&UniqueTarget{}),
 		}),
 	).WithTableName("queries-unique_source")
 }

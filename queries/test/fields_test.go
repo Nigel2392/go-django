@@ -127,7 +127,7 @@ func (t *OtherTestStruct) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		attrs.NewField(t, "TestStruct", &attrs.Config{
 			Column:        "test_struct_no_obj_id",
-			RelForeignKey: attrs.Relate(&TestStructNoObject{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestStructNoObject{}),
 		}),
 		fields.NewVirtualField[string](t, &t.TestNameText, "TestNameText", expr.CONCAT(
 			"Name", expr.Value(" ", true), "Text", expr.Value(" ", true), expr.Value("test"),
@@ -158,7 +158,7 @@ func (t *TestStructNoVF) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		attrs.NewField(t, "TestStruct", &attrs.Config{
 			Column:        "test_struct_id",
-			RelForeignKey: attrs.Relate(&TestStructNoObject{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestStructNoObject{}),
 		}),
 	).WithTableName("test_struct_no_vf")
 }
@@ -185,7 +185,7 @@ func (t *TestStructSubqueryVF) FieldDefs(ctx context.Context) attrs.Definitions 
 		}),
 		attrs.NewField(t, "TestStruct", &attrs.Config{
 			Column:        "test_struct_id",
-			RelForeignKey: attrs.Relate(&TestStructNoObject{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestStructNoObject{}),
 		}),
 		fields.NewVirtualField[string](
 			t, &t.TestStructName, "TestStructName",
@@ -219,7 +219,7 @@ func (t *TestStructSubueryVFRelatedRoot) FieldDefs(ctx context.Context) attrs.De
 		}),
 		attrs.NewField(t, "Related", &attrs.Config{
 			Column:        "rel_id",
-			RelForeignKey: attrs.Relate(&TestStructSubueryVFRelated{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestStructSubueryVFRelated{}),
 		}),
 	).WithTableName("ts_subquery_rel_root")
 }
@@ -246,7 +246,7 @@ func (t *TestStructSubueryVFRelated) FieldDefs(ctx context.Context) attrs.Defini
 		}),
 		attrs.NewField(t, "TargetTestStruct", &attrs.Config{
 			Column:        "target_id",
-			RelForeignKey: attrs.Relate(&TestStructNoObject{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestStructNoObject{}),
 		}),
 		fields.NewVirtualField[string](
 			t, &t.TestStructName, "TestStructName",
@@ -1191,7 +1191,7 @@ func (b *Book) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(b, "Title", nil),
 		attrs.NewField(b, "Author", &attrs.Config{
 			Column:        "author_id",
-			RelForeignKey: attrs.Relate(&Author{}, "", nil),
+			RelForeignKey: attrs.Relate(&Author{}),
 		}),
 	).WithTableName("book")
 }

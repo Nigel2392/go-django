@@ -60,8 +60,7 @@ var (
 	}
 
 	m2mRel = attrs.Relate(
-		&BenchmarkM2MTarget{},
-		"", &attrs.ThroughModel{
+		&BenchmarkM2MTarget{}, &attrs.ThroughModel{
 			This:   &BenchmarkM2MThrough{},
 			Source: "SourceModel",
 			Target: "TargetModel",

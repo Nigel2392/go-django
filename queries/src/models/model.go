@@ -689,7 +689,7 @@ addProxies:
 				IsProxy:     true,
 				AllowEdit:   true,
 				TargetField: proxy.targetFieldName,
-				Rel:         attrs.Relate(newProxyObj, proxy.targetFieldName, nil),
+				Rel:         attrs.RelateToField(newProxyObj, proxy.targetFieldName),
 				ResultType:  rNewProxyObj.Type(),
 			})
 		case proxy.cTypeFieldName != "" && proxy.targetFieldName != "" && !proxy.controlsSaving:

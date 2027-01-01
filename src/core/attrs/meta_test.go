@@ -35,13 +35,13 @@ type sourceModel struct {
 
 func (f *sourceModel) FieldDefs(ctx context.Context) attrs.Definitions {
 	var (
-		o2o_through = attrs.Relate(&targetModel{}, "", &attrs.ThroughModel{
+		o2o_through = attrs.Relate(&targetModel{}, &attrs.ThroughModel{
 			This:   &throughModel{},
 			Source: "SourceModel",
 			Target: "TargetModel",
 		})
-		o2o = attrs.Relate(&targetModel{}, "", nil)
-		fk  = attrs.Relate(&targetModel{}, "", nil)
+		o2o = attrs.Relate(&targetModel{})
+		fk  = attrs.Relate(&targetModel{})
 	)
 	return attrs.Make(ctx, f,
 		attrs.NewField(f, "ID", &attrs.Config{

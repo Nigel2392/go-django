@@ -110,11 +110,8 @@ func (m *pkTestO2OModel) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make(ctx, m,
 		fattrs.Field(m, "Parent", &m.Parent, func() fattrs.PtrFieldConfig[*pkTestO2OModel, *pkTestInt64Model] {
 			return fattrs.PtrFieldConfig[*pkTestO2OModel, *pkTestInt64Model]{
-				Primary: true,
-				RelOneToOne: attrs.Relate(
-					&pkTestInt64Model{},
-					"", nil,
-				),
+				Primary:     true,
+				RelOneToOne: attrs.Relate(&pkTestInt64Model{}),
 			}
 		}),
 	)

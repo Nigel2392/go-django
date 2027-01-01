@@ -16,7 +16,7 @@ import (
 var (
 	fast_fldCnfRelAuthorModel = attrs.Config{
 		Column:        "author_id",
-		RelForeignKey: attrs.Relate(&FastAttrsBenchmarkAuthorModel{}, "", nil),
+		RelForeignKey: attrs.Relate(&FastAttrsBenchmarkAuthorModel{}),
 		Attributes: map[string]interface{}{
 			attrs.AttrReverseAliasKey: "Books",
 		},

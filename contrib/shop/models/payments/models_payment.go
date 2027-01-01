@@ -110,7 +110,7 @@ func (m *Payment) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		paymentField(m, "Account", &m.Account, attrs.Config{
 			Column: "account_id", Null: true, Blank: true,
-			RelForeignKey: attrs.Relate(&ProviderAccount{}, "", nil),
+			RelForeignKey: attrs.Relate(&ProviderAccount{}),
 		}),
 		paymentField(m, "Provider", &m.Provider, attrs.Config{MaxLength: 75}),
 		paymentField(m, "Method", &m.Method, attrs.Config{MaxLength: 75, Blank: true, Default: ""}),

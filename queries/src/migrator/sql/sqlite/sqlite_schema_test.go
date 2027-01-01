@@ -187,7 +187,7 @@ func (m *sqliteItemModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&sqliteParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&sqliteParentModel{}),
 			Attributes: map[string]any{
 				migrator.AttrOnDeleteKey: constraints.A_CASCADE,
 				migrator.AttrOnUpdateKey: constraints.A_SET_NULL,
@@ -580,7 +580,7 @@ func (m *sqliteConstraintChild) FieldDefs(ctx context.Context) attrs.Definitions
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}),
 		}),
 	)
 }
@@ -603,7 +603,7 @@ func (m *sqliteConstraintRestrict) FieldDefs(ctx context.Context) attrs.Definiti
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			ReverseAlias:  "RestrictChildren",
-			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}),
 		}),
 	)
 }
@@ -627,7 +627,7 @@ func (m *sqliteConstraintSetNull) FieldDefs(ctx context.Context) attrs.Definitio
 			Column:        "parent_id",
 			Null:          true,
 			ReverseAlias:  "SetNullChildren",
-			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}, "", nil),
+			RelForeignKey: attrs.Relate(&sqliteConstraintParent{}),
 		}),
 	)
 }

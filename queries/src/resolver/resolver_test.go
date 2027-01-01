@@ -28,7 +28,7 @@ func (m *OtherTestModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "ID", &attrs.Config{Primary: true}),
 		attrs.NewField(m, "Name", &attrs.Config{}),
 		attrs.NewField(m, "TestModel", &attrs.Config{
-			RelForeignKey: attrs.Relate(&TestModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&TestModel{}),
 		}),
 	)
 }

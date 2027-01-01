@@ -26,8 +26,7 @@ var (
 	}
 
 	fast_m2mRel = attrs.Relate(
-		&FastAttrsBenchmarkM2MTarget{},
-		"", &attrs.ThroughModel{
+		&FastAttrsBenchmarkM2MTarget{}, &attrs.ThroughModel{
 			This:   &FastAttrsBenchmarkM2MThrough{},
 			Source: "SourceModel",
 			Target: "TargetModel",

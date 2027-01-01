@@ -430,8 +430,8 @@ type unitThrough struct {
 
 func (m *unitThrough) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make[*unitThrough, attrs.Field](ctx, m,
-		attrs.NewField(m, "Source", &attrs.Config{Column: "source_id", ReverseAlias: "ThroughSources", RelForeignKey: attrs.Relate(&unitSource{}, "", nil)}),
-		attrs.NewField(m, "Target", &attrs.Config{Column: "target_id", ReverseAlias: "ThroughTargets", RelForeignKey: attrs.Relate(&unitTarget{}, "", nil)}),
+		attrs.NewField(m, "Source", &attrs.Config{Column: "source_id", ReverseAlias: "ThroughSources", RelForeignKey: attrs.Relate(&unitSource{})}),
+		attrs.NewField(m, "Target", &attrs.Config{Column: "target_id", ReverseAlias: "ThroughTargets", RelForeignKey: attrs.Relate(&unitTarget{})}),
 	)
 }
 
@@ -500,7 +500,7 @@ func (m *unitSource) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "TargetFK", &attrs.Config{
 			Column:        "target_fk_id",
 			ReverseAlias:  "FKSourceSet",
-			RelForeignKey: attrs.Relate(&unitTarget{}, "", nil),
+			RelForeignKey: attrs.Relate(&unitTarget{}),
 			Null:          false,
 			Attributes: map[string]any{
 				migrator.AttrOnDeleteKey: constraints.A_CASCADE,
@@ -510,19 +510,19 @@ func (m *unitSource) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "TargetO2O", &attrs.Config{
 			Column:       "target_o2o_id",
 			ReverseAlias: "O2OSource",
-			RelOneToOne:  attrs.Relate(&unitTarget{}, "", nil),
+			RelOneToOne:  attrs.Relate(&unitTarget{}),
 		}),
 		attrs.NewField(m, "TargetM2M", &attrs.Config{
 			Column:       "id",
 			ReverseAlias: "M2MSourceSet",
-			RelManyToMany: attrs.Relate(&unitTarget{}, "", &attrs.ThroughModel{
+			RelManyToMany: attrs.Relate(&unitTarget{}, &attrs.ThroughModel{
 				This: &unitThrough{}, Source: "Source", Target: "Target",
 			}),
 		}),
 		attrs.NewField(m, "TargetO2OT", &attrs.Config{
 			Column:       "id",
 			ReverseAlias: "O2OTSource",
-			RelOneToOne: attrs.Relate(&unitTarget{}, "", &attrs.ThroughModel{
+			RelOneToOne: attrs.Relate(&unitTarget{}, &attrs.ThroughModel{
 				This: &unitThrough{}, Source: "Source", Target: "Target",
 			}),
 		}),
@@ -774,8 +774,8 @@ type migAllTypesThrough struct {
 
 func (m *migAllTypesThrough) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make[*migAllTypesThrough, attrs.Field](ctx, m,
-		attrs.NewField(m, "Src", &attrs.Config{Column: "src_id", ReverseAlias: "AllTypesThroughSrc", RelForeignKey: attrs.Relate(&migAllTypesModel{}, "", nil)}),
-		attrs.NewField(m, "Tgt", &attrs.Config{Column: "tgt_id", ReverseAlias: "AllTypesThroughTgt", RelForeignKey: attrs.Relate(&migAllTypesTarget{}, "", nil)}),
+		attrs.NewField(m, "Src", &attrs.Config{Column: "src_id", ReverseAlias: "AllTypesThroughSrc", RelForeignKey: attrs.Relate(&migAllTypesModel{})}),
+		attrs.NewField(m, "Tgt", &attrs.Config{Column: "tgt_id", ReverseAlias: "AllTypesThroughTgt", RelForeignKey: attrs.Relate(&migAllTypesTarget{})}),
 	)
 }
 
@@ -887,7 +887,7 @@ func (m *migAllTypesModel) FieldDefs(ctx context.Context) attrs.Definitions {
 					Column:        "f_fk_id",
 					Null:          true,
 					ReverseAlias:  "AllTypesFKSet",
-					RelForeignKey: attrs.Relate(&migAllTypesTarget{}, "", nil),
+					RelForeignKey: attrs.Relate(&migAllTypesTarget{}),
 					Attributes: map[string]any{
 						migrator.AttrOnDeleteKey: constraints.A_CASCADE,
 						migrator.AttrOnUpdateKey: constraints.A_RESTRICT,
@@ -904,7 +904,7 @@ func (m *migAllTypesModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "FM2M", &attrs.Config{
 			Column:       "id",
 			ReverseAlias: "AllTypesM2MSet",
-			RelManyToMany: attrs.Relate(&migAllTypesTarget{}, "", &attrs.ThroughModel{
+			RelManyToMany: attrs.Relate(&migAllTypesTarget{}, &attrs.ThroughModel{
 				This: &migAllTypesThrough{}, Source: "Src", Target: "Tgt",
 			}),
 		}),
@@ -1027,12 +1027,12 @@ func (m *MigEvoArticleTag) FieldDefs(ctx context.Context) attrs.Definitions {
 	return attrs.Make(ctx, m,
 		fattrs.Field(m, "Article", &m.Article, func() fattrs.PtrFieldConfig[*MigEvoArticleTag, *MigEvoArticle] {
 			return fattrs.PtrFieldConfig[*MigEvoArticleTag, *MigEvoArticle]{
-				Config: attrs.Config{Column: "article_id", RelForeignKey: attrs.Relate(&MigEvoArticle{}, "", nil)},
+				Config: attrs.Config{Column: "article_id", RelForeignKey: attrs.Relate(&MigEvoArticle{})},
 			}
 		}),
 		fattrs.Field(m, "Tag", &m.Tag, func() fattrs.PtrFieldConfig[*MigEvoArticleTag, *MigEvoTag] {
 			return fattrs.PtrFieldConfig[*MigEvoArticleTag, *MigEvoTag]{
-				Config: attrs.Config{Column: "tag_id", RelForeignKey: attrs.Relate(&MigEvoTag{}, "", nil)},
+				Config: attrs.Config{Column: "tag_id", RelForeignKey: attrs.Relate(&MigEvoTag{})},
 			}
 		}),
 	).WithTableName("mig_evo_article_tag")
@@ -1083,13 +1083,13 @@ func (m *MigEvoArticle) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*MigEvoArticle, *MigEvoAuthor]{
 				Config: attrs.Config{
 					Column:        "author_id",
-					RelForeignKey: attrs.Relate(&MigEvoAuthor{}, "", nil),
+					RelForeignKey: attrs.Relate(&MigEvoAuthor{}),
 				},
 			}
 		}),
 		attrs.NewField(m, "Tags", &attrs.Config{
 			Column: "id",
-			RelManyToMany: attrs.Relate(&MigEvoTag{}, "", &attrs.ThroughModel{
+			RelManyToMany: attrs.Relate(&MigEvoTag{}, &attrs.ThroughModel{
 				This: &MigEvoArticleTag{}, Source: "Article", Target: "Tag",
 			}),
 		}),
@@ -1432,7 +1432,7 @@ func (m *migDepChild) FieldDefs(ctx context.Context) attrs.Definitions {
 		}),
 		fattrs.Field(m, "Target", &m.Target, func() fattrs.PtrFieldConfig[*migDepChild, *migDepTarget] {
 			return fattrs.PtrFieldConfig[*migDepChild, *migDepTarget]{
-				Config: attrs.Config{Column: "target_id", RelForeignKey: attrs.Relate(&migDepTarget{}, "", nil)},
+				Config: attrs.Config{Column: "target_id", RelForeignKey: attrs.Relate(&migDepTarget{})},
 			}
 		}),
 	).WithTableName("mig_dep_child")
@@ -1452,7 +1452,7 @@ func (m *migSelfCategory) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Title"),
 		fattrs.Field(m, "Parent", &m.Parent, func() fattrs.PtrFieldConfig[*migSelfCategory, *migSelfCategory] {
 			return fattrs.PtrFieldConfig[*migSelfCategory, *migSelfCategory]{
-				Config: attrs.Config{Column: "parent_id", Null: true, RelForeignKey: attrs.Relate(&migSelfCategory{}, "", nil)},
+				Config: attrs.Config{Column: "parent_id", Null: true, RelForeignKey: attrs.Relate(&migSelfCategory{})},
 			}
 		}),
 	).WithTableName("mig_self_category")

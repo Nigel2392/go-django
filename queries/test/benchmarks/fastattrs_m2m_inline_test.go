@@ -17,8 +17,7 @@ var (
 	fast_inline_fldCnfPrimary = &attrs.Config{Primary: true}
 
 	fast_inline_m2mRel = attrs.Relate(
-		&FastAttrsInlineBenchmarkM2MTarget{},
-		"", &attrs.ThroughModel{
+		&FastAttrsInlineBenchmarkM2MTarget{}, &attrs.ThroughModel{
 			This:   &FastAttrsInlineBenchmarkM2MThrough{},
 			Source: "SourceModel",
 			Target: "TargetModel",

@@ -14,8 +14,7 @@ import (
 
 var (
 	fast_nomodel_m2mRel = attrs.Relate(
-		&FastAttrsNoModelBenchmarkM2MTarget{},
-		"", &attrs.ThroughModel{
+		&FastAttrsNoModelBenchmarkM2MTarget{}, &attrs.ThroughModel{
 			This:   &FastAttrsNoModelBenchmarkM2MThrough{},
 			Source: "SourceModel",
 			Target: "TargetModel",

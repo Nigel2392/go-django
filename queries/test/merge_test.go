@@ -67,7 +67,7 @@ func (m *MergeAddress) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Country", &attrs.Config{
 			Column:        "country_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeCountry{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeCountry{}),
 		}),
 	).WithTableName("merge_addresses")
 }
@@ -88,7 +88,7 @@ func (m *MergeCategory) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeCategory{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeCategory{}),
 		}),
 	).WithTableName("merge_categories")
 }
@@ -109,7 +109,7 @@ func (m *MergeSupplier) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Address", &attrs.Config{
 			Column:        "address_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeAddress{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeAddress{}),
 		}),
 	).WithTableName("merge_suppliers")
 }
@@ -135,12 +135,12 @@ func (m *MergeProduct) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Category", &attrs.Config{
 			Column:        "category_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeCategory{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeCategory{}),
 		}),
 		attrs.NewField(m, "Supplier", &attrs.Config{
 			Column:        "supplier_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeSupplier{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeSupplier{}),
 		}),
 	).WithTableName("merge_products")
 }
@@ -196,7 +196,7 @@ func (m *MergeOrder) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "BillingAddress", &attrs.Config{
 			Column:        "billing_address_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeAddress{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeAddress{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "BillingOrders",
 			},
@@ -204,7 +204,7 @@ func (m *MergeOrder) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "ShippingAddress", &attrs.Config{
 			Column:        "shipping_address_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeAddress{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeAddress{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "ShippingOrders",
 			},
@@ -216,7 +216,7 @@ func (m *MergeOrder) FieldDefs(ctx context.Context) attrs.Definitions {
 		fields.NewManyToManyField[*queries.RelM2M[*MergeTag, *MergeOrderTag]](m, "Tags", &fields.FieldConfig{
 			ScanTo:      &m.Tags,
 			ReverseName: "TagOrders",
-			Rel: attrs.Relate(&MergeTag{}, "", &attrs.ThroughModel{
+			Rel: attrs.Relate(&MergeTag{}, &attrs.ThroughModel{
 				This:   &MergeOrderTag{},
 				Source: "Order",
 				Target: "Tag",
@@ -242,7 +242,7 @@ func (m *MergeOrderItem) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Order", &attrs.Config{
 			Column:        "order_id",
 			Null:          false,
-			RelForeignKey: attrs.Relate(&MergeOrder{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeOrder{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "Items",
 			},
@@ -250,7 +250,7 @@ func (m *MergeOrderItem) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Product", &attrs.Config{
 			Column:        "product_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeProduct{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeProduct{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "PrimaryItems",
 			},
@@ -258,7 +258,7 @@ func (m *MergeOrderItem) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "SecondaryProduct", &attrs.Config{
 			Column:        "secondary_product_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&MergeProduct{}, "", nil),
+			RelForeignKey: attrs.Relate(&MergeProduct{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "SecondaryItems",
 			},

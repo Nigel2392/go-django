@@ -115,7 +115,7 @@ func (m *Cart) FieldDefs(ctx context.Context) attrs.Definitions {
 					Column:        "customer_id",
 					Null:          true,
 					Blank:         true,
-					RelForeignKey: attrs.Relate(&customers.Customer{}, "", nil),
+					RelForeignKey: attrs.Relate(&customers.Customer{}),
 				},
 			}
 		}),
@@ -168,7 +168,7 @@ func (m *Cart) FieldDefs(ctx context.Context) attrs.Definitions {
 					ReadOnly:      true,
 					Null:          true,
 					Blank:         true,
-					RelForeignKey: attrs.Relate(&translations.Locale{}, "", nil),
+					RelForeignKey: attrs.Relate(&translations.Locale{}),
 				},
 			}
 		}))

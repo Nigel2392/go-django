@@ -360,7 +360,7 @@ func (r *RelationField[T]) Rel() attrs.Relation {
 	rel := r.cnf.Rel
 	if r.cnf.Rel != nil && r.cnf.TargetField != "" && (r.cnf.Rel.Field() == nil || r.cnf.Rel.Field().Name() != r.cnf.TargetField) {
 		rel = &typedRelation{
-			Relation: attrs.Relate(
+			Relation: attrs.RelateToField(
 				r.cnf.Rel.Model(),
 				r.cnf.TargetField,
 				r.cnf.Rel.Through(),

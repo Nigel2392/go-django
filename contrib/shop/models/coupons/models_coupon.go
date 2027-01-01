@@ -184,8 +184,7 @@ func (c *Coupon) FieldDefs(ctx context.Context) attrs.Definitions {
 				Config: attrs.Config{
 					Blank: true,
 					RelManyToMany: attrs.Relate(
-						&products.Product{},
-						"", &attrs.ThroughModel{
+						&products.Product{}, &attrs.ThroughModel{
 							This:   &CouponProductThrough{},
 							Source: "Coupon",
 							Target: "Product",

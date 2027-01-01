@@ -34,7 +34,7 @@ func (r *PreloadBookReference) FieldDefs(ctx context.Context) attrs.Definitions 
 	return r.Model.Define(ctx, r, attrs.AutoFieldList(ctx, r, "*",
 		attrs.Unbound("Book", &attrs.Config{
 			Column:        "book_id",
-			RelForeignKey: attrs.Relate(&PreloadBook{}, "", nil),
+			RelForeignKey: attrs.Relate(&PreloadBook{}),
 		}),
 	))
 }
@@ -114,10 +114,7 @@ func (pap *PreloadAuthorProfile) FieldDefs(ctx context.Context) attrs.Definition
 				ColumnName:  "author_id",
 				ScanTo:      &pap.Author,
 				ReverseName: "Profile",
-				Rel: attrs.Relate(
-					&PreloadAuthor{},
-					"", nil,
-				),
+				Rel:         attrs.Relate(&PreloadAuthor{}),
 			},
 		),
 	))
@@ -176,8 +173,7 @@ func (pa *PreloadAuthor) FieldDefs(ctx context.Context) attrs.Definitions {
 			ScanTo:      &pa.Books,
 			ReverseName: "Authors",
 			Rel: attrs.Relate(
-				&PreloadBook{},
-				"", &attrs.ThroughModel{
+				&PreloadBook{}, &attrs.ThroughModel{
 					This:   &PreloadAuthorBook{},
 					Source: (&PreloadAuthorBook{}).SourceField(),
 					Target: (&PreloadAuthorBook{}).TargetField(),

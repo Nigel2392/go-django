@@ -263,13 +263,13 @@ func (m *Product) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*Product, *categories.Category]{
 				HelpText:      trans.S("The category this product falls under."),
 				IsEmbedded:    embedded,
-				RelForeignKey: attrs.Relate(&categories.Category{}, "", nil),
+				RelForeignKey: attrs.Relate(&categories.Category{}),
 				Column:        "category_id",
 				FormField: func(opts ...func(fields.Field)) fields.Field {
 					var widget = categories.CategoryChooser.NewChooserWidget(map[string]string{})
 					return &formfields.ForeignKeyFormField{
 						BaseField: fields.NewField(append(opts, fields.Widget(widget))...),
-						Relation:  attrs.Relate(&categories.Category{}, "", nil),
+						Relation:  attrs.Relate(&categories.Category{}),
 					}
 				},
 			}

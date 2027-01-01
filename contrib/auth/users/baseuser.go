@@ -99,8 +99,7 @@ func (u *Base) Fields(user attrs.Definer) []any {
 				ReverseName:       "UserGroups",
 				NoReverseRelation: true,
 				Rel: attrs.Relate(
-					&Group{}, "",
-					&attrs.ThroughModel{
+					&Group{}, &attrs.ThroughModel{
 						This:   &UserGroup{},
 						Source: "UserID",
 						Target: "GroupID",
@@ -118,8 +117,7 @@ func (u *Base) Fields(user attrs.Definer) []any {
 				ReverseName:       "UserPermissions",
 				NoReverseRelation: true,
 				Rel: attrs.Relate(
-					&Permission{}, "",
-					&attrs.ThroughModel{
+					&Permission{}, &attrs.ThroughModel{
 						This:   &UserPermission{},
 						Source: "UserID",
 						Target: "PermissionID",

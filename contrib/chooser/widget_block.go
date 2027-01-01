@@ -19,7 +19,7 @@ type ChooserBlock[T attrs.Definer] struct {
 func (c *ChooserDefinition[T]) newBlockFormField() fields.Field {
 	return &formfields.ForeignKeyFormField{
 		BaseField: fields.NewField(fields.Widget(c.NewChooserWidget(nil))),
-		Relation:  attrs.Relate(c.Model, "", nil),
+		Relation:  attrs.Relate(c.Model),
 	}
 }
 

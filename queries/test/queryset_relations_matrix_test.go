@@ -30,7 +30,7 @@ func (a *QSMatAuthor) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(a, "Profile", &attrs.Config{
 			Null:        true,
 			Column:      "profile_id",
-			RelOneToOne: attrs.Relate(&QSMatProfile{}, "", nil),
+			RelOneToOne: attrs.Relate(&QSMatProfile{}),
 		}),
 		fields.NewForeignKeyReverseField[*queries.RelRevFK[*QSMatBook]](a, "Books", &fields.FieldConfig{
 			ScanTo:    &a.Books,
@@ -67,7 +67,7 @@ func (b *QSMatBook) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(b, "Author", &attrs.Config{
 			Null:          true,
 			Column:        "author_id",
-			RelForeignKey: attrs.Relate(&QSMatAuthor{}, "", nil),
+			RelForeignKey: attrs.Relate(&QSMatAuthor{}),
 			Attributes: map[string]any{
 				attrs.AttrReverseAliasKey: "Books",
 			},
@@ -75,7 +75,7 @@ func (b *QSMatBook) FieldDefs(ctx context.Context) attrs.Definitions {
 		fields.NewManyToManyField[*queries.RelM2M[*QSMatTag, *QSMatBookTag]](b, "Tags", &fields.FieldConfig{
 			ScanTo:      &b.Tags,
 			ReverseName: "Books",
-			Rel: attrs.Relate(&QSMatTag{}, "", &attrs.ThroughModel{
+			Rel: attrs.Relate(&QSMatTag{}, &attrs.ThroughModel{
 				This:   &QSMatBookTag{},
 				Source: "Book",
 				Target: "Tag",
@@ -114,11 +114,11 @@ func (bt *QSMatBookTag) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(bt, "ID", &attrs.Config{Primary: true, ReadOnly: true}),
 		attrs.NewField(bt, "Book", &attrs.Config{
 			Column:        "book_id",
-			RelForeignKey: attrs.Relate(&QSMatBook{}, "", nil),
+			RelForeignKey: attrs.Relate(&QSMatBook{}),
 		}),
 		attrs.NewField(bt, "Tag", &attrs.Config{
 			Column:        "tag_id",
-			RelForeignKey: attrs.Relate(&QSMatTag{}, "", nil),
+			RelForeignKey: attrs.Relate(&QSMatTag{}),
 		}),
 	)
 }

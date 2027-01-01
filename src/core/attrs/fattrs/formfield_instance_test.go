@@ -70,7 +70,6 @@ func (m *ffTestPtrSource) FieldDefs(ctx context.Context) attrs.Definitions {
 				Config: attrs.Config{
 					RelManyToMany: attrs.Relate(
 						&ffTestTarget{},
-						"",
 						&attrs.ThroughModel{
 							This:   &ffTestPtrThrough{},
 							Source: "Source",
@@ -124,7 +123,6 @@ func (m *ffTestReflectlessSource) FieldDefs(ctx context.Context) attrs.Definitio
 			return fattrs.FieldConfig[*ffTestReflectlessSource]{
 				RelManyToMany: attrs.Relate(
 					&ffTestTarget{},
-					"",
 					&attrs.ThroughModel{
 						This:   &ffTestReflectlessThrough{},
 						Source: "Source",

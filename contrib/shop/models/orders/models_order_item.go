@@ -137,7 +137,7 @@ func (m *OrderItem) FieldDefs(ctx context.Context) attrs.Definitions {
 			return fattrs.PtrFieldConfig[*OrderItem, *Order]{
 				Column:        "order_id",
 				ReverseAlias:  "OrderItems",
-				RelForeignKey: attrs.Relate(&Order{}, "", nil),
+				RelForeignKey: attrs.Relate(&Order{}),
 				Null:          false,
 				Blank:         false,
 			}

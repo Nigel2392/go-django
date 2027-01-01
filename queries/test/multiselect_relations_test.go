@@ -46,7 +46,7 @@ func (p *MSRelParent) FieldDefs(ctx context.Context) attrs.Definitions {
 				Flags: fattrs.F_IS_REVERSE_FLD,
 				Config: attrs.Config{
 					ReadOnly:             true,
-					RelForeignKeyReverse: attrs.Relate(&MSRelChild{}, "Parent", nil),
+					RelForeignKeyReverse: attrs.RelateToField(&MSRelChild{}, "Parent"),
 					ReverseAlias:         "Parent",
 				},
 			}
@@ -78,7 +78,7 @@ func (c *MSRelChild) FieldDefs(ctx context.Context) attrs.Definitions {
 					Null:          true,
 					Blank:         true,
 					Column:        "parent_id",
-					RelForeignKey: attrs.Relate(&MSRelParent{}, "", nil),
+					RelForeignKey: attrs.Relate(&MSRelParent{}),
 					ReverseAlias:  "Children",
 				},
 			}
@@ -128,7 +128,7 @@ func (s *MSDirectO2OSource) FieldDefs(ctx context.Context) attrs.Definitions {
 					Null:        true,
 					Blank:       true,
 					Column:      "target_id",
-					RelOneToOne: attrs.Relate(&MSDirectO2OTarget{}, "", nil),
+					RelOneToOne: attrs.Relate(&MSDirectO2OTarget{}),
 				},
 			}
 		}),

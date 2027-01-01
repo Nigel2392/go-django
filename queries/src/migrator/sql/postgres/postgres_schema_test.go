@@ -31,12 +31,12 @@ type recordedPGSQL struct {
 
 type mockPGRows struct{}
 
-func (r *mockPGRows) Close() error             { return nil }
+func (r *mockPGRows) Close() error               { return nil }
 func (r *mockPGRows) Columns() ([]string, error) { return nil, nil }
-func (r *mockPGRows) Err() error               { return nil }
-func (r *mockPGRows) Next() bool               { return false }
-func (r *mockPGRows) NextResultSet() bool      { return false }
-func (r *mockPGRows) Scan(...any) error        { return nil }
+func (r *mockPGRows) Err() error                 { return nil }
+func (r *mockPGRows) Next() bool                 { return false }
+func (r *mockPGRows) NextResultSet() bool        { return false }
+func (r *mockPGRows) Scan(...any) error          { return nil }
 
 type mockPGRow struct {
 	countVal int64
@@ -67,11 +67,11 @@ func (m *mockPostgresDB) record(q string, args ...any) {
 	m.queries = append(m.queries, recordedPGSQL{query: q, args: args})
 }
 
-func (m *mockPostgresDB) Unwrap() any             { return m }
-func (m *mockPostgresDB) Driver() driver.Driver   { return &drivers.DriverPostgres{} }
+func (m *mockPostgresDB) Unwrap() any                { return m }
+func (m *mockPostgresDB) Driver() driver.Driver      { return &drivers.DriverPostgres{} }
 func (m *mockPostgresDB) Ping(context.Context) error { return nil }
-func (m *mockPostgresDB) Close() error            { return nil }
-func (m *mockPostgresDB) Finished() bool          { return m.txFinished }
+func (m *mockPostgresDB) Close() error               { return nil }
+func (m *mockPostgresDB) Finished() bool             { return m.txFinished }
 func (m *mockPostgresDB) Commit(context.Context) error {
 	m.txFinished = true
 	return nil
@@ -229,7 +229,7 @@ func (m *pgChildModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&pgParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&pgParentModel{}),
 			Attributes: map[string]any{
 				migrator.AttrOnDeleteKey: constraints.A_CASCADE,
 				migrator.AttrOnUpdateKey: constraints.A_SET_NULL,
@@ -599,7 +599,7 @@ func (m *pgConstraintModel) FieldDefs(ctx context.Context) attrs.Definitions {
 			Column:        "parent_id",
 			Null:          true,
 			ReverseAlias:  "PGConstrainedChildren",
-			RelForeignKey: attrs.Relate(&pgParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&pgParentModel{}),
 		}),
 	)
 }

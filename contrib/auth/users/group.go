@@ -50,8 +50,7 @@ func (g *Group) FieldDefs(ctx context.Context) attrs.Definitions {
 				ReverseName: "GroupPermissions",
 				ColumnName:  "id",
 				Rel: attrs.Relate(
-					&Permission{}, "",
-					&attrs.ThroughModel{
+					&Permission{}, &attrs.ThroughModel{
 						This:   &GroupPermission{},
 						Source: "GroupID",
 						Target: "PermissionID",

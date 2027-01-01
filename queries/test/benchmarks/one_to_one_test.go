@@ -33,7 +33,6 @@ func (t *BenchmarkO2OMain) Fields() []attrs.Field {
 			ReverseName: "TargetReverse",
 			Rel: attrs.Relate(
 				&BenchmarkO2OTarget{},
-				"",
 				&attrs.ThroughModel{
 					This:   &BenchmarkO2OThrough{},
 					Source: "SourceModel",

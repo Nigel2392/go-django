@@ -46,7 +46,7 @@ func (t *BenchmarkO2ONoThroughMain) Fields() []attrs.Field {
 		attrs.NewField(t, "Title", nil),
 		attrs.NewField(t, "Target", &attrs.Config{
 			Column:      "target_id",
-			RelOneToOne: attrs.Relate(&BenchmarkO2ONoThroughTarget{}, "", nil),
+			RelOneToOne: attrs.Relate(&BenchmarkO2ONoThroughTarget{}),
 			Attributes: map[string]interface{}{
 				attrs.AttrReverseAliasKey: "MainReverse",
 			},

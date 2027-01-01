@@ -121,7 +121,7 @@ func (m *MigConMember) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Role", &roleCfg),
 		attrs.NewField(m, "Org", &attrs.Config{
 			Column:        "org_id",
-			RelForeignKey: attrs.Relate(&MigConOrg{}, "", nil),
+			RelForeignKey: attrs.Relate(&MigConOrg{}),
 		}),
 	}
 	if conEvoState.addScoreField && !conEvoState.dropScoreField {

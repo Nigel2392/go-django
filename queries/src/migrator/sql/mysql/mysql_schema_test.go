@@ -245,7 +245,7 @@ func (m *mysqlChildModel) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			Null:          true,
-			RelForeignKey: attrs.Relate(&mysqlParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&mysqlParentModel{}),
 			Attributes: map[string]any{
 				migrator.AttrOnDeleteKey: constraints.A_CASCADE,
 				migrator.AttrOnUpdateKey: constraints.A_SET_NULL,
@@ -515,7 +515,7 @@ func (m *mysqlConstraintModel) FieldDefs(ctx context.Context) attrs.Definitions 
 		attrs.NewField(m, "Parent", &attrs.Config{
 			Column:        "parent_id",
 			ReverseAlias:  "MySQLConstrainedChildren",
-			RelForeignKey: attrs.Relate(&mysqlParentModel{}, "", nil),
+			RelForeignKey: attrs.Relate(&mysqlParentModel{}),
 		}),
 	)
 }

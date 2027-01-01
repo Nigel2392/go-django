@@ -66,19 +66,19 @@ func (f *ArchiveFolder) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(f, "Title"),
 		attrs.NewField(f, "Curator", &attrs.Config{
 			Column:        "curator_id",
-			RelForeignKey: attrs.Relate(&ArchiveCurator{}, "", nil),
+			RelForeignKey: attrs.Relate(&ArchiveCurator{}),
 		}),
 		attrs.NewField(f, "Profile", &attrs.Config{
 			Column:      "profile_id",
 			Null:        true,
 			Blank:       true,
-			RelOneToOne: attrs.Relate(&ArchiveProfile{}, "", nil),
+			RelOneToOne: attrs.Relate(&ArchiveProfile{}),
 		}),
 		fattrs.Field(f, "Tags", &f.Tags, func() fattrs.PtrFieldConfig[*ArchiveFolder, *queries.RelM2M[*ArchiveTag, *ArchiveFolderTag]] {
 			return fattrs.PtrFieldConfig[*ArchiveFolder, *queries.RelM2M[*ArchiveTag, *ArchiveFolderTag]]{
 				Config: attrs.Config{
 					Blank: true,
-					RelManyToMany: attrs.Relate(&ArchiveTag{}, "", &attrs.ThroughModel{
+					RelManyToMany: attrs.Relate(&ArchiveTag{}, &attrs.ThroughModel{
 						This:   &ArchiveFolderTag{},
 						Source: "Folder",
 						Target: "Tag",
@@ -101,11 +101,11 @@ func (ft *ArchiveFolderTag) FieldDefs(ctx context.Context) attrs.Definitions {
 		attrs.NewField(ft, "ID"),
 		attrs.NewField(ft, "Folder", &attrs.Config{
 			Column:        "folder_id",
-			RelForeignKey: attrs.Relate(&ArchiveFolder{}, "", nil),
+			RelForeignKey: attrs.Relate(&ArchiveFolder{}),
 		}),
 		attrs.NewField(ft, "Tag", &attrs.Config{
 			Column:        "tag_id",
-			RelForeignKey: attrs.Relate(&ArchiveTag{}, "", nil),
+			RelForeignKey: attrs.Relate(&ArchiveTag{}),
 		}),
 	)
 }

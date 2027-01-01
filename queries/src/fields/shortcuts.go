@@ -87,7 +87,7 @@ func fieldConstructor[FieldT attrs.Field, T any](name string, fieldFunc func(att
 
 		var rV = reflect.New(nT)
 		var newObject = rV.Interface().(attrs.Definer)
-		cnf.Rel = attrs.Relate(
+		cnf.Rel = attrs.RelateToField(
 			newObject,
 			cnf.TargetField,
 			cnf.Through,
